@@ -1,12 +1,31 @@
-import { getFilteredFeatures } from '../state/store.js';
+import { getFeaturesForContinent, getFilteredFeatures } from '../state/store.js';
 import { escapeHtml, normalizeText } from '../utils/text.js';
 
 export function createSidebar({ dom, state, pack, onFilterChange, onStudySelect }) {
+  function updateAriaExpanded() {
+    const isDesktop = window.innerWidth >= 640;
+    const expanded = isDesktop
+      ? !dom.sidebar.classList.contains('is-collapsed')
+      : dom.sidebar.classList.contains('is-open');
+    dom.btnToggleSidebar.setAttribute('aria-expanded', String(expanded));
+  }
+
   function closeMobileSidebar() {
     if (window.innerWidth < 640) {
       dom.sidebar.classList.remove('is-open');
       dom.sidebarBackdrop.classList.add('is-hidden');
+      updateAriaExpanded();
     }
+  }
+
+  function syncResponsiveState() {
+    if (window.innerWidth >= 640) {
+      dom.sidebar.classList.remove('is-open');
+      dom.sidebarBackdrop.classList.add('is-hidden');
+    } else if (!dom.sidebar.classList.contains('is-open')) {
+      dom.sidebarBackdrop.classList.add('is-hidden');
+    }
+    updateAriaExpanded();
   }
 
   function toggleSidebar() {
@@ -17,19 +36,21 @@ export function createSidebar({ dom, state, pack, onFilterChange, onStudySelect 
     } else {
       dom.sidebar.classList.toggle('is-collapsed');
     }
+    updateAriaExpanded();
   }
 
   function renderCategoryPills() {
+    const scopedFeatures = getFeaturesForContinent(state);
     const pills = [
       {
         id: 'all',
-        label: `Mind (${state.features.length})`,
+        label: `Mind (${scopedFeatures.length})`,
         color: '#0284c7',
-        count: state.features.length,
+        count: scopedFeatures.length,
       },
       ...pack.categoryOrder.map((cid) => {
         const cat = pack.categories[cid];
-        const count = state.features.filter((f) => f.cat === cid).length;
+        const count = scopedFeatures.filter((f) => f.cat === cid).length;
         return {
           id: cid,
           label: cat.label,
@@ -42,8 +63,10 @@ export function createSidebar({ dom, state, pack, onFilterChange, onStudySelect 
     dom.categoryPills.innerHTML = pills
       .map((p) => {
         const active = state.selectedCat === p.id;
+        const empty = p.count === 0;
+        const classes = `cat-pill${active ? ' is-active' : ''}${empty ? ' is-empty' : ''}`;
         return `
-          <button type="button" data-cat="${escapeHtml(p.id)}" class="cat-pill${active ? ' is-active' : ''}">
+          <button type="button" data-cat="${escapeHtml(p.id)}" class="${classes}">
             <span class="cat-pill-label">
               <span class="cat-swatch" style="background:${p.color}"></span>
               <span class="truncate">${escapeHtml(p.label)}</span>
@@ -76,7 +99,8 @@ export function createSidebar({ dom, state, pack, onFilterChange, onStudySelect 
       return;
     }
 
-    const allInCatCount = state.features.filter((f) => f.cat === state.selectedCat).length;
+    const scopedFeatures = getFeaturesForContinent(state);
+    const allInCatCount = scopedFeatures.filter((f) => f.cat === state.selectedCat).length;
     const allLabel =
       state.selectedCat === 'rog'
         ? `Összes Rög (${allInCatCount})`
@@ -85,10 +109,10 @@ export function createSidebar({ dom, state, pack, onFilterChange, onStudySelect 
           : `Összes (${allInCatCount})`;
 
     const subOptions = [
-      { id: 'all', label: allLabel },
+      { id: 'all', label: allLabel, count: allInCatCount },
       ...childSubcats.map((sub) => {
-        const count = state.features.filter((f) => f.subcat === sub.id).length;
-        return { id: sub.id, label: `${sub.shortLabel} (${count})` };
+        const count = scopedFeatures.filter((f) => f.subcat === sub.id).length;
+        return { id: sub.id, label: `${sub.shortLabel} (${count})`, count };
       }),
     ];
 
@@ -96,8 +120,10 @@ export function createSidebar({ dom, state, pack, onFilterChange, onStudySelect 
     dom.subcategoryPills.innerHTML = subOptions
       .map((opt) => {
         const active = state.selectedSubcat === opt.id;
+        const empty = opt.count === 0;
+        const classes = `subcat-pill${active ? ' is-active' : ''}${empty ? ' is-empty' : ''}`;
         return `
-          <button type="button" data-subcat="${escapeHtml(opt.id)}" class="subcat-pill${active ? ' is-active' : ''}">
+          <button type="button" data-subcat="${escapeHtml(opt.id)}" class="${classes}">
             ${escapeHtml(opt.label)}
           </button>
         `;
@@ -167,6 +193,7 @@ export function createSidebar({ dom, state, pack, onFilterChange, onStudySelect 
   return {
     toggleSidebar,
     closeMobileSidebar,
+    syncResponsiveState,
     renderCategoryPills,
     renderSubcategoryPills,
     updateStudyList,

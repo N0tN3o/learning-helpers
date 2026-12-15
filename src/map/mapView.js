@@ -137,11 +137,11 @@ export function createMapView({
     let scale = 3.2;
     if (feature.type === 'point') {
       scale = feature.id === 'v-mauna-loa' || feature.id === 'v-mauna-kea' ? 10 : 6.0;
-    } else if (feature._area < 2.5) {
+    } else if (feature._area < 2.0) {
       scale = 11.5;
-    } else if (feature._area < 15) {
+    } else if (feature._area < 12) {
       scale = 6.5;
-    } else if (feature._area > 200) {
+    } else if (feature._area > 140) {
       scale = 2.1;
     }
     setActiveZoomPill(null);

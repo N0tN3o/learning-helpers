@@ -12,15 +12,20 @@ export function createHud({ dom, state, pack }) {
     return pack.categories[feature.cat].label;
   }
 
+  function computeAccuracy() {
+    if (state.totalClicks === 0) {
+      return state.skippedIds.size > 0 ? 0 : 100;
+    }
+    return Math.round((state.correctClicks / state.totalClicks) * 100);
+  }
+
   function updateHUD() {
     const total = state.roundPool.length;
     const found = state.foundIds.size;
-    const remaining = total - found;
-    const acc =
-      state.totalClicks === 0
-        ? 100
-        : Math.round((state.correctClicks / state.totalClicks) * 100);
-    const pct = total === 0 ? 0 : Math.round((found / total) * 100);
+    const resolved = found + state.skippedIds.size;
+    const remaining = Math.max(0, total - resolved);
+    const acc = computeAccuracy();
+    const pct = total === 0 ? 0 : Math.round((resolved / total) * 100);
 
     dom.statScore.textContent = `${found} / ${total}`;
     dom.statRemaining.textContent = remaining;
@@ -28,6 +33,13 @@ export function createHud({ dom, state, pack }) {
     dom.statStreak.textContent = state.streak;
     dom.progressFill.style.width = `${pct}%`;
     dom.filteredCountBadge.textContent = `${getFilteredFeatures(state).length} elem`;
+
+    if (dom.lifetimeRounds) {
+      dom.lifetimeRounds.textContent = state.lifetime.completedRounds;
+    }
+    if (dom.lifetimeBestStreak) {
+      dom.lifetimeBestStreak.textContent = state.lifetime.bestStreak;
+    }
 
     if (!state.currentTarget) {
       dom.promptTargetName.textContent =
@@ -112,10 +124,7 @@ export function createHud({ dom, state, pack }) {
   function showSummaryModal() {
     playSound('complete', state.soundEnabled);
     const total = state.roundPool.length;
-    const acc =
-      state.totalClicks === 0
-        ? 100
-        : Math.round((state.correctClicks / state.totalClicks) * 100);
+    const acc = computeAccuracy();
     dom.summaryAccuracy.textContent = `${acc}%`;
     dom.summaryFirstTry.textContent = `${state.firstTryIds.size} / ${total}`;
     dom.summaryMaxStreak.textContent = state.maxStreak;
@@ -127,7 +136,8 @@ export function createHud({ dom, state, pack }) {
         const first = inRound.filter((f) => state.firstTryIds.has(f.id)).length;
         const pct = Math.round((first / inRound.length) * 100);
         const cat = pack.categories[cid];
-        const scoreClass = pct === 100 ? 'breakdown-score breakdown-score--perfect' : 'breakdown-score';
+        const scoreClass =
+          pct === 100 ? 'breakdown-score breakdown-score--perfect' : 'breakdown-score';
         return `
           <div class="breakdown-row">
             <span class="breakdown-label">
@@ -169,6 +179,10 @@ export function createHud({ dom, state, pack }) {
     dom.summaryModal.classList.add('is-hidden');
   }
 
+  function isSummaryModalOpen() {
+    return !dom.summaryModal.classList.contains('is-hidden');
+  }
+
   function setModeUI(mode) {
     const isQuiz = mode === 'quiz';
     dom.btnModeQuiz.classList.toggle('is-active', isQuiz);
@@ -190,6 +204,7 @@ export function createHud({ dom, state, pack }) {
     handleFeatureHover,
     showSummaryModal,
     hideSummaryModal,
+    isSummaryModalOpen,
     setModeUI,
   };
 }

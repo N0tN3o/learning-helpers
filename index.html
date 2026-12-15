@@ -188,6 +188,26 @@
           </label>
         </section>
 
+        <!-- Saved Progress Summary -->
+        <section class="sidebar-section sidebar-section--divided">
+          <h2 class="section-label">Mentett haladás</h2>
+          <div class="lifetime-card">
+            <div class="lifetime-stats">
+              <div class="lifetime-stat">
+                <span class="lifetime-stat-label">Körök</span>
+                <span id="lifetime-rounds" class="lifetime-stat-value">0</span>
+              </div>
+              <div class="lifetime-stat">
+                <span class="lifetime-stat-label">Rekord sorozat</span>
+                <span class="lifetime-stat-value lifetime-stat-value--streak">🔥 <span id="lifetime-best-streak">0</span></span>
+              </div>
+            </div>
+            <button id="btn-reset-storage" type="button" class="btn btn--ghost-danger btn--full">
+              Mentett adatok törlése
+            </button>
+          </div>
+        </section>
+
         <!-- Restart Button -->
         <button id="btn-restart-quiz" type="button" class="btn btn--primary btn--full">
           <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
