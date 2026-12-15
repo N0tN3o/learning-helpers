@@ -1,0 +1,223 @@
+/* ==================== HEADER ==================== */
+.app-header {
+  background-color: var(--panel-bg);
+  border-bottom: 1px solid var(--border-subtle);
+  box-shadow: var(--shadow-sm);
+  z-index: var(--z-header);
+  flex-shrink: 0;
+}
+
+.header-main {
+  padding: 0.5rem 0.75rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  min-width: 0;
+}
+
+.brand-icon {
+  width: 2rem;
+  height: 2rem;
+  border-radius: var(--radius-md);
+  background: linear-gradient(135deg, var(--accent-sky), var(--accent-teal));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #ffffff;
+  box-shadow: var(--shadow-sm);
+  flex-shrink: 0;
+}
+
+.brand-icon svg {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+
+.brand-titles {
+  min-width: 0;
+}
+
+.brand-title {
+  font-size: 0.875rem;
+  font-weight: 800;
+  color: var(--text-primary);
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+}
+
+.brand-subtitle {
+  display: none;
+  font-size: 11px;
+  color: var(--text-secondary);
+  line-height: 1.3;
+}
+
+/* ==================== WORKSPACE ==================== */
+.workspace {
+  flex: 1;
+  display: flex;
+  position: relative;
+  overflow: hidden;
+  min-height: 0;
+}
+
+/* ==================== COLLAPSIBLE SIDEBAR ==================== */
+.sidebar {
+  width: 18rem;
+  background-color: var(--panel-bg);
+  border-right: 1px solid var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  z-index: var(--z-sidebar);
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  transform: translateX(-100%);
+  transition: transform 0.3s ease;
+  box-shadow: var(--shadow-xl);
+}
+
+.sidebar.is-open {
+  transform: translateX(0);
+}
+
+.sidebar-scroll {
+  padding: 0.875rem;
+  overflow-y: auto;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.sidebar-section {
+  display: flex;
+  flex-direction: column;
+}
+
+.sidebar-section--divided {
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--border-subtle);
+  gap: 0.5rem;
+}
+
+.sidebar-section-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 0.5rem;
+}
+
+.sidebar-section-header--compact {
+  margin-bottom: 0;
+}
+
+.section-label {
+  display: block;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-secondary);
+}
+
+.section-label--teal {
+  color: var(--accent-teal-text);
+}
+
+.section-label--spaced {
+  margin-bottom: 0.375rem;
+}
+
+.section-count {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--accent-sky-hover);
+}
+
+.section-count--muted {
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.sidebar-backdrop {
+  position: fixed;
+  inset: 0;
+  background-color: rgba(15, 23, 42, 0.35);
+  z-index: var(--z-overlay);
+}
+
+/* ==================== MAP MAIN AREA ==================== */
+.map-main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  overflow: hidden;
+  background-color: var(--ocean-bg);
+  min-width: 0;
+}
+
+.map-stage {
+  flex: 1;
+  position: relative;
+  overflow: hidden;
+  min-height: 0;
+}
+
+/* ==================== BOTTOM LEGEND FOOTER ==================== */
+.map-footer {
+  background-color: var(--panel-bg);
+  border-top: 1px solid var(--border-subtle);
+  padding: 0.375rem 0.75rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.375rem 1rem;
+  font-size: 11px;
+  color: var(--text-secondary);
+  flex-shrink: 0;
+  z-index: var(--z-overlay);
+}
+
+/* ==================== RESPONSIVE BREAKPOINTS ==================== */
+@media (min-width: 640px) {
+  .header-main {
+    padding: 0.5rem 1.25rem;
+    gap: 1rem;
+  }
+
+  .brand-title {
+    font-size: 1rem;
+  }
+
+  .brand-subtitle {
+    display: block;
+  }
+
+  .sidebar {
+    width: 20rem;
+    position: relative;
+    transform: none;
+    box-shadow: none;
+    flex-shrink: 0;
+  }
+
+  .sidebar.is-collapsed {
+    display: none;
+  }
+
+  .sidebar-backdrop {
+    display: none !important;
+  }
+}

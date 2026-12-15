@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Topográfiai Vaktérkép Gyakorló — A szárazföldek felszínformái (101 elem)</title>
+
+  <!-- Google Fonts: Inter (falls back cleanly to system-ui offline) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+</head>
+<body>
+
+  <!-- ==================== TOP HEADER & HUD ==================== -->
+  <header class="app-header">
+    <!-- Row 1: Brand, Mode Switcher, Stats -->
+    <div class="header-main">
+      <div class="brand">
+        <button id="btn-toggle-sidebar" type="button" class="icon-btn" title="Szűrők és tanuló lista" aria-label="Szűrők és tanuló lista">
+          <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16" />
+          </svg>
+        </button>
+
+        <div class="brand-icon" aria-hidden="true">
+          <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3.055 11H5a2 2 0 012 2v1a2 2 0 002 2 2 2 0 012 2v2.945M8 3.935V5.5A2.5 2.5 0 0010.5 8h.5a2 2 0 012 2 2 2 0 104 0 2 2 0 012-2h1.064M15 20.488V18a2 2 0 012-2h3.064M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+          </svg>
+        </div>
+
+        <div class="brand-titles">
+          <h1 class="brand-title truncate">Topográfiai Vaktérkép Gyakorló</h1>
+          <p class="brand-subtitle truncate">A szárazföldek felszínformái • 101 hivatalos névanyag</p>
+        </div>
+      </div>
+
+      <!-- Mode Switcher -->
+      <div class="mode-switcher">
+        <button id="btn-mode-quiz" type="button" class="mode-btn mode-btn--quiz is-active">
+          Kvíz mód
+        </button>
+        <button id="btn-mode-study" type="button" class="mode-btn mode-btn--study">
+          Tanuló mód
+        </button>
+      </div>
+
+      <!-- Live Quiz Stats -->
+      <div id="stats-bar" class="stats-bar">
+        <div class="stat-pill">
+          <span class="stat-label">Találat:</span>
+          <span id="stat-score" class="stat-value stat-value--score">0 / 101</span>
+        </div>
+        <div class="stat-pill stat-pill--md">
+          <span class="stat-label">Hátravan:</span>
+          <span id="stat-remaining" class="stat-value">101</span>
+        </div>
+        <div class="stat-pill stat-pill--sm">
+          <span class="stat-label">Pontosság:</span>
+          <span id="stat-accuracy" class="stat-value stat-value--accuracy">100%</span>
+        </div>
+        <div class="stat-pill stat-pill--streak" title="Sorozat">
+          <span aria-hidden="true">🔥</span>
+          <span id="stat-streak" class="stat-value stat-value--streak">0</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Quiz Progress Bar -->
+    <div id="progress-track" class="progress-track">
+      <div id="progress-fill" class="progress-fill"></div>
+    </div>
+
+    <!-- Row 2: Active Quiz Prompt Banner -->
+    <div id="prompt-banner" class="prompt-banner">
+      <div class="prompt-info">
+        <span id="prompt-shape-icon" class="prompt-shape-icon"></span>
+        <div class="prompt-text-wrap">
+          <div class="prompt-badges">
+            <span class="prompt-kicker">Keresd meg:</span>
+            <span id="prompt-cat-badge" class="badge"></span>
+            <span id="prompt-continent-badge" class="badge badge--continent"></span>
+          </div>
+          <div id="prompt-target-name" class="prompt-target-name truncate">
+            Betöltés...
+          </div>
+        </div>
+      </div>
+
+      <div class="prompt-actions">
+        <button id="btn-show-hint" type="button" class="btn btn--hint">
+          <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z" />
+          </svg>
+          <span>Mutasd / Tipp</span>
+        </button>
+        <button id="btn-skip-item" type="button" class="btn btn--secondary">
+          Kihagyás
+        </button>
+      </div>
+    </div>
+
+    <!-- Study Mode Banner -->
+    <div id="study-banner" class="study-banner is-hidden">
+      <div class="study-banner-inner">
+        <span class="study-dot" aria-hidden="true"></span>
+        <span><strong>Tanuló mód:</strong> Kattints bármelyik elemre a bal oldali listában vagy a térképen az adatlapért és automatikus ráközelítésért.</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- ==================== MAIN WORKSPACE ==================== -->
+  <div class="workspace">
+
+    <!-- Left Collapsible Sidebar -->
+    <aside id="sidebar" class="sidebar">
+      <div class="sidebar-scroll">
+
+        <!-- Category Filter Pills -->
+        <section class="sidebar-section">
+          <div class="sidebar-section-header">
+            <h2 class="section-label">Kategóriák (I–V.)</h2>
+            <span id="filtered-count-badge" class="section-count">101 elem</span>
+          </div>
+          <div id="category-pills" class="category-pills">
+            <!-- Populated by JS -->
+          </div>
+          <div id="subcategory-pills" class="subcat-group is-hidden">
+            <!-- Populated by JS -->
+          </div>
+        </section>
+
+        <!-- Continent Filter -->
+        <section class="sidebar-section">
+          <label for="continent-select" class="section-label section-label--spaced">
+            Kontinens szűrő
+          </label>
+          <select id="continent-select" class="select-input">
+            <option value="all">Összes kontinens</option>
+            <option value="Európa">Európa</option>
+            <option value="Ázsia">Ázsia</option>
+            <option value="Afrika">Afrika</option>
+            <option value="Amerika">Amerika</option>
+            <option value="Ausztrália és Óceánia">Ausztrália és Óceánia</option>
+            <option value="Antarktisz">Antarktisz</option>
+          </select>
+        </section>
+
+        <!-- Study Mode Searchable List -->
+        <section id="study-list-section" class="sidebar-section sidebar-section--divided is-hidden">
+          <div class="sidebar-section-header sidebar-section-header--compact">
+            <h2 class="section-label section-label--teal">Névanyag keresése</h2>
+            <span id="study-list-count" class="section-count section-count--muted">101</span>
+          </div>
+          <div class="search-box">
+            <input id="study-search-input" type="text" class="search-input" placeholder="Pl. ural, sumava, teleki..." />
+            <svg class="search-icon" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+            </svg>
+          </div>
+          <div id="study-items-list" class="study-list">
+            <!-- Populated by JS -->
+          </div>
+        </section>
+
+        <!-- Settings Toggles -->
+        <section class="sidebar-section sidebar-section--divided">
+          <h2 class="section-label">Beállítások</h2>
+
+          <label class="toggle-row">
+            <span>Fókusz nézet (egyéb elemek halványítása)</span>
+            <input type="checkbox" id="toggle-focus-mode" class="toggle-checkbox" checked />
+          </label>
+
+          <label class="toggle-row">
+            <span>Kontinens segédlet a kérdésnél</span>
+            <input type="checkbox" id="toggle-continent-hint" class="toggle-checkbox" checked />
+          </label>
+
+          <label class="toggle-row">
+            <span>Országhatárok mutatása</span>
+            <input type="checkbox" id="toggle-borders" class="toggle-checkbox" checked />
+          </label>
+
+          <label class="toggle-row">
+            <span>Hangeffektek</span>
+            <input type="checkbox" id="toggle-sound" class="toggle-checkbox" checked />
+          </label>
+        </section>
+
+        <!-- Restart Button -->
+        <button id="btn-restart-quiz" type="button" class="btn btn--primary btn--full">
+          <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+          </svg>
+          <span>Új kör indítása</span>
+        </button>
+      </div>
+    </aside>
+
+    <!-- Mobile Sidebar Backdrop -->
+    <div id="sidebar-backdrop" class="sidebar-backdrop is-hidden"></div>
+
+    <!-- ==================== MAP CONTAINER ==================== -->
+    <main class="map-main">
+      <div class="map-stage">
+
+        <!-- Loading Overlay -->
+        <div id="loading-overlay" class="loading-overlay">
+          <div class="loading-spinner" aria-hidden="true"></div>
+          <p id="loading-text" class="loading-text">Világtérkép betöltése...</p>
+        </div>
+
+        <!-- Interactive SVG Map -->
+        <svg id="map-svg" aria-label="Interaktív topográfiai vaktérkép"></svg>
+
+        <!-- Quick-Zoom Pills Bar (Top Left) -->
+        <div id="zoom-pills-bar" class="zoom-pills-bar">
+          <button type="button" data-region="world" class="zoom-pill is-active">Világ</button>
+          <button type="button" data-region="europe" class="zoom-pill">Európa</button>
+          <button type="button" data-region="central-europe" class="zoom-pill">Közép-Európa</button>
+          <button type="button" data-region="asia" class="zoom-pill">Ázsia</button>
+          <button type="button" data-region="americas" class="zoom-pill">Amerika</button>
+          <button type="button" data-region="africa" class="zoom-pill">Afrika</button>
+          <button type="button" data-region="pacific" class="zoom-pill">Pacifikus-ív</button>
+          <button type="button" data-region="oceania" class="zoom-pill">Ausztrália</button>
+        </div>
+
+        <!-- Manual Zoom Controls (Bottom Right) -->
+        <div class="zoom-controls">
+          <button id="btn-zoom-in" type="button" class="zoom-btn" title="Nagyítás" aria-label="Nagyítás">+</button>
+          <button id="btn-zoom-out" type="button" class="zoom-btn" title="Kicsinyítés" aria-label="Kicsinyítés">−</button>
+          <button id="btn-zoom-reset" type="button" class="zoom-btn" title="Alapnézet" aria-label="Alapnézet">
+            <svg fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M3 12a9 9 0 109-9 9.75 9.75 0 00-6.74 2.74L3 8m0 0V3m0 5h5" />
+            </svg>
+          </button>
+        </div>
+
+        <!-- Feedback Toast Banner -->
+        <div id="feedback-toast" class="feedback-toast" role="status" aria-live="polite">
+          <div id="feedback-toast-inner" class="toast-card toast-card--info">
+            <span id="feedback-icon" class="toast-icon"></span>
+            <div class="toast-content">
+              <div id="feedback-title" class="toast-title"></div>
+              <div id="feedback-sub" class="toast-sub"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Floating Tooltip (Study Mode & Solved Items) -->
+        <div id="map-tooltip" class="map-tooltip is-hidden">
+          <div class="tooltip-meta">
+            <span id="tooltip-cat" class="tooltip-cat"></span>
+            <span id="tooltip-continent" class="tooltip-continent"></span>
+          </div>
+          <div id="tooltip-name" class="tooltip-name"></div>
+          <div id="tooltip-note" class="tooltip-note"></div>
+        </div>
+      </div>
+
+      <!-- Bottom Interactive Legend & Opacity Slider Bar -->
+      <footer class="map-footer">
+        <div class="legend-list">
+          <div class="legend-item">
+            <svg class="legend-volcano-icon" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+              <polygon points="8,1.5 15,14 1,14" stroke="#ffffff" stroke-width="1.2" />
+              <circle cx="8" cy="10.2" r="1.6" fill="#1e293b" />
+            </svg>
+            <span>I. Vulkánok</span>
+          </div>
+          <div class="legend-item">
+            <span class="legend-swatch legend-swatch--osfold"></span>
+            <span>II. Ősmasszívumok</span>
+          </div>
+          <div class="legend-item">
+            <span class="legend-swatch legend-swatch--rog"></span>
+            <span>III. Röghegységek</span>
+          </div>
+          <div class="legend-item">
+            <span class="legend-swatch legend-swatch--lanc"></span>
+            <span>IV. Lánchegységek</span>
+          </div>
+          <div class="legend-item">
+            <span class="legend-swatch legend-swatch--siksag"></span>
+            <span>V. Síkságok</span>
+          </div>
+          <span class="legend-divider" aria-hidden="true">|</span>
+          <div class="legend-item">
+            <span class="legend-swatch legend-swatch--sm legend-swatch--found"></span>
+            <span class="legend-label--found">Találat</span>
+          </div>
+          <div class="legend-item">
+            <span class="legend-swatch legend-swatch--sm legend-swatch--hint"></span>
+            <span class="legend-label--hint">Tipp</span>
+          </div>
+        </div>
+
+        <!-- Live Fill Opacity Slider -->
+        <div class="opacity-control">
+          <label for="opacity-slider" class="opacity-label">Átlátszóság:</label>
+          <input id="opacity-slider" class="opacity-slider" type="range" min="15" max="75" value="34" step="1" />
+          <span id="opacity-value" class="opacity-value">34%</span>
+        </div>
+      </footer>
+    </main>
+  </div>
+
+  <!-- ==================== END-OF-ROUND SUMMARY MODAL ==================== -->
+  <div id="summary-modal" class="modal-overlay is-hidden" role="dialog" aria-modal="true" aria-labelledby="summary-modal-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div class="modal-emoji" aria-hidden="true">🎉</div>
+        <h2 id="summary-modal-title" class="modal-title">Kör teljesítve!</h2>
+        <p class="modal-subtitle">Íme a részletes eredményed kategóriánként:</p>
+      </div>
+
+      <div class="modal-body">
+        <div class="summary-grid">
+          <div class="summary-stat-card">
+            <div class="summary-stat-label">Pontosság</div>
+            <div id="summary-accuracy" class="summary-stat-value summary-stat-value--accuracy">100%</div>
+          </div>
+          <div class="summary-stat-card">
+            <div class="summary-stat-label">Elsőre jó</div>
+            <div id="summary-first-try" class="summary-stat-value summary-stat-value--first">0 / 0</div>
+          </div>
+          <div class="summary-stat-card">
+            <div class="summary-stat-label">Max sorozat</div>
+            <div id="summary-max-streak" class="summary-stat-value summary-stat-value--streak">0</div>
+          </div>
+        </div>
+
+        <!-- Category Breakdown -->
+        <div>
+          <h3 class="summary-heading">Kategória bontás (elsőre jó)</h3>
+          <div id="summary-cat-breakdown" class="breakdown-list"></div>
+        </div>
+
+        <!-- Missed Items -->
+        <div id="summary-missed-section" class="is-hidden">
+          <h3 class="summary-heading summary-heading--missed">
+            Hibázott elemek (<span id="summary-missed-count">0</span>)
+          </h3>
+          <div id="summary-missed-list" class="missed-list"></div>
+        </div>
+
+        <div id="summary-perfect-msg" class="perfect-banner is-hidden">
+          Hibátlan teljesítmény! Minden elemet elsőre eltaláltál!
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <button id="btn-practice-missed" type="button" class="btn btn--amber is-hidden">
+          Csak a hibásak gyakorlása
+        </button>
+        <button id="btn-play-again" type="button" class="btn btn--primary">
+          Új kör indítása
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

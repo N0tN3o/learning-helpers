@@ -1,0 +1,117 @@
+:root {
+  /* Typography */
+  --font-sans: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+
+  /* Surfaces & Borders */
+  --ui-bg: #f4f6f9;
+  --panel-bg: #ffffff;
+  --surface-subtle: #f8fafc;
+  --surface-muted: #f1f5f9;
+  --surface-glass: rgba(255, 255, 255, 0.95);
+  --border-subtle: #e2e8f0;
+  --border-strong: #cbd5e1;
+
+  /* Text */
+  --text-strong: #0f172a;
+  --text-primary: #1e293b;
+  --text-body: #334155;
+  --text-secondary: #64748b;
+  --text-muted: #94a3b8;
+
+  /* Brand & Accents */
+  --accent-sky: #0284c7;
+  --accent-sky-hover: #0369a1;
+  --accent-sky-bg: #f0f9ff;
+  --accent-sky-border: #38bdf8;
+  --accent-sky-text: #0c4a6e;
+  --accent-sky-light: #e0f2fe;
+
+  --accent-teal: #0d9488;
+  --accent-teal-text: #0f766e;
+  --accent-teal-dark: #134e4a;
+  --accent-teal-bg: #f0fdfa;
+  --accent-teal-border: #99f6e4;
+  --accent-teal-dot: #14b8a6;
+
+  /* Semantic Feedback */
+  --emerald-50: #ecfdf5;
+  --emerald-200: #a7f3d0;
+  --emerald-500: #10b981;
+  --emerald-600: #059669;
+  --emerald-700: #047857;
+  --emerald-800: #065f46;
+  --solved-fill: #2f9e66;
+  --solved-stroke: #1e784b;
+
+  --rose-50: #fff1f2;
+  --rose-200: #fecdd3;
+  --rose-500: #f43f5e;
+  --rose-600: #e11d48;
+  --rose-800: #9f1239;
+  --error-red: #dc2626;
+  --error-red-bright: #ef4444;
+
+  --amber-50: #fffbeb;
+  --amber-200: #fde68a;
+  --amber-500: #f59e0b;
+  --amber-600: #d97706;
+  --amber-700: #b45309;
+  --amber-800: #92400e;
+  --amber-900: #78350f;
+
+  --orange-50: #fff7ed;
+  --orange-200: #fed7aa;
+
+  --purple-50: #faf5ff;
+  --purple-200: #e9d5ff;
+  --purple-800: #6b21a8;
+
+  --fuchsia-50: #fdf4ff;
+  --fuchsia-100: #fae8ff;
+  --fuchsia-200: #f5d0fe;
+  --fuchsia-500: #d946ef;
+  --fuchsia-600: #c026d3;
+  --fuchsia-700: #a21caf;
+  --fuchsia-800: #86198f;
+  --fuchsia-bright: #e879f9;
+
+  /* Map Atlas Palette */
+  --ocean-bg: #dce9f5;
+  --land-fill: #f7f5f0;
+  --coast-stroke: #94a3b8;
+  --country-stroke: #cbd5e1;
+  --graticule-stroke: rgba(100, 116, 139, 0.14);
+
+  /* Feature Category Palette */
+  --cat-vulkan: #c2415c;
+  --cat-osfold: #7e649c;
+  --cat-osfold-stroke: #684f87;
+  --cat-rog: #b36a3c;
+  --cat-rog-stroke: #854924;
+  --cat-lanc: #3f7fa1;
+  --cat-lanc-stroke: #2c6280;
+  --cat-siksag: #d9b44a;
+  --cat-siksag-stroke: #b08d2a;
+
+  /* Radii */
+  --radius-sm: 0.25rem;
+  --radius-md: 0.5rem;
+  --radius-lg: 0.75rem;
+  --radius-xl: 1rem;
+  --radius-full: 9999px;
+
+  /* Shadows */
+  --shadow-xs: 0 1px 2px rgba(15, 23, 42, 0.05);
+  --shadow-sm: 0 1px 3px rgba(15, 23, 42, 0.08), 0 1px 2px rgba(15, 23, 42, 0.04);
+  --shadow-md: 0 4px 6px -1px rgba(15, 23, 42, 0.09), 0 2px 4px -2px rgba(15, 23, 42, 0.05);
+  --shadow-lg: 0 10px 15px -3px rgba(15, 23, 42, 0.12), 0 4px 6px -4px rgba(15, 23, 42, 0.06);
+  --shadow-xl: 0 20px 25px -5px rgba(15, 23, 42, 0.14), 0 8px 10px -6px rgba(15, 23, 42, 0.06);
+  --shadow-2xl: 0 25px 50px -12px rgba(15, 23, 42, 0.28);
+
+  /* Z-index layers */
+  --z-overlay: 10;
+  --z-sidebar: 20;
+  --z-header: 30;
+  --z-tooltip: 40;
+  --z-modal: 50;
+}
