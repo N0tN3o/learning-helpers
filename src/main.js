@@ -4,10 +4,22 @@ import './styles/layout.css';
 import './styles/map.css';
 import './styles/components.css';
 
-import { WORLD_LANDFORMS_PACK } from './data/packs/world-landforms-101.js';
-import { DEFAULT_SETTINGS, createState } from './state/store.js';
+import * as packRegistry from './data/packRegistry.js';
+import { applyI18nToDom, t } from './i18n/index.js';
+import {
+  buildDeckShareUrl,
+  extractDeckTokenFromHash,
+  loadDeck,
+} from './deck/deckService.js';
+import {
+  DEFAULT_SETTINGS,
+  createState,
+  switchPackState,
+  toActiveDeck,
+} from './state/store.js';
 import {
   clearAllStorage,
+  loadActivePackId,
   loadProgress,
   loadSettings,
   saveProgress,
@@ -16,31 +28,77 @@ import {
 import { getDomRefs } from './ui/dom.js';
 import { createHud } from './ui/hud.js';
 import { createSidebar } from './ui/sidebar.js';
+import { createDeckBuilder } from './ui/deckBuilder.js';
 import { createMapView } from './map/mapView.js';
 import { createQuizEngine } from './quiz/quizEngine.js';
 
-const pack = WORLD_LANDFORMS_PACK;
-const savedSettings = loadSettings(pack);
-const savedProgress = loadProgress(pack.id);
-const state = createState(pack, savedSettings, savedProgress);
+// Resolve initial deck / pack (URL share hash takes priority)
+const initialHashToken = extractDeckTokenFromHash(window.location.hash);
+const sharedDeckOnBoot = initialHashToken
+  ? loadDeck({ type: 'url', hash: window.location.hash }, packRegistry)
+  : null;
+const invalidShareHashOnBoot = Boolean(initialHashToken && !sharedDeckOnBoot);
+
+const initialPack = sharedDeckOnBoot
+  ? packRegistry.getPackById(sharedDeckOnBoot.packId)
+  : packRegistry.getPackById(loadActivePackId(packRegistry));
+
+const savedSettings = loadSettings(initialPack);
+const savedProgress = loadProgress(initialPack.id);
+
+const restoredLocalDeck =
+  !sharedDeckOnBoot && savedSettings.activeDeckId
+    ? loadDeck(
+        { type: 'local', packId: initialPack.id, deckId: savedSettings.activeDeckId },
+        packRegistry
+      )
+    : null;
+
+const initialDeck = sharedDeckOnBoot || restoredLocalDeck;
+const state = createState(initialPack, savedSettings, savedProgress, initialDeck);
 
 const dom = getDomRefs();
-const hud = createHud({ dom, state, pack });
+const hud = createHud({ dom, state });
 
 let quizEngine = null;
+let deckBuilder = null;
 
 function persistSettings() {
   saveSettings(state);
 }
 
 function persistProgress() {
-  saveProgress(pack.id, state);
+  saveProgress(state.pack.id, state);
+}
+
+function clearDeckHash() {
+  if (extractDeckTokenFromHash(window.location.hash)) {
+    window.history.replaceState(null, '', window.location.pathname + window.location.search);
+  }
+}
+
+async function copyShareUrl(deck) {
+  try {
+    const url = buildDeckShareUrl(deck, state.pack, window.location.href);
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      await navigator.clipboard.writeText(url);
+      hud.showToast('info', t('toast.linkCopiedTitle'), t('toast.linkCopiedSub'), 3200);
+    } else {
+      window.prompt(t('toast.linkCopyFallbackTitle'), url);
+    }
+  } catch (_) {
+    try {
+      const url = buildDeckShareUrl(deck, state.pack, window.location.href);
+      window.prompt(t('toast.linkCopyFallbackTitle'), url);
+    } catch (_err) {
+      hud.showToast('wrong', t('deck.needOneItem'), '', 2000);
+    }
+  }
 }
 
 const sidebar = createSidebar({
   dom,
   state,
-  pack,
   onFilterChange: () => {
     persistSettings();
     quizEngine.startNewRound();
@@ -51,7 +109,7 @@ const sidebar = createSidebar({
 const mapView = createMapView({
   dom,
   state,
-  pack,
+  pack: initialPack,
   onFeatureClick: (feature, event) => quizEngine.handleFeatureClick(feature, event),
   onFeatureHover: (feature, event, show) => hud.handleFeatureHover(feature, event, show),
   onTooltipMove: (event) => hud.moveTooltip(event),
@@ -66,6 +124,7 @@ quizEngine = createQuizEngine({
 });
 
 function syncControlsFromState() {
+  dom.packSelect.value = state.pack.id;
   dom.continentSelect.value = state.selectedContinent;
   dom.toggleFocusMode.checked = state.focusMode;
   dom.toggleContinentHint.checked = state.showContinentHint;
@@ -77,6 +136,120 @@ function syncControlsFromState() {
   dom.opacityValue.textContent = `${opacityPct}%`;
 }
 
+function refreshPackUI() {
+  hud.renderPackHeaderAndLegend();
+  sidebar.renderPackSelector(packRegistry.getAllPacks(), state.pack.id);
+  sidebar.renderContinentOptions();
+  sidebar.renderCategoryPills();
+  sidebar.renderSubcategoryPills();
+  deckBuilder.renderSidebarDecks();
+  syncControlsFromState();
+}
+
+function activateDeck(deck, reason = 'loaded') {
+  state.activeDeck = toActiveDeck(deck);
+  state.selectedCat = 'all';
+  state.selectedSubcat = 'all';
+  state.selectedContinent = 'all';
+  hud.handleFeatureHover(null, null, false);
+  if (!deck.isShared) {
+    clearDeckHash();
+  }
+  refreshPackUI();
+  persistSettings();
+  quizEngine.startNewRound();
+
+  const count = state.activeDeck ? state.activeDeck.featureIds.size : state.features.length;
+  if (reason === 'saved') {
+    hud.showToast(
+      'correct',
+      t('toast.deckSavedTitle', { name: deck.name }),
+      t('toast.deckSavedSub', { count }),
+      2800
+    );
+  } else if (reason === 'shared') {
+    hud.showToast(
+      'info',
+      t('toast.deckSharedLoadedTitle', { name: deck.name }),
+      t('toast.deckSharedLoadedSub', { count }),
+      3600
+    );
+  } else {
+    hud.showToast(
+      'info',
+      t('toast.deckLoadedTitle', { name: deck.name }),
+      t('toast.deckLoadedSub', { count }),
+      2400
+    );
+  }
+  sidebar.closeMobileSidebar();
+}
+
+function exitActiveDeck() {
+  state.activeDeck = null;
+  state.selectedCat = 'all';
+  state.selectedSubcat = 'all';
+  state.selectedContinent = 'all';
+  hud.handleFeatureHover(null, null, false);
+  clearDeckHash();
+  refreshPackUI();
+  persistSettings();
+  quizEngine.startNewRound();
+  hud.showToast('info', t('toast.deckExitedTitle'), t('toast.deckExitedSub'), 2200);
+}
+
+function switchPack(packId, { deck = null, reason = null, shouldClearHash = true } = {}) {
+  const newPack = packRegistry.getPackById(packId);
+  persistProgress();
+  quizEngine.clearPendingAdvance();
+  deckBuilder.closeModal();
+  hud.handleFeatureHover(null, null, false);
+  dom.studySearchInput.value = '';
+
+  if (shouldClearHash) clearDeckHash();
+
+  const nextProgress = loadProgress(newPack.id);
+  switchPackState(state, newPack, nextProgress, deck);
+
+  mapView.setPack(newPack);
+  mapView.zoomReset();
+  refreshPackUI();
+  persistSettings();
+
+  if (deck) {
+    quizEngine.startNewRound();
+    if (reason === 'shared') {
+      hud.showToast(
+        'info',
+        t('toast.deckSharedLoadedTitle', { name: deck.name }),
+        t('toast.deckSharedLoadedSub', { count: deck.featureIds.length }),
+        3600
+      );
+    }
+  } else {
+    const restored = quizEngine.restoreRound(nextProgress.activeRound);
+    if (!restored) {
+      quizEngine.startNewRound();
+    } else if (state.foundIds.size > 0 || state.totalClicks > 0) {
+      hud.showToast(
+        'info',
+        t('toast.resumedTitle'),
+        t('toast.resumedSub', { found: state.foundIds.size, total: state.roundPool.length }),
+        2400
+      );
+    }
+  }
+}
+
+deckBuilder = createDeckBuilder({
+  dom,
+  state,
+  onActivateDeck: (deck, reason) => activateDeck(deck, reason),
+  onExitDeck: () => exitActiveDeck(),
+  onShareDeck: (deck) => copyShareUrl(deck),
+  onNotify: (type, title, sub) => hud.showToast(type, title, sub, 2400),
+});
+
 function setMode(mode, shouldPersist = true) {
   state.mode = mode;
   hud.setModeUI(mode);
@@ -86,35 +259,57 @@ function setMode(mode, shouldPersist = true) {
 }
 
 function resetAllSavedData() {
-  const confirmed = window.confirm(
-    'Biztosan törölni szeretnéd az összes mentett beállítást, félbehagyott kört és statisztikát?'
-  );
+  const confirmed = window.confirm(t('confirm.resetStorage'));
   if (!confirmed) return;
 
-  clearAllStorage(pack.id);
-  Object.assign(state, DEFAULT_SETTINGS);
-  state.itemStats = {};
-  state.lifetime = { completedRounds: 0, bestStreak: 0, bestAccuracy: 0 };
-  state.selectedStudyId = null;
+  clearAllStorage(packRegistry.getAllPacks().map((p) => p.id));
+  clearDeckHash();
+  deckBuilder.closeModal();
+  hud.handleFeatureHover(null, null, false);
+  dom.studySearchInput.value = '';
 
-  syncControlsFromState();
+  const defaultPack = packRegistry.getPackById(packRegistry.DEFAULT_PACK_ID);
+  Object.assign(state, DEFAULT_SETTINGS);
+  switchPackState(state, defaultPack, null, null);
+
+  mapView.setPack(defaultPack);
   mapView.setBordersVisible(state.showBorders);
-  sidebar.renderCategoryPills();
-  sidebar.renderSubcategoryPills();
+  mapView.zoomReset();
+  refreshPackUI();
   setMode(state.mode, false);
   quizEngine.startNewRound();
-  hud.showToast('info', 'Mentett adatok törölve', 'Minden beállítás és statisztika alaphelyzetbe állt.', 2600);
+  hud.showToast('info', t('toast.storageResetTitle'), t('toast.storageResetSub'), 2600);
   sidebar.closeMobileSidebar();
+}
+
+function handleHashChange() {
+  const token = extractDeckTokenFromHash(window.location.hash);
+  if (!token) return;
+  const decoded = loadDeck({ type: 'url', hash: window.location.hash }, packRegistry);
+  if (!decoded) {
+    clearDeckHash();
+    hud.showToast('wrong', t('toast.deckInvalidLinkTitle'), t('toast.deckInvalidLinkSub'), 3200);
+    return;
+  }
+  deckBuilder.closeModal();
+  if (decoded.packId !== state.pack.id) {
+    switchPack(decoded.packId, { deck: decoded, reason: 'shared', shouldClearHash: false });
+  } else {
+    activateDeck(decoded, 'shared');
+  }
 }
 
 function bindEvents() {
   dom.btnToggleSidebar.addEventListener('click', () => sidebar.toggleSidebar());
   dom.sidebarBackdrop.addEventListener('click', () => sidebar.closeMobileSidebar());
   window.addEventListener('resize', () => sidebar.syncResponsiveState());
+  window.addEventListener('hashchange', handleHashChange);
 
   window.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape') return;
-    if (hud.isSummaryModalOpen()) {
+    if (deckBuilder.isOpen()) {
+      deckBuilder.closeModal();
+    } else if (hud.isSummaryModalOpen()) {
       hud.hideSummaryModal();
     } else {
       sidebar.closeMobileSidebar();
@@ -126,6 +321,13 @@ function bindEvents() {
       hud.hideSummaryModal();
     }
   });
+
+  dom.packSelect.addEventListener('change', (e) => {
+    switchPack(e.target.value);
+    sidebar.closeMobileSidebar();
+  });
+
+  deckBuilder.bindModalEvents();
 
   dom.btnModeQuiz.addEventListener('click', () => setMode('quiz'));
   dom.btnModeStudy.addEventListener('click', () => setMode('study'));
@@ -174,14 +376,13 @@ function bindEvents() {
     quizEngine.activateHint(true);
     hud.showToast(
       'hint',
-      `Tipp: ${state.currentTarget.name}`,
-      'A keresett elem magenta színnel villog a térképen. Kattints rá!',
+      t('toast.hintTitle', { name: state.currentTarget.name }),
+      t('toast.hintSub'),
       3200
     );
   });
 
   dom.btnSkipItem.addEventListener('click', () => quizEngine.skipCurrentItem());
-
   dom.btnResetStorage.addEventListener('click', () => resetAllSavedData());
 
   dom.btnRestartQuiz.addEventListener('click', () => {
@@ -208,28 +409,45 @@ function bindEvents() {
 }
 
 async function init() {
-  syncControlsFromState();
-  sidebar.renderCategoryPills();
-  sidebar.renderSubcategoryPills();
+  applyI18nToDom();
+  refreshPackUI();
   sidebar.syncResponsiveState();
   hud.setModeUI(state.mode);
   bindEvents();
 
   const ok = await mapView.init();
-  if (ok) {
-    const restored = quizEngine.restoreRound(savedProgress.activeRound);
-    if (restored) {
-      if (state.foundIds.size > 0 || state.totalClicks > 0) {
-        hud.showToast(
-          'info',
-          'Korábbi kör folytatva',
-          `${state.foundIds.size} / ${state.roundPool.length} találat visszaállítva.`,
-          2400
-        );
-      }
-    } else {
-      quizEngine.startNewRound();
+  if (!ok) return;
+
+  if (sharedDeckOnBoot) {
+    quizEngine.startNewRound();
+    hud.showToast(
+      'info',
+      t('toast.deckSharedLoadedTitle', { name: sharedDeckOnBoot.name }),
+      t('toast.deckSharedLoadedSub', { count: sharedDeckOnBoot.featureIds.length }),
+      3600
+    );
+    return;
+  }
+
+  if (invalidShareHashOnBoot) {
+    clearDeckHash();
+    quizEngine.startNewRound();
+    hud.showToast('wrong', t('toast.deckInvalidLinkTitle'), t('toast.deckInvalidLinkSub'), 3200);
+    return;
+  }
+
+  const restored = quizEngine.restoreRound(savedProgress.activeRound);
+  if (restored) {
+    if (state.foundIds.size > 0 || state.totalClicks > 0) {
+      hud.showToast(
+        'info',
+        t('toast.resumedTitle'),
+        t('toast.resumedSub', { found: state.foundIds.size, total: state.roundPool.length }),
+        2400
+      );
     }
+  } else {
+    quizEngine.startNewRound();
   }
 }
 

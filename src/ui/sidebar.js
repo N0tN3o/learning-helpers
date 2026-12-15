@@ -1,7 +1,8 @@
+import { t } from '../i18n/index.js';
 import { getFeaturesForContinent, getFilteredFeatures } from '../state/store.js';
 import { escapeHtml, normalizeText } from '../utils/text.js';
 
-export function createSidebar({ dom, state, pack, onFilterChange, onStudySelect }) {
+export function createSidebar({ dom, state, onFilterChange, onStudySelect }) {
   function updateAriaExpanded() {
     const isDesktop = window.innerWidth >= 640;
     const expanded = isDesktop
@@ -39,12 +40,37 @@ export function createSidebar({ dom, state, pack, onFilterChange, onStudySelect 
     updateAriaExpanded();
   }
 
+  function renderPackSelector(packs, activePackId) {
+    dom.packSelect.innerHTML = packs
+      .map(
+        (p) =>
+          `<option value="${escapeHtml(p.id)}"${p.id === activePackId ? ' selected' : ''}>${escapeHtml(p.title)} (${p.features.length})</option>`
+      )
+      .join('');
+    dom.packSelect.value = activePackId;
+  }
+
+  function renderContinentOptions() {
+    const pack = state.pack;
+    const options = [
+      `<option value="all">${escapeHtml(t('sidebar.allContinents'))}</option>`,
+      ...pack.continents.map(
+        (c) => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`
+      ),
+    ];
+    dom.continentSelect.innerHTML = options.join('');
+    dom.continentSelect.value = pack.continents.includes(state.selectedContinent)
+      ? state.selectedContinent
+      : 'all';
+  }
+
   function renderCategoryPills() {
+    const pack = state.pack;
     const scopedFeatures = getFeaturesForContinent(state);
     const pills = [
       {
         id: 'all',
-        label: `Mind (${scopedFeatures.length})`,
+        label: t('sidebar.allItems', { count: scopedFeatures.length }),
         color: '#0284c7',
         count: scopedFeatures.length,
       },
@@ -89,7 +115,8 @@ export function createSidebar({ dom, state, pack, onFilterChange, onStudySelect 
   }
 
   function renderSubcategoryPills() {
-    const childSubcats = Object.values(pack.subcategories).filter(
+    const pack = state.pack;
+    const childSubcats = Object.values(pack.subcategories || {}).filter(
       (sub) => sub.parentCat === state.selectedCat
     );
 
@@ -103,10 +130,10 @@ export function createSidebar({ dom, state, pack, onFilterChange, onStudySelect 
     const allInCatCount = scopedFeatures.filter((f) => f.cat === state.selectedCat).length;
     const allLabel =
       state.selectedCat === 'rog'
-        ? `Összes Rög (${allInCatCount})`
+        ? t('sidebar.allCatRog', { count: allInCatCount })
         : state.selectedCat === 'lanc'
-          ? `Összes Lánc (${allInCatCount})`
-          : `Összes (${allInCatCount})`;
+          ? t('sidebar.allCatLanc', { count: allInCatCount })
+          : t('sidebar.allCatGeneric', { count: allInCatCount });
 
     const subOptions = [
       { id: 'all', label: allLabel, count: allInCatCount },
@@ -140,6 +167,7 @@ export function createSidebar({ dom, state, pack, onFilterChange, onStudySelect 
   }
 
   function updateStudyList() {
+    const pack = state.pack;
     const q = normalizeText((dom.studySearchInput.value || '').trim());
     const items = getFilteredFeatures(state).filter((f) => {
       if (!q) return true;
@@ -161,7 +189,7 @@ export function createSidebar({ dom, state, pack, onFilterChange, onStudySelect 
         .map((f) => {
           const sel = state.selectedStudyId === f.id;
           const dotColor =
-            f.subcat && pack.subcategories[f.subcat]?.color
+            f.subcat && pack.subcategories?.[f.subcat]?.color
               ? pack.subcategories[f.subcat].color
               : pack.categories[f.cat].color;
 
@@ -178,7 +206,8 @@ export function createSidebar({ dom, state, pack, onFilterChange, onStudySelect 
         .join('');
     });
 
-    dom.studyItemsList.innerHTML = html || '<div class="study-empty">Nincs találat.</div>';
+    dom.studyItemsList.innerHTML =
+      html || `<div class="study-empty">${escapeHtml(t('sidebar.studyEmpty'))}</div>`;
 
     dom.studyItemsList.querySelectorAll('button[data-study-id]').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -194,6 +223,8 @@ export function createSidebar({ dom, state, pack, onFilterChange, onStudySelect 
     toggleSidebar,
     closeMobileSidebar,
     syncResponsiveState,
+    renderPackSelector,
+    renderContinentOptions,
     renderCategoryPills,
     renderSubcategoryPills,
     updateStudyList,

@@ -3,6 +3,8 @@ import * as d3 from 'd3';
 export function getDomRefs() {
   return {
     svg: d3.select('#map-svg'),
+    brandTitle: document.getElementById('brand-title'),
+    brandSubtitle: document.getElementById('brand-subtitle'),
     loadingOverlay: document.getElementById('loading-overlay'),
     loadingText: document.getElementById('loading-text'),
     sidebar: document.getElementById('sidebar'),
@@ -25,6 +27,10 @@ export function getDomRefs() {
     promptTargetName: document.getElementById('prompt-target-name'),
     btnShowHint: document.getElementById('btn-show-hint'),
     btnSkipItem: document.getElementById('btn-skip-item'),
+    packSelect: document.getElementById('pack-select'),
+    btnOpenDeckBuilder: document.getElementById('btn-open-deck-builder'),
+    activeDeckBanner: document.getElementById('active-deck-banner'),
+    savedDecksList: document.getElementById('saved-decks-list'),
     filteredCountBadge: document.getElementById('filtered-count-badge'),
     categoryPills: document.getElementById('category-pills'),
     subcategoryPills: document.getElementById('subcategory-pills'),
@@ -45,6 +51,7 @@ export function getDomRefs() {
     btnZoomIn: document.getElementById('btn-zoom-in'),
     btnZoomOut: document.getElementById('btn-zoom-out'),
     btnZoomReset: document.getElementById('btn-zoom-reset'),
+    legendList: document.getElementById('legend-list'),
     opacitySlider: document.getElementById('opacity-slider'),
     opacityValue: document.getElementById('opacity-value'),
     feedbackToast: document.getElementById('feedback-toast'),
@@ -68,5 +75,15 @@ export function getDomRefs() {
     summaryPerfectMsg: document.getElementById('summary-perfect-msg'),
     btnPracticeMissed: document.getElementById('btn-practice-missed'),
     btnPlayAgain: document.getElementById('btn-play-again'),
+    deckBuilderModal: document.getElementById('deck-builder-modal'),
+    deckNameInput: document.getElementById('deck-name-input'),
+    deckSearchInput: document.getElementById('deck-search-input'),
+    deckSelectedCount: document.getElementById('deck-selected-count'),
+    btnDeckSelectAll: document.getElementById('btn-deck-select-all'),
+    btnDeckClearAll: document.getElementById('btn-deck-clear-all'),
+    deckChecklist: document.getElementById('deck-checklist'),
+    btnDeckCancel: document.getElementById('btn-deck-cancel'),
+    btnDeckShareDraft: document.getElementById('btn-deck-share-draft'),
+    btnDeckSave: document.getElementById('btn-deck-save'),
   };
 }

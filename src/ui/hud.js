@@ -1,12 +1,14 @@
+import { t } from '../i18n/index.js';
 import { getFilteredFeatures } from '../state/store.js';
 import { playSound } from '../utils/audio.js';
 import { escapeHtml } from '../utils/text.js';
 
-export function createHud({ dom, state, pack }) {
+export function createHud({ dom, state }) {
   let toastTimer = null;
 
   function getCategoryLabel(feature) {
-    if (feature.subcat && pack.subcategories[feature.subcat]) {
+    const pack = state.pack;
+    if (feature.subcat && pack.subcategories?.[feature.subcat]) {
       return pack.subcategories[feature.subcat].label;
     }
     return pack.categories[feature.cat].label;
@@ -19,7 +21,84 @@ export function createHud({ dom, state, pack }) {
     return Math.round((state.correctClicks / state.totalClicks) * 100);
   }
 
+  function renderCategoryLegendSwatch(cat) {
+    if (cat.geometry === 'point') {
+      if (cat.markerShape === 'circle') {
+        return `<span class="legend-circle-swatch" style="background:${cat.color}"></span>`;
+      }
+      return `
+        <svg class="legend-volcano-icon" style="color:${cat.color}" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+          <polygon points="8,1.5 15,14 1,14" stroke="#ffffff" stroke-width="1.2" />
+          <circle cx="8" cy="10.2" r="1.6" fill="#1e293b" />
+        </svg>
+      `;
+    }
+
+    if (cat.geometry === 'line') {
+      return `
+        <svg class="legend-line-swatch" style="color:${cat.color}" viewBox="0 0 20 12" fill="none" aria-hidden="true">
+          <path d="M1.5 9.5 C6 9.5, 6 2.5, 10.5 2.5 C15 2.5, 14.5 9.5, 18.5 6" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" />
+        </svg>
+      `;
+    }
+
+    if (cat.pattern === 'hatch') {
+      return '<span class="legend-swatch legend-swatch--osfold"></span>';
+    }
+
+    return `<span class="legend-swatch" style="background:${cat.color}6b;border-color:${cat.stroke}b3"></span>`;
+  }
+
+  function renderPackHeaderAndLegend() {
+    const pack = state.pack;
+    document.title = `${pack.title} — ${pack.subtitle}`;
+    if (dom.brandTitle) dom.brandTitle.textContent = pack.title;
+    if (dom.brandSubtitle) dom.brandSubtitle.textContent = pack.subtitle;
+
+    if (!dom.legendList) return;
+    const catHtml = pack.categoryOrder
+      .map((cid) => {
+        const cat = pack.categories[cid];
+        return `
+          <div class="legend-item">
+            ${renderCategoryLegendSwatch(cat)}
+            <span>${escapeHtml(cat.label)}</span>
+          </div>
+        `;
+      })
+      .join('');
+
+    dom.legendList.innerHTML = `
+      ${catHtml}
+      <span class="legend-divider" aria-hidden="true">|</span>
+      <div class="legend-item">
+        <span class="legend-swatch legend-swatch--sm legend-swatch--found"></span>
+        <span class="legend-label--found">${escapeHtml(t('legend.found'))}</span>
+      </div>
+      <div class="legend-item">
+        <span class="legend-swatch legend-swatch--sm legend-swatch--hint"></span>
+        <span class="legend-label--hint">${escapeHtml(t('legend.hint'))}</span>
+      </div>
+    `;
+  }
+
+  function renderPromptShapeIcon(feature, cat) {
+    if (feature.type === 'point') {
+      if (cat.markerShape === 'circle') {
+        return `<svg style="color:${cat.color}" viewBox="0 0 16 16" fill="currentColor"><circle cx="8" cy="8" r="6" stroke="#ffffff" stroke-width="1.5" /><circle cx="8" cy="8" r="2" fill="#ffffff" /></svg>`;
+      }
+      return `<svg style="color:${cat.color}" viewBox="0 0 16 16" fill="currentColor"><polygon points="8,1.5 15,14 1,14" stroke="#ffffff" stroke-width="1.2" /></svg>`;
+    }
+
+    if (feature.type === 'line') {
+      return `<svg style="color:${cat.color}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M3 17c4 0 4-10 9-10s5 10 9 5" /></svg>`;
+    }
+
+    return `<svg style="color:${cat.color}" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7" /></svg>`;
+  }
+
   function updateHUD() {
+    const pack = state.pack;
     const total = state.roundPool.length;
     const found = state.foundIds.size;
     const resolved = found + state.skippedIds.size;
@@ -32,7 +111,9 @@ export function createHud({ dom, state, pack }) {
     dom.statAccuracy.textContent = `${acc}%`;
     dom.statStreak.textContent = state.streak;
     dom.progressFill.style.width = `${pct}%`;
-    dom.filteredCountBadge.textContent = `${getFilteredFeatures(state).length} elem`;
+    dom.filteredCountBadge.textContent = t('sidebar.filteredCount', {
+      count: getFilteredFeatures(state).length,
+    });
 
     if (dom.lifetimeRounds) {
       dom.lifetimeRounds.textContent = state.lifetime.completedRounds;
@@ -43,34 +124,29 @@ export function createHud({ dom, state, pack }) {
 
     if (!state.currentTarget) {
       dom.promptTargetName.textContent =
-        total === 0 ? 'Nincs a szűrőnek megfelelő elem!' : 'Kör teljesítve!';
+        total === 0 ? t('prompt.noMatch') : t('prompt.roundComplete');
       dom.promptCatBadge.classList.add('is-hidden');
       dom.promptContinentBadge.classList.add('is-hidden');
       dom.promptShapeIcon.innerHTML = '';
       return;
     }
 
-    const t = state.currentTarget;
-    const cat = pack.categories[t.cat];
-    dom.promptTargetName.textContent = t.name;
+    const target = state.currentTarget;
+    const cat = pack.categories[target.cat];
+    dom.promptTargetName.textContent = target.name;
 
-    dom.promptCatBadge.textContent = getCategoryLabel(t);
+    dom.promptCatBadge.textContent = getCategoryLabel(target);
     dom.promptCatBadge.className = `badge ${cat.badgeClass}`;
     dom.promptCatBadge.classList.remove('is-hidden');
 
     if (state.showContinentHint) {
-      dom.promptContinentBadge.textContent = t.continent;
+      dom.promptContinentBadge.textContent = target.continent;
       dom.promptContinentBadge.classList.remove('is-hidden');
     } else {
       dom.promptContinentBadge.classList.add('is-hidden');
     }
 
-    if (t.type === 'point') {
-      dom.promptShapeIcon.innerHTML =
-        '<svg style="color:#c2415c" viewBox="0 0 16 16" fill="currentColor"><polygon points="8,1.5 15,14 1,14" stroke="#ffffff" stroke-width="1.2" /></svg>';
-    } else {
-      dom.promptShapeIcon.innerHTML = `<svg style="color:${cat.color}" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7" /></svg>`;
-    }
+    dom.promptShapeIcon.innerHTML = renderPromptShapeIcon(target, cat);
   }
 
   function showToast(type, title, sub = '', duration = 2200) {
@@ -122,6 +198,7 @@ export function createHud({ dom, state, pack }) {
   }
 
   function showSummaryModal() {
+    const pack = state.pack;
     playSound('complete', state.soundEnabled);
     const total = state.roundPool.length;
     const acc = computeAccuracy();
@@ -198,6 +275,7 @@ export function createHud({ dom, state, pack }) {
 
   return {
     getCategoryLabel,
+    renderPackHeaderAndLegend,
     updateHUD,
     showToast,
     moveTooltip,

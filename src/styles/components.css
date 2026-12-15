@@ -276,6 +276,12 @@
   border-color: var(--amber-200);
 }
 
+.badge--to {
+  background-color: var(--accent-teal-bg);
+  color: var(--accent-teal-dark);
+  border-color: var(--accent-teal-border);
+}
+
 .badge--continent {
   background-color: var(--panel-bg);
   color: var(--text-secondary);
@@ -729,11 +735,11 @@
 /* ==================== FEEDBACK TOAST ==================== */
 .feedback-toast {
   pointer-events: none;
-  position: absolute;
-  bottom: 1rem;
+  position: fixed;
+  bottom: 2.75rem;
   left: 50%;
   transform: translate(-50%, 0.75rem);
-  z-index: var(--z-sidebar);
+  z-index: 60;
   max-width: 28rem;
   width: 90%;
   opacity: 0;
@@ -870,6 +876,22 @@
   width: 0.875rem;
   height: 0.875rem;
   color: var(--cat-vulkan);
+  flex-shrink: 0;
+}
+
+.legend-line-swatch {
+  width: 1.25rem;
+  height: 0.75rem;
+  flex-shrink: 0;
+}
+
+.legend-circle-swatch {
+  width: 0.75rem;
+  height: 0.75rem;
+  border-radius: var(--radius-full);
+  border: 1.5px solid #ffffff;
+  box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.22);
+  display: inline-block;
   flex-shrink: 0;
 }
 
@@ -1166,6 +1188,273 @@
   flex: 1;
 }
 
+/* ==================== CUSTOM DECKS (SIDEBAR) ==================== */
+.deck-banner {
+  background-color: var(--accent-sky-bg);
+  border: 1px solid var(--accent-sky-border);
+  border-radius: var(--radius-lg);
+  padding: 0.5rem 0.625rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+}
+
+.deck-banner-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.375rem;
+}
+
+.deck-banner-badge {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--accent-sky-hover);
+}
+
+.deck-banner-count {
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--text-secondary);
+}
+
+.deck-banner-name {
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--accent-sky-text);
+}
+
+.deck-banner-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+
+.deck-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.deck-row {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  background-color: var(--surface-subtle);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  padding: 0.2rem 0.25rem;
+}
+
+.deck-row.is-active {
+  background-color: var(--accent-sky-bg);
+  border-color: var(--accent-sky-border);
+}
+
+.deck-row-load {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  padding: 0.25rem 0.375rem;
+  text-align: left;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--text-body);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.375rem;
+}
+
+.deck-row.is-active .deck-row-load {
+  color: var(--accent-sky-text);
+}
+
+.deck-row-count {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+.deck-row-icon {
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: var(--radius-sm);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  flex-shrink: 0;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.deck-row-icon:hover {
+  background-color: var(--surface-muted);
+  color: var(--text-strong);
+}
+
+.deck-row-icon--danger:hover {
+  background-color: var(--rose-50);
+  color: var(--rose-600);
+}
+
+.deck-empty {
+  font-size: 11px;
+  color: var(--text-muted);
+  line-height: 1.4;
+}
+
+/* ==================== CHECKLIST DECK BUILDER MODAL ==================== */
+.deck-modal-card {
+  max-width: 38rem;
+}
+
+.deck-field {
+  display: flex;
+  flex-direction: column;
+}
+
+.text-input {
+  width: 100%;
+  padding: 0.5rem 0.75rem;
+  font-size: 0.875rem;
+  border-radius: var(--radius-lg);
+  background-color: var(--surface-subtle);
+  color: var(--text-primary);
+  border: 1px solid var(--border-subtle);
+}
+
+.text-input::placeholder {
+  color: var(--text-muted);
+}
+
+.text-input:focus {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--accent-sky);
+}
+
+.deck-toolbar {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.deck-search-grow {
+  width: 100%;
+}
+
+.deck-toolbar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.375rem;
+}
+
+.deck-selected-badge {
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--accent-sky-hover);
+  margin-right: auto;
+}
+
+.deck-checklist {
+  max-height: 20rem;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+  padding-right: 0.25rem;
+}
+
+.deck-group {
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  background-color: var(--panel-bg);
+}
+
+.deck-group-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.5rem 0.625rem;
+  background-color: var(--surface-subtle);
+  border-bottom: 1px solid var(--border-subtle);
+  cursor: pointer;
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.deck-group-title {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.deck-group-count {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.deck-group-items {
+  display: grid;
+  grid-template-columns: repeat(1, minmax(0, 1fr));
+  gap: 0.25rem;
+  padding: 0.375rem;
+}
+
+.deck-check-item {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.3rem 0.5rem;
+  border-radius: var(--radius-md);
+  border: 1px solid transparent;
+  cursor: pointer;
+  font-size: 0.75rem;
+  color: var(--text-body);
+  transition: background-color 0.12s ease, border-color 0.12s ease;
+}
+
+.deck-check-item:hover {
+  background-color: var(--surface-subtle);
+}
+
+.deck-check-item.is-checked {
+  background-color: var(--accent-sky-bg);
+  border-color: var(--accent-sky-light);
+  color: var(--accent-sky-text);
+  font-weight: 600;
+}
+
+.deck-check-name {
+  flex: 1;
+  min-width: 0;
+}
+
+.deck-check-continent {
+  font-size: 10px;
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+@media (min-width: 640px) {
+  .deck-group-items {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 /* ==================== RESPONSIVE ADJUSTMENTS ==================== */
 @media (min-width: 640px) {
   .mode-btn,
@@ -1214,4 +1503,10 @@
   .legend-divider {
     display: inline;
   }
+}
+
+.btn.btn--xs {
+  padding: 0.25rem 0.5rem;
+  font-size: 11px;
+  border-radius: var(--radius-md);
 }

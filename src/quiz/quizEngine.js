@@ -1,3 +1,4 @@
+import { t } from '../i18n/index.js';
 import { getFilteredFeatures, recordItemOutcome } from '../state/store.js';
 import { playSound } from '../utils/audio.js';
 
@@ -70,6 +71,19 @@ export function createQuizEngine({
       return false;
     }
 
+    if (savedRound.isSharedDeck) return false;
+    if ('deckId' in savedRound) {
+      const currentDeckId = state.activeDeck ? state.activeDeck.id : null;
+      if (
+        savedRound.deckId !== currentDeckId ||
+        savedRound.selectedCat !== state.selectedCat ||
+        savedRound.selectedSubcat !== state.selectedSubcat ||
+        savedRound.selectedContinent !== state.selectedContinent
+      ) {
+        return false;
+      }
+    }
+
     const byId = new Map(state.features.map((f) => [f.id, f]));
     const roundPool = savedRound.roundPoolIds.map((id) => byId.get(id)).filter(Boolean);
     if (roundPool.length === 0) return false;
@@ -98,7 +112,6 @@ export function createQuizEngine({
         ? byId.get(savedRound.currentTargetId)
         : null;
 
-    // If the user refreshed during the 550ms post-correct transition, advance cleanly
     while (currentTarget && (foundIds.has(currentTarget.id) || skippedIds.has(currentTarget.id))) {
       currentTarget = queue.shift() || null;
     }
@@ -183,7 +196,12 @@ export function createQuizEngine({
 
     if (state.foundIds.has(feature.id) && feature.id !== state.currentTarget.id) {
       const catStr = hud.getCategoryLabel(feature);
-      hud.showToast('info', `Ez itt: ${feature.name} (${catStr})`, 'Ezt már korábban megtaláltad!', 1600);
+      hud.showToast(
+        'info',
+        t('toast.alreadyFoundTitle', { name: feature.name, cat: catStr }),
+        t('toast.alreadyFoundSub'),
+        1600
+      );
       return;
     }
 
@@ -214,7 +232,7 @@ export function createQuizEngine({
       hud.updateHUD();
       onStateChange();
 
-      hud.showToast('correct', `Helyes! ${feature.name}`, feature.note, 1500);
+      hud.showToast('correct', t('toast.correctTitle', { name: feature.name }), feature.note, 1500);
 
       advanceTimer = setTimeout(() => {
         advanceTimer = null;
@@ -243,16 +261,16 @@ export function createQuizEngine({
         activateHint(true, false);
         hud.showToast(
           'wrong',
-          `Ez itt: ${feature.name} (${clickedCat})`,
-          `Segítség: a keresett elem (${state.currentTarget.name}) most magenta színnel villog!`,
+          t('toast.wrongTitle', { name: feature.name, cat: clickedCat }),
+          t('toast.wrongHintSub', { target: state.currentTarget.name }),
           3400
         );
       } else {
         onStateChange();
         hud.showToast(
           'wrong',
-          `Ez itt: ${feature.name} (${clickedCat})`,
-          'Próbáld újra! (Még 1 rontás után megmutatjuk.)',
+          t('toast.wrongTitle', { name: feature.name, cat: clickedCat }),
+          t('toast.wrongRetrySub'),
           2200
         );
       }
@@ -273,7 +291,12 @@ export function createQuizEngine({
     if (state.queue.length > 0) {
       state.queue.push(skipped);
       state.currentTarget = state.queue.shift();
-      hud.showToast('info', `Kihagyva: ${skipped.name}`, 'Később még visszatér ebben a körben.', 1800);
+      hud.showToast(
+        'info',
+        t('toast.skippedTitle', { name: skipped.name }),
+        t('toast.skippedSub'),
+        1800
+      );
     } else {
       state.skippedIds.add(skipped.id);
       state.currentTarget = null;

@@ -1,4 +1,4 @@
-import { computePolygonArea } from '../utils/geo.js';
+import { computeLineLength, computePolygonArea } from '../utils/geo.js';
 
 export const DEFAULT_SETTINGS = {
   mode: 'quiz',
@@ -12,25 +12,53 @@ export const DEFAULT_SETTINGS = {
   baseOpacity: 0.34,
 };
 
-export function createState(pack, savedSettings = {}, savedProgress = null) {
-  const features = pack.features.map((f) => ({
+function enrichFeatures(pack) {
+  return pack.features.map((f) => ({
     ...f,
     _area: f.type === 'polygon' ? computePolygonArea(f.coords) : 0,
+    _length: f.type === 'line' ? computeLineLength(f.coords) : 0,
   }));
+}
 
-  const clonedItemStats = {};
-  if (savedProgress?.itemStats) {
-    for (const [id, entry] of Object.entries(savedProgress.itemStats)) {
-      clonedItemStats[id] = { ...entry };
+function cloneItemStats(raw) {
+  const out = {};
+  if (raw) {
+    for (const [id, entry] of Object.entries(raw)) {
+      out[id] = { ...entry };
     }
   }
+  return out;
+}
+
+export function toActiveDeck(deck) {
+  if (!deck || !deck.isCustom || !Array.isArray(deck.featureIds) || deck.featureIds.length === 0) {
+    return null;
+  }
+  return {
+    id: deck.id,
+    packId: deck.packId,
+    name: deck.name,
+    featureIds: new Set(deck.featureIds),
+    isCustom: true,
+    isShared: Boolean(deck.isShared),
+  };
+}
+
+export function createState(pack, savedSettings = {}, savedProgress = null, initialDeck = null) {
+  const { activeDeckId: _ignoredDeckId, ...cleanSettings } = savedSettings || {};
+  const activeDeck = toActiveDeck(initialDeck);
+  const sharedFilterReset = activeDeck?.isShared
+    ? { selectedCat: 'all', selectedSubcat: 'all', selectedContinent: 'all' }
+    : {};
 
   return {
     pack,
-    features,
+    features: enrichFeatures(pack),
+    activeDeck,
 
     ...DEFAULT_SETTINGS,
-    ...savedSettings,
+    ...cleanSettings,
+    ...sharedFilterReset,
 
     roundPool: [],
     queue: [],
@@ -47,7 +75,7 @@ export function createState(pack, savedSettings = {}, savedProgress = null) {
     maxStreak: 0,
     isAdvancing: false,
 
-    itemStats: clonedItemStats,
+    itemStats: cloneItemStats(savedProgress?.itemStats),
     lifetime: {
       completedRounds: 0,
       bestStreak: 0,
@@ -58,6 +86,24 @@ export function createState(pack, savedSettings = {}, savedProgress = null) {
     selectedStudyId: null,
     hoveredId: null,
     currentZoomK: 1,
+  };
+}
+
+export function switchPackState(state, newPack, savedProgress = null, initialDeck = null) {
+  state.pack = newPack;
+  state.features = enrichFeatures(newPack);
+  state.activeDeck = toActiveDeck(initialDeck);
+  state.selectedCat = 'all';
+  state.selectedSubcat = 'all';
+  state.selectedContinent = 'all';
+  state.selectedStudyId = null;
+  state.hoveredId = null;
+  state.itemStats = cloneItemStats(savedProgress?.itemStats);
+  state.lifetime = {
+    completedRounds: 0,
+    bestStreak: 0,
+    bestAccuracy: 0,
+    ...(savedProgress?.lifetime || {}),
   };
 }
 
@@ -90,12 +136,19 @@ export function recordItemOutcome(state, featureId, outcome) {
   }
 }
 
+export function getPackScopedFeatures(state) {
+  if (!state.activeDeck) return state.features;
+  return state.features.filter((f) => state.activeDeck.featureIds.has(f.id));
+}
+
 export function getFeaturesForContinent(state) {
-  if (state.selectedContinent === 'all') return state.features;
-  return state.features.filter((f) => f.continent === state.selectedContinent);
+  const scoped = getPackScopedFeatures(state);
+  if (state.selectedContinent === 'all') return scoped;
+  return scoped.filter((f) => f.continent === state.selectedContinent);
 }
 
 export function matchesFilter(state, feature) {
+  if (state.activeDeck && !state.activeDeck.featureIds.has(feature.id)) return false;
   if (state.selectedCat !== 'all' && feature.cat !== state.selectedCat) return false;
   if (state.selectedSubcat !== 'all' && feature.subcat !== state.selectedSubcat) return false;
   if (state.selectedContinent !== 'all' && feature.continent !== state.selectedContinent) return false;
@@ -104,6 +157,7 @@ export function matchesFilter(state, feature) {
 
 export function isSubsetFilterActive(state) {
   return (
+    Boolean(state.activeDeck) ||
     state.selectedCat !== 'all' ||
     state.selectedSubcat !== 'all' ||
     state.selectedContinent !== 'all'

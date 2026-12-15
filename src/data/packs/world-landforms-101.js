@@ -1,9 +1,11 @@
 export const WORLD_LANDFORMS_PACK = {
   id: 'world-landforms-101',
+  subject: 'geography',
   title: 'Topográfiai Vaktérkép Gyakorló',
   subtitle: 'A szárazföldek felszínformái • 101 hivatalos névanyag',
 
   categoryOrder: ['vulkan', 'osfold', 'rog', 'lanc', 'siksag'],
+  layerOrder: ['osfold', 'siksag', 'rog', 'lanc', 'vulkan'],
 
   categories: {
     vulkan: {
@@ -13,6 +15,8 @@ export const WORLD_LANDFORMS_PACK = {
       color: '#c2415c',
       stroke: '#ffffff',
       badgeClass: 'badge--vulkan',
+      geometry: 'point',
+      markerShape: 'triangle',
     },
     osfold: {
       id: 'osfold',
@@ -21,6 +25,8 @@ export const WORLD_LANDFORMS_PACK = {
       color: '#7e649c',
       stroke: '#684f87',
       badgeClass: 'badge--osfold',
+      geometry: 'polygon',
+      pattern: 'hatch',
     },
     rog: {
       id: 'rog',
@@ -29,6 +35,7 @@ export const WORLD_LANDFORMS_PACK = {
       color: '#b36a3c',
       stroke: '#854924',
       badgeClass: 'badge--rog',
+      geometry: 'polygon',
     },
     lanc: {
       id: 'lanc',
@@ -37,6 +44,7 @@ export const WORLD_LANDFORMS_PACK = {
       color: '#3f7fa1',
       stroke: '#2c6280',
       badgeClass: 'badge--lanc',
+      geometry: 'polygon',
     },
     siksag: {
       id: 'siksag',
@@ -45,6 +53,7 @@ export const WORLD_LANDFORMS_PACK = {
       color: '#d9b44a',
       stroke: '#b08d2a',
       badgeClass: 'badge--siksag',
+      geometry: 'polygon',
     },
   },
 

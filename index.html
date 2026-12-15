@@ -17,7 +17,7 @@
     <!-- Row 1: Brand, Mode Switcher, Stats -->
     <div class="header-main">
       <div class="brand">
-        <button id="btn-toggle-sidebar" type="button" class="icon-btn" title="Szűrők és tanuló lista" aria-label="Szűrők és tanuló lista">
+        <button id="btn-toggle-sidebar" type="button" class="icon-btn" data-i18n-title="header.sidebarTitle" title="Szűrők és tanuló lista" aria-label="Szűrők és tanuló lista">
           <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16" />
           </svg>
@@ -30,17 +30,17 @@
         </div>
 
         <div class="brand-titles">
-          <h1 class="brand-title truncate">Topográfiai Vaktérkép Gyakorló</h1>
-          <p class="brand-subtitle truncate">A szárazföldek felszínformái • 101 hivatalos névanyag</p>
+          <h1 id="brand-title" class="brand-title truncate">Topográfiai Vaktérkép Gyakorló</h1>
+          <p id="brand-subtitle" class="brand-subtitle truncate">A szárazföldek felszínformái • 101 hivatalos névanyag</p>
         </div>
       </div>
 
       <!-- Mode Switcher -->
       <div class="mode-switcher">
-        <button id="btn-mode-quiz" type="button" class="mode-btn mode-btn--quiz is-active">
+        <button id="btn-mode-quiz" type="button" class="mode-btn mode-btn--quiz is-active" data-i18n="header.modeQuiz">
           Kvíz mód
         </button>
-        <button id="btn-mode-study" type="button" class="mode-btn mode-btn--study">
+        <button id="btn-mode-study" type="button" class="mode-btn mode-btn--study" data-i18n="header.modeStudy">
           Tanuló mód
         </button>
       </div>
@@ -48,18 +48,18 @@
       <!-- Live Quiz Stats -->
       <div id="stats-bar" class="stats-bar">
         <div class="stat-pill">
-          <span class="stat-label">Találat:</span>
+          <span class="stat-label" data-i18n="header.statScore">Találat:</span>
           <span id="stat-score" class="stat-value stat-value--score">0 / 101</span>
         </div>
         <div class="stat-pill stat-pill--md">
-          <span class="stat-label">Hátravan:</span>
+          <span class="stat-label" data-i18n="header.statRemaining">Hátravan:</span>
           <span id="stat-remaining" class="stat-value">101</span>
         </div>
         <div class="stat-pill stat-pill--sm">
-          <span class="stat-label">Pontosság:</span>
+          <span class="stat-label" data-i18n="header.statAccuracy">Pontosság:</span>
           <span id="stat-accuracy" class="stat-value stat-value--accuracy">100%</span>
         </div>
-        <div class="stat-pill stat-pill--streak" title="Sorozat">
+        <div class="stat-pill stat-pill--streak" data-i18n-title="header.streakTitle" title="Sorozat">
           <span aria-hidden="true">🔥</span>
           <span id="stat-streak" class="stat-value stat-value--streak">0</span>
         </div>
@@ -77,11 +77,11 @@
         <span id="prompt-shape-icon" class="prompt-shape-icon"></span>
         <div class="prompt-text-wrap">
           <div class="prompt-badges">
-            <span class="prompt-kicker">Keresd meg:</span>
+            <span class="prompt-kicker" data-i18n="prompt.findLabel">Keresd meg:</span>
             <span id="prompt-cat-badge" class="badge"></span>
             <span id="prompt-continent-badge" class="badge badge--continent"></span>
           </div>
-          <div id="prompt-target-name" class="prompt-target-name truncate">
+          <div id="prompt-target-name" class="prompt-target-name truncate" data-i18n="prompt.loading">
             Betöltés...
           </div>
         </div>
@@ -92,9 +92,9 @@
           <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z" />
           </svg>
-          <span>Mutasd / Tipp</span>
+          <span data-i18n="prompt.hintBtn">Mutasd / Tipp</span>
         </button>
-        <button id="btn-skip-item" type="button" class="btn btn--secondary">
+        <button id="btn-skip-item" type="button" class="btn btn--secondary" data-i18n="prompt.skipBtn">
           Kihagyás
         </button>
       </div>
@@ -104,7 +104,10 @@
     <div id="study-banner" class="study-banner is-hidden">
       <div class="study-banner-inner">
         <span class="study-dot" aria-hidden="true"></span>
-        <span><strong>Tanuló mód:</strong> Kattints bármelyik elemre a bal oldali listában vagy a térképen az adatlapért és automatikus ráközelítésért.</span>
+        <span>
+          <strong data-i18n="study.bannerPrefix">Tanuló mód:</strong>
+          <span data-i18n="study.bannerBody">Kattints bármelyik elemre a bal oldali listában vagy a térképen az adatlapért és automatikus ráközelítésért.</span>
+        </span>
       </div>
     </div>
   </header>
@@ -116,10 +119,34 @@
     <aside id="sidebar" class="sidebar">
       <div class="sidebar-scroll">
 
-        <!-- Category Filter Pills -->
+        <!-- Pack Selector -->
         <section class="sidebar-section">
+          <label for="pack-select" class="section-label section-label--spaced" data-i18n="sidebar.packLabel">
+            Térképcsomag
+          </label>
+          <select id="pack-select" class="select-input">
+            <!-- Populated by JS -->
+          </select>
+        </section>
+
+        <!-- Custom Decks & Sharing -->
+        <section class="sidebar-section sidebar-section--divided">
+          <div class="sidebar-section-header sidebar-section-header--compact">
+            <h2 class="section-label" data-i18n="sidebar.decksLabel">Saját válogatások</h2>
+            <button id="btn-open-deck-builder" type="button" class="btn btn--secondary btn--xs" data-i18n="sidebar.deckBuilderBtn">
+              + Saját válogatás
+            </button>
+          </div>
+          <div id="active-deck-banner" class="deck-banner is-hidden"></div>
+          <div id="saved-decks-list" class="deck-list">
+            <!-- Populated by JS -->
+          </div>
+        </section>
+
+        <!-- Category Filter Pills -->
+        <section class="sidebar-section sidebar-section--divided">
           <div class="sidebar-section-header">
-            <h2 class="section-label">Kategóriák (I–V.)</h2>
+            <h2 class="section-label" data-i18n="sidebar.categoriesLabel">Kategóriák</h2>
             <span id="filtered-count-badge" class="section-count">101 elem</span>
           </div>
           <div id="category-pills" class="category-pills">
@@ -132,28 +159,22 @@
 
         <!-- Continent Filter -->
         <section class="sidebar-section">
-          <label for="continent-select" class="section-label section-label--spaced">
+          <label for="continent-select" class="section-label section-label--spaced" data-i18n="sidebar.continentLabel">
             Kontinens szűrő
           </label>
           <select id="continent-select" class="select-input">
             <option value="all">Összes kontinens</option>
-            <option value="Európa">Európa</option>
-            <option value="Ázsia">Ázsia</option>
-            <option value="Afrika">Afrika</option>
-            <option value="Amerika">Amerika</option>
-            <option value="Ausztrália és Óceánia">Ausztrália és Óceánia</option>
-            <option value="Antarktisz">Antarktisz</option>
           </select>
         </section>
 
         <!-- Study Mode Searchable List -->
         <section id="study-list-section" class="sidebar-section sidebar-section--divided is-hidden">
           <div class="sidebar-section-header sidebar-section-header--compact">
-            <h2 class="section-label section-label--teal">Névanyag keresése</h2>
+            <h2 class="section-label section-label--teal" data-i18n="sidebar.studySearchLabel">Névanyag keresése</h2>
             <span id="study-list-count" class="section-count section-count--muted">101</span>
           </div>
           <div class="search-box">
-            <input id="study-search-input" type="text" class="search-input" placeholder="Pl. ural, sumava, teleki..." />
+            <input id="study-search-input" type="text" class="search-input" data-i18n-placeholder="sidebar.studySearchPlaceholder" placeholder="Pl. ural, sumava, duna..." />
             <svg class="search-icon" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
               <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
             </svg>
@@ -165,44 +186,44 @@
 
         <!-- Settings Toggles -->
         <section class="sidebar-section sidebar-section--divided">
-          <h2 class="section-label">Beállítások</h2>
+          <h2 class="section-label" data-i18n="sidebar.settingsLabel">Beállítások</h2>
 
           <label class="toggle-row">
-            <span>Fókusz nézet (egyéb elemek halványítása)</span>
+            <span data-i18n="sidebar.settingFocus">Fókusz nézet (egyéb elemek halványítása)</span>
             <input type="checkbox" id="toggle-focus-mode" class="toggle-checkbox" checked />
           </label>
 
           <label class="toggle-row">
-            <span>Kontinens segédlet a kérdésnél</span>
+            <span data-i18n="sidebar.settingContinentHint">Kontinens segédlet a kérdésnél</span>
             <input type="checkbox" id="toggle-continent-hint" class="toggle-checkbox" checked />
           </label>
 
           <label class="toggle-row">
-            <span>Országhatárok mutatása</span>
+            <span data-i18n="sidebar.settingBorders">Országhatárok mutatása</span>
             <input type="checkbox" id="toggle-borders" class="toggle-checkbox" checked />
           </label>
 
           <label class="toggle-row">
-            <span>Hangeffektek</span>
+            <span data-i18n="sidebar.settingSound">Hangeffektek</span>
             <input type="checkbox" id="toggle-sound" class="toggle-checkbox" checked />
           </label>
         </section>
 
         <!-- Saved Progress Summary -->
         <section class="sidebar-section sidebar-section--divided">
-          <h2 class="section-label">Mentett haladás</h2>
+          <h2 class="section-label" data-i18n="sidebar.savedProgressLabel">Mentett haladás</h2>
           <div class="lifetime-card">
             <div class="lifetime-stats">
               <div class="lifetime-stat">
-                <span class="lifetime-stat-label">Körök</span>
+                <span class="lifetime-stat-label" data-i18n="sidebar.lifetimeRounds">Körök</span>
                 <span id="lifetime-rounds" class="lifetime-stat-value">0</span>
               </div>
               <div class="lifetime-stat">
-                <span class="lifetime-stat-label">Rekord sorozat</span>
+                <span class="lifetime-stat-label" data-i18n="sidebar.lifetimeBestStreak">Rekord sorozat</span>
                 <span class="lifetime-stat-value lifetime-stat-value--streak">🔥 <span id="lifetime-best-streak">0</span></span>
               </div>
             </div>
-            <button id="btn-reset-storage" type="button" class="btn btn--ghost-danger btn--full">
+            <button id="btn-reset-storage" type="button" class="btn btn--ghost-danger btn--full" data-i18n="sidebar.resetStorageBtn">
               Mentett adatok törlése
             </button>
           </div>
@@ -213,7 +234,7 @@
           <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
           </svg>
-          <span>Új kör indítása</span>
+          <span data-i18n="sidebar.restartBtn">Új kör indítása</span>
         </button>
       </div>
     </aside>
@@ -228,7 +249,7 @@
         <!-- Loading Overlay -->
         <div id="loading-overlay" class="loading-overlay">
           <div class="loading-spinner" aria-hidden="true"></div>
-          <p id="loading-text" class="loading-text">Világtérkép betöltése...</p>
+          <p id="loading-text" class="loading-text" data-i18n="map.loading">Világtérkép betöltése...</p>
         </div>
 
         <!-- Interactive SVG Map -->
@@ -248,24 +269,13 @@
 
         <!-- Manual Zoom Controls (Bottom Right) -->
         <div class="zoom-controls">
-          <button id="btn-zoom-in" type="button" class="zoom-btn" title="Nagyítás" aria-label="Nagyítás">+</button>
-          <button id="btn-zoom-out" type="button" class="zoom-btn" title="Kicsinyítés" aria-label="Kicsinyítés">−</button>
-          <button id="btn-zoom-reset" type="button" class="zoom-btn" title="Alapnézet" aria-label="Alapnézet">
+          <button id="btn-zoom-in" type="button" class="zoom-btn" data-i18n-title="map.zoomIn" title="Nagyítás" aria-label="Nagyítás">+</button>
+          <button id="btn-zoom-out" type="button" class="zoom-btn" data-i18n-title="map.zoomOut" title="Kicsinyítés" aria-label="Kicsinyítés">−</button>
+          <button id="btn-zoom-reset" type="button" class="zoom-btn" data-i18n-title="map.zoomReset" title="Alapnézet" aria-label="Alapnézet">
             <svg fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" d="M3 12a9 9 0 109-9 9.75 9.75 0 00-6.74 2.74L3 8m0 0V3m0 5h5" />
             </svg>
           </button>
-        </div>
-
-        <!-- Feedback Toast Banner -->
-        <div id="feedback-toast" class="feedback-toast" role="status" aria-live="polite">
-          <div id="feedback-toast-inner" class="toast-card toast-card--info">
-            <span id="feedback-icon" class="toast-icon"></span>
-            <div class="toast-content">
-              <div id="feedback-title" class="toast-title"></div>
-              <div id="feedback-sub" class="toast-sub"></div>
-            </div>
-          </div>
         </div>
 
         <!-- Floating Tooltip (Study Mode & Solved Items) -->
@@ -281,44 +291,13 @@
 
       <!-- Bottom Interactive Legend & Opacity Slider Bar -->
       <footer class="map-footer">
-        <div class="legend-list">
-          <div class="legend-item">
-            <svg class="legend-volcano-icon" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
-              <polygon points="8,1.5 15,14 1,14" stroke="#ffffff" stroke-width="1.2" />
-              <circle cx="8" cy="10.2" r="1.6" fill="#1e293b" />
-            </svg>
-            <span>I. Vulkánok</span>
-          </div>
-          <div class="legend-item">
-            <span class="legend-swatch legend-swatch--osfold"></span>
-            <span>II. Ősmasszívumok</span>
-          </div>
-          <div class="legend-item">
-            <span class="legend-swatch legend-swatch--rog"></span>
-            <span>III. Röghegységek</span>
-          </div>
-          <div class="legend-item">
-            <span class="legend-swatch legend-swatch--lanc"></span>
-            <span>IV. Lánchegységek</span>
-          </div>
-          <div class="legend-item">
-            <span class="legend-swatch legend-swatch--siksag"></span>
-            <span>V. Síkságok</span>
-          </div>
-          <span class="legend-divider" aria-hidden="true">|</span>
-          <div class="legend-item">
-            <span class="legend-swatch legend-swatch--sm legend-swatch--found"></span>
-            <span class="legend-label--found">Találat</span>
-          </div>
-          <div class="legend-item">
-            <span class="legend-swatch legend-swatch--sm legend-swatch--hint"></span>
-            <span class="legend-label--hint">Tipp</span>
-          </div>
+        <div id="legend-list" class="legend-list">
+          <!-- Populated dynamically for active pack -->
         </div>
 
         <!-- Live Fill Opacity Slider -->
         <div class="opacity-control">
-          <label for="opacity-slider" class="opacity-label">Átlátszóság:</label>
+          <label for="opacity-slider" class="opacity-label" data-i18n="map.opacityLabel">Átlátszóság:</label>
           <input id="opacity-slider" class="opacity-slider" type="range" min="15" max="75" value="34" step="1" />
           <span id="opacity-value" class="opacity-value">34%</span>
         </div>
@@ -331,52 +310,110 @@
     <div class="modal-card">
       <div class="modal-header">
         <div class="modal-emoji" aria-hidden="true">🎉</div>
-        <h2 id="summary-modal-title" class="modal-title">Kör teljesítve!</h2>
-        <p class="modal-subtitle">Íme a részletes eredményed kategóriánként:</p>
+        <h2 id="summary-modal-title" class="modal-title" data-i18n="summary.title">Kör teljesítve!</h2>
+        <p class="modal-subtitle" data-i18n="summary.subtitle">Íme a részletes eredményed kategóriánként:</p>
       </div>
 
       <div class="modal-body">
         <div class="summary-grid">
           <div class="summary-stat-card">
-            <div class="summary-stat-label">Pontosság</div>
+            <div class="summary-stat-label" data-i18n="summary.accuracy">Pontosság</div>
             <div id="summary-accuracy" class="summary-stat-value summary-stat-value--accuracy">100%</div>
           </div>
           <div class="summary-stat-card">
-            <div class="summary-stat-label">Elsőre jó</div>
+            <div class="summary-stat-label" data-i18n="summary.firstTry">Elsőre jó</div>
             <div id="summary-first-try" class="summary-stat-value summary-stat-value--first">0 / 0</div>
           </div>
           <div class="summary-stat-card">
-            <div class="summary-stat-label">Max sorozat</div>
+            <div class="summary-stat-label" data-i18n="summary.maxStreak">Max sorozat</div>
             <div id="summary-max-streak" class="summary-stat-value summary-stat-value--streak">0</div>
           </div>
         </div>
 
         <!-- Category Breakdown -->
         <div>
-          <h3 class="summary-heading">Kategória bontás (elsőre jó)</h3>
+          <h3 class="summary-heading" data-i18n="summary.catBreakdown">Kategória bontás (elsőre jó)</h3>
           <div id="summary-cat-breakdown" class="breakdown-list"></div>
         </div>
 
         <!-- Missed Items -->
         <div id="summary-missed-section" class="is-hidden">
           <h3 class="summary-heading summary-heading--missed">
-            Hibázott elemek (<span id="summary-missed-count">0</span>)
+            <span data-i18n="summary.missedHeading">Hibázott elemek</span> (<span id="summary-missed-count">0</span>)
           </h3>
           <div id="summary-missed-list" class="missed-list"></div>
         </div>
 
-        <div id="summary-perfect-msg" class="perfect-banner is-hidden">
+        <div id="summary-perfect-msg" class="perfect-banner is-hidden" data-i18n="summary.perfectMsg">
           Hibátlan teljesítmény! Minden elemet elsőre eltaláltál!
         </div>
       </div>
 
       <div class="modal-footer">
-        <button id="btn-practice-missed" type="button" class="btn btn--amber is-hidden">
+        <button id="btn-practice-missed" type="button" class="btn btn--amber is-hidden" data-i18n="summary.practiceMissedBtn">
           Csak a hibásak gyakorlása
         </button>
-        <button id="btn-play-again" type="button" class="btn btn--primary">
+        <button id="btn-play-again" type="button" class="btn btn--primary" data-i18n="summary.playAgainBtn">
           Új kör indítása
         </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== CHECKLIST CUSTOM DECK BUILDER MODAL ==================== -->
+  <div id="deck-builder-modal" class="modal-overlay is-hidden" role="dialog" aria-modal="true" aria-labelledby="deck-modal-title">
+    <div class="modal-card deck-modal-card">
+      <div class="modal-header">
+        <h2 id="deck-modal-title" class="modal-title" data-i18n="deck.modalTitle">Saját válogatás készítése</h2>
+        <p class="modal-subtitle" data-i18n="deck.modalSubtitle">Pipáld ki a gyakorolni kívánt elemeket, majd mentsd el vagy oszd meg linkkel.</p>
+      </div>
+
+      <div class="modal-body">
+        <div class="deck-field">
+          <label for="deck-name-input" class="section-label section-label--spaced" data-i18n="deck.nameLabel">Válogatás neve</label>
+          <input id="deck-name-input" type="text" maxlength="60" class="text-input" data-i18n-placeholder="deck.namePlaceholder" placeholder="Pl. Európai hegyek – holnapi dolgozat" />
+        </div>
+
+        <div class="deck-toolbar">
+          <div class="search-box deck-search-grow">
+            <input id="deck-search-input" type="text" class="search-input" data-i18n-placeholder="deck.searchPlaceholder" placeholder="Elemek szűrése név vagy kontinens alapján..." />
+            <svg class="search-icon" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+            </svg>
+          </div>
+          <div class="deck-toolbar-actions">
+            <span id="deck-selected-count" class="deck-selected-badge">0 / 101 kiválasztva</span>
+            <button id="btn-deck-select-all" type="button" class="btn btn--secondary btn--xs" data-i18n="deck.selectAll">Mind kijelölése</button>
+            <button id="btn-deck-clear-all" type="button" class="btn btn--secondary btn--xs" data-i18n="deck.clearAll">Kijelölés törlése</button>
+          </div>
+        </div>
+
+        <div id="deck-checklist" class="deck-checklist">
+          <!-- Populated by JS -->
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <button id="btn-deck-cancel" type="button" class="btn btn--secondary" data-i18n="deck.cancelBtn">
+          Mégse
+        </button>
+        <button id="btn-deck-share-draft" type="button" class="btn btn--hint" data-i18n="deck.shareBtn">
+          Link másolása
+        </button>
+        <button id="btn-deck-save" type="button" class="btn btn--primary" data-i18n="deck.saveBtn">
+          Mentés és gyakorlás
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Global Feedback Toast (renders above modals too) -->
+  <div id="feedback-toast" class="feedback-toast" role="status" aria-live="polite">
+    <div id="feedback-toast-inner" class="toast-card toast-card--info">
+      <span id="feedback-icon" class="toast-icon"></span>
+      <div class="toast-content">
+        <div id="feedback-title" class="toast-title"></div>
+        <div id="feedback-sub" class="toast-sub"></div>
       </div>
     </div>
   </div>

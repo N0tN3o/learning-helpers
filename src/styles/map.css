@@ -85,6 +85,81 @@
     filter 0.18s ease;
 }
 
+/* ==================== FEATURE LINES (RIVERS / STRAITS) ==================== */
+.feature-line-group {
+  cursor: pointer;
+  transition: opacity 0.2s ease;
+}
+
+.feature-line-hit {
+  fill: none;
+  stroke: transparent;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: stroke;
+}
+
+.feature-line {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
+  transition:
+    stroke 0.18s ease,
+    stroke-opacity 0.18s ease,
+    filter 0.18s ease;
+}
+
+.feature-line.is-hovered {
+  filter: drop-shadow(0 0 4px rgba(15, 23, 42, 0.35));
+}
+
+.feature-line.study-selected-line {
+  stroke: var(--text-strong) !important;
+  stroke-opacity: 1 !important;
+  filter: drop-shadow(0 0 6px rgba(14, 116, 144, 0.75));
+}
+
+.correct-found-line {
+  stroke: var(--solved-fill) !important;
+  stroke-opacity: 0.96 !important;
+}
+
+@keyframes pulseHintLine {
+  0%,
+  100% {
+    stroke: var(--fuchsia-600);
+    stroke-opacity: 1;
+    filter: drop-shadow(0 0 8px rgba(192, 38, 211, 0.85));
+  }
+  50% {
+    stroke: var(--fuchsia-bright);
+    stroke-opacity: 0.55;
+    filter: drop-shadow(0 0 14px rgba(192, 38, 211, 0.95));
+  }
+}
+
+.hint-pulse-line {
+  animation: pulseHintLine 0.95s ease-in-out infinite;
+}
+
+@keyframes flashWrongLine {
+  0%,
+  100% {
+    stroke: var(--error-red);
+    stroke-opacity: 1;
+    filter: drop-shadow(0 0 6px rgba(220, 38, 38, 0.75));
+  }
+  50% {
+    stroke: var(--error-red-bright);
+    stroke-opacity: 0.45;
+  }
+}
+
+.wrong-flash-line {
+  animation: flashWrongLine 0.36s ease-in-out 2;
+}
+
 /* ==================== FEATURE VOLCANO MARKERS ==================== */
 .feature-marker-group {
   cursor: pointer;
@@ -116,9 +191,13 @@
 }
 
 /* ==================== FEATURE STATES ==================== */
+.dimmed-feature,
+.dimmed-feature * {
+  pointer-events: none !important;
+}
+
 .dimmed-feature {
   opacity: 0.18 !important;
-  pointer-events: none !important;
 }
 
 .study-selected {
@@ -138,17 +217,17 @@
 @keyframes pulseHint {
   0%,
   100% {
-    fill: var(--fuchsia-600) !important;
-    stroke: var(--fuchsia-800) !important;
-    stroke-opacity: 1 !important;
-    fill-opacity: 0.48 !important;
+    fill: var(--fuchsia-600);
+    stroke: var(--fuchsia-800);
+    stroke-opacity: 1;
+    fill-opacity: 0.48;
     filter: drop-shadow(0 0 8px rgba(192, 38, 211, 0.75));
   }
   50% {
-    fill: var(--fuchsia-bright) !important;
-    stroke: var(--fuchsia-600) !important;
-    stroke-opacity: 0.9 !important;
-    fill-opacity: 0.22 !important;
+    fill: var(--fuchsia-bright);
+    stroke: var(--fuchsia-600);
+    stroke-opacity: 0.9;
+    fill-opacity: 0.22;
     filter: drop-shadow(0 0 14px rgba(192, 38, 211, 0.9));
   }
 }
@@ -160,14 +239,14 @@
 @keyframes flashWrong {
   0%,
   100% {
-    stroke: var(--error-red) !important;
-    stroke-opacity: 1 !important;
+    stroke: var(--error-red);
+    stroke-opacity: 1;
     filter: drop-shadow(0 0 6px rgba(220, 38, 38, 0.7));
   }
   50% {
-    stroke: var(--error-red-bright) !important;
-    fill: var(--error-red-bright) !important;
-    fill-opacity: 0.5 !important;
+    stroke: var(--error-red-bright);
+    fill: var(--error-red-bright);
+    fill-opacity: 0.5;
   }
 }
 
