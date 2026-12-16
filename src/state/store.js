@@ -30,7 +30,7 @@ export const DEFAULT_SETTINGS = {
   soundEnabled: true,
   theme: 'light',
   colorblindMode: false,
-  baseOpacity: 0.34,
+  baseOpacity: 0.45,
 };
 
 function enrichFeatures(pack) {

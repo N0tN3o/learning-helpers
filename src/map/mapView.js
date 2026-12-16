@@ -117,8 +117,9 @@ export function createMapView({
 
   function updateZoomDependentStyles() {
     const k = state.currentZoomK;
-    // Scale point markers close to constant screen size so hit circles don't swallow neighbors at high zoom
-    const invScale = 1 / Math.pow(k, 0.88);
+    // Grow point markers gently with zoom so volcanoes & lakes stay clear and tappable at max zoom
+    // while keeping tight pairs (e.g. Mauna Loa / Mauna Kea) separable
+    const invScale = 1 / Math.pow(k, 0.72);
 
     featuresRoot.selectAll('.feature-marker-group').each(function (d) {
       const [px, py] = projection(d.coords);
@@ -580,8 +581,8 @@ export function createMapView({
       .attr('class', 'island-ring')
       .attr('r', 10.5);
 
-    // Compact hit target (scaled near-constant in screen space so close volcanoes stay individually clickable)
-    groups.append('circle').attr('r', 9.5).attr('fill', 'transparent');
+    // Compact hit target (keeps close twin volcanoes individually clickable at high zoom)
+    groups.append('circle').attr('r', 8.5).attr('fill', 'transparent');
 
     if (markerShape === 'circle') {
       groups
