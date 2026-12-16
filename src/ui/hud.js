@@ -31,12 +31,25 @@ export function createHud({ dom, state }) {
     activeSuggestionIdx = -1;
     if (dom.reverseSuggestions) {
       dom.reverseSuggestions.innerHTML = '';
+      dom.reverseSuggestions.style.maxHeight = '';
       dom.reverseSuggestions.classList.add('is-hidden');
     }
     if (dom.reverseAnswerInput) {
       dom.reverseAnswerInput.setAttribute('aria-expanded', 'false');
       dom.reverseAnswerInput.removeAttribute('aria-activedescendant');
     }
+  }
+
+  function clampTypeSuggestionsHeight() {
+    if (!dom.reverseSuggestions || !dom.reverseAnswerInput) return;
+    if (dom.reverseSuggestions.classList.contains('is-hidden')) {
+      dom.reverseSuggestions.style.maxHeight = '';
+      return;
+    }
+    const vh = (typeof window !== 'undefined' && window.visualViewport?.height) || window.innerHeight;
+    const inputBottom = dom.reverseAnswerInput.getBoundingClientRect().bottom;
+    const avail = Math.max(96, Math.floor(vh - inputBottom - 10));
+    dom.reverseSuggestions.style.maxHeight = `${Math.min(224, avail)}px`;
   }
 
   function syncSpellcheckUI() {
@@ -130,6 +143,7 @@ export function createHud({ dom, state }) {
       .join('');
     dom.reverseSuggestions.classList.remove('is-hidden');
     dom.reverseAnswerInput.setAttribute('aria-expanded', 'true');
+    clampTypeSuggestionsHeight();
   }
 
   function moveSuggestionSelection(delta) {
@@ -172,13 +186,24 @@ export function createHud({ dom, state }) {
     return applySuggestionByName(currentSuggestions[idx].name);
   }
 
-  function clampPopoverToViewport(el) {
-    if (!el || typeof window === 'undefined' || typeof el.getBoundingClientRect !== 'function') {
+  function positionPopover(el, triggerEl) {
+    if (!el || typeof window === 'undefined') return;
+    el.style.top = '';
+    el.style.transform = '';
+    el.style.maxHeight = '';
+    const pad = 12;
+
+    if (window.innerWidth < 640 && triggerEl && typeof triggerEl.getBoundingClientRect === 'function') {
+      const triggerRect = triggerEl.getBoundingClientRect();
+      const top = Math.round(triggerRect.bottom + 6);
+      el.style.top = `${top}px`;
+      const availH = Math.max(120, Math.floor(window.innerHeight - top - pad));
+      el.style.maxHeight = `${Math.min(240, availH)}px`;
       return;
     }
-    el.style.transform = '';
+
+    if (typeof el.getBoundingClientRect !== 'function') return;
     const rect = el.getBoundingClientRect();
-    const pad = 12;
     let dx = 0;
     if (rect.right > window.innerWidth - pad) {
       dx = window.innerWidth - pad - rect.right;
@@ -189,6 +214,35 @@ export function createHud({ dom, state }) {
     if (dx !== 0) {
       el.style.transform = `translateX(${Math.round(dx)}px)`;
     }
+    const availH = Math.max(120, Math.floor(window.innerHeight - rect.top - pad));
+    el.style.maxHeight = `${Math.min(240, availH)}px`;
+  }
+
+  function isOpacityPopoverOpen() {
+    return Boolean(dom.opacityControl && dom.opacityControl.classList.contains('is-open'));
+  }
+
+  function closeOpacityPopover() {
+    if (dom.opacityControl) {
+      dom.opacityControl.classList.remove('is-open');
+    }
+    if (dom.btnToggleOpacity) {
+      dom.btnToggleOpacity.classList.remove('is-active');
+      dom.btnToggleOpacity.setAttribute('aria-expanded', 'false');
+    }
+  }
+
+  function toggleOpacityPopover() {
+    if (!dom.opacityControl || !dom.btnToggleOpacity) return;
+    if (isOpacityPopoverOpen()) {
+      closeOpacityPopover();
+      return;
+    }
+    closeSkippedPopover();
+    closeGiveUpPopover();
+    dom.opacityControl.classList.add('is-open');
+    dom.btnToggleOpacity.classList.add('is-active');
+    dom.btnToggleOpacity.setAttribute('aria-expanded', 'true');
   }
 
   function isSkippedPopoverOpen() {
@@ -198,7 +252,9 @@ export function createHud({ dom, state }) {
   function closeSkippedPopover() {
     if (dom.skippedPopover) {
       dom.skippedPopover.innerHTML = '';
+      dom.skippedPopover.style.top = '';
       dom.skippedPopover.style.transform = '';
+      dom.skippedPopover.style.maxHeight = '';
       dom.skippedPopover.classList.add('is-hidden');
     }
     if (dom.btnRevisitSkipped) {
@@ -209,6 +265,7 @@ export function createHud({ dom, state }) {
   function openSkippedPopover() {
     if (!dom.skippedPopover || !dom.btnRevisitSkipped) return;
     closeGiveUpPopover();
+    closeOpacityPopover();
     const isExamActive = state.mode === 'exam' && state.examStatus === 'running';
     if (
       (state.mode !== 'practice' && !isExamActive) ||
@@ -248,7 +305,7 @@ export function createHud({ dom, state }) {
       ${itemsHtml}
     `;
     dom.skippedPopover.classList.remove('is-hidden');
-    clampPopoverToViewport(dom.skippedPopover);
+    positionPopover(dom.skippedPopover, dom.btnRevisitSkipped);
     dom.btnRevisitSkipped.setAttribute('aria-expanded', 'true');
   }
 
@@ -267,7 +324,9 @@ export function createHud({ dom, state }) {
   function closeGiveUpPopover() {
     if (dom.giveUpPopover) {
       dom.giveUpPopover.innerHTML = '';
+      dom.giveUpPopover.style.top = '';
       dom.giveUpPopover.style.transform = '';
+      dom.giveUpPopover.style.maxHeight = '';
       dom.giveUpPopover.classList.add('is-hidden');
     }
     if (dom.btnGiveUpItem) {
@@ -278,6 +337,7 @@ export function createHud({ dom, state }) {
   function openGiveUpPopover() {
     if (!dom.giveUpPopover || !dom.btnGiveUpItem) return;
     closeSkippedPopover();
+    closeOpacityPopover();
     const isExamActive = state.mode === 'exam' && state.examStatus === 'running';
     if (
       (state.mode !== 'practice' && !isExamActive) ||
@@ -308,7 +368,7 @@ export function createHud({ dom, state }) {
       </button>
     `;
     dom.giveUpPopover.classList.remove('is-hidden');
-    clampPopoverToViewport(dom.giveUpPopover);
+    positionPopover(dom.giveUpPopover, dom.btnGiveUpItem);
     dom.btnGiveUpItem.setAttribute('aria-expanded', 'true');
   }
 
@@ -487,6 +547,7 @@ export function createHud({ dom, state }) {
     document.title = `${pack.title} — ${pack.subtitle}`;
     if (dom.brandTitle) dom.brandTitle.textContent = pack.title;
     if (dom.brandSubtitle) dom.brandSubtitle.textContent = pack.subtitle;
+    if (dom.sidebarBrandTitle) dom.sidebarBrandTitle.textContent = pack.title;
     renderLegend();
     renderZoomPills();
   }
@@ -1038,6 +1099,14 @@ export function createHud({ dom, state }) {
     }
   }
 
+  function hideToast() {
+    clearTimeout(toastTimer);
+    toastTimer = null;
+    if (dom.feedbackToast) {
+      dom.feedbackToast.classList.remove('is-visible');
+    }
+  }
+
   function showToast(type, title, sub = '', duration = 2200) {
     const validTypes = new Set(['correct', 'wrong', 'info', 'hint']);
     const variant = validTypes.has(type) ? type : 'info';
@@ -1099,6 +1168,7 @@ export function createHud({ dom, state }) {
   }
 
   function showSummaryModal({ playFanfare = true } = {}) {
+    hideToast();
     closeShortcutsModal();
     closeSkippedPopover();
     closeGiveUpPopover();
@@ -1291,6 +1361,7 @@ export function createHud({ dom, state }) {
   }
 
   function openShortcutsModal() {
+    hideToast();
     closeSkippedPopover();
     closeGiveUpPopover();
     if (dom.shortcutsModal) {
@@ -1350,6 +1421,7 @@ export function createHud({ dom, state }) {
     dom.mapTooltip.classList.add('is-hidden');
     closeSkippedPopover();
     closeGiveUpPopover();
+    closeOpacityPopover();
     if (!isStudy) hideStudyDetail();
     renderLegend();
   }
@@ -1363,6 +1435,7 @@ export function createHud({ dom, state }) {
     showStudyDetail,
     hideStudyDetail,
     showToast,
+    hideToast,
     moveTooltip,
     handleFeatureHover,
     showSummaryModal,
@@ -1374,6 +1447,7 @@ export function createHud({ dom, state }) {
     toggleShortcutsModal,
     renderTypeSuggestions,
     closeTypeSuggestions,
+    clampTypeSuggestionsHeight,
     moveSuggestionSelection,
     applySuggestionByName,
     applyActiveSuggestion,
@@ -1387,6 +1461,9 @@ export function createHud({ dom, state }) {
     openGiveUpPopover,
     closeGiveUpPopover,
     toggleGiveUpPopover,
+    isOpacityPopoverOpen,
+    closeOpacityPopover,
+    toggleOpacityPopover,
     setModeUI,
   };
 }

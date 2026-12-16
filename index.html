@@ -2,7 +2,7 @@
 <html lang="hu">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Topográfiai Vaktérkép Gyakorló — A szárazföldek felszínformái (101 elem)</title>
   <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
 </head>
@@ -315,7 +315,7 @@
         <span class="study-dot" aria-hidden="true"></span>
         <span>
           <strong data-i18n="study.bannerPrefix">Tanuló mód:</strong>
-          <span data-i18n="study.bannerBody">Kattints bármelyik elemre a bal oldali listában vagy a térképen az adatlap megtekintéséhez.</span>
+          <span data-i18n="study.bannerBody">Koppints bármelyik elemre a térképen vagy a menü listájában az adatlap megtekintéséhez.</span>
         </span>
       </div>
     </div>
@@ -326,6 +326,17 @@
 
     <!-- Left Collapsible Sidebar -->
     <aside id="sidebar" class="sidebar">
+      <div class="sidebar-drawer-header">
+        <div class="sidebar-drawer-brand">
+          <span class="brand-icon brand-icon--sm" aria-hidden="true">
+            <svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#icon-globe"></use></svg>
+          </span>
+          <span id="sidebar-brand-title" class="sidebar-drawer-title truncate">Topográfiai Vaktérkép Gyakorló</span>
+        </div>
+        <button id="btn-close-sidebar" type="button" class="icon-btn sidebar-close-btn" data-i18n-aria-label="modal.close" aria-label="Bezárás">
+          <svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#icon-x"></use></svg>
+        </button>
+      </div>
       <div class="sidebar-scroll">
 
         <!-- Exam Active Lock Notice -->
@@ -607,11 +618,17 @@
           <!-- Populated dynamically for active pack -->
         </div>
 
-        <!-- Live Opacity Slider -->
-        <div class="opacity-control">
-          <label for="opacity-slider" class="opacity-label" data-i18n="map.opacityLabel">Átlátszóság:</label>
-          <input id="opacity-slider" class="opacity-slider" type="range" min="15" max="75" value="45" step="1" />
-          <span id="opacity-value" class="opacity-value">45%</span>
+        <!-- Live Opacity Slider (popover pill on mobile, inline on desktop) -->
+        <div class="opacity-wrap">
+          <button id="btn-toggle-opacity" type="button" class="opacity-pill-btn" aria-expanded="false" aria-controls="opacity-control" data-i18n-aria-label="map.opacityToggleLabel" aria-label="Átlátszóság beállítása">
+            <span class="opacity-pill-swatch" aria-hidden="true"></span>
+            <span id="opacity-pill-value">45%</span>
+          </button>
+          <div id="opacity-control" class="opacity-control">
+            <label for="opacity-slider" class="opacity-label" data-i18n="map.opacityLabel">Átlátszóság:</label>
+            <input id="opacity-slider" class="opacity-slider" type="range" min="15" max="75" value="45" step="1" />
+            <span id="opacity-value" class="opacity-value">45%</span>
+          </div>
         </div>
       </footer>
     </main>
@@ -768,14 +785,14 @@
       </div>
       <div class="modal-body">
         <div class="shortcuts-list">
-          <div class="shortcut-row"><kbd>H</kbd><span data-i18n="shortcuts.hint">Tipp megjelenítése (Gyakorló mód)</span></div>
-          <div class="shortcut-row"><kbd>S</kbd><span data-i18n="shortcuts.skip">Aktuális elem félretétele későbbre</span></div>
-          <div class="shortcut-row"><kbd>B</kbd><span data-i18n="shortcuts.revisit">Visszaugrás / léptetés a kihagyott elemek között</span></div>
-          <div class="shortcut-row"><kbd>F</kbd><span data-i18n="shortcuts.focus">Visszaugrás a megjelölt elemre (Mi ez? mód)</span></div>
-          <div class="shortcut-row"><kbd>1</kbd>–<kbd>4</kbd><span data-i18n="shortcuts.choices">1–4. válasz kiválasztása (Feleletválasztós)</span></div>
-          <div class="shortcut-row"><kbd>+</kbd> / <kbd>-</kbd> / <kbd>0</kbd><span data-i18n="shortcuts.zoom">Nagyítás / kicsinyítés / alapnézet</span></div>
-          <div class="shortcut-row"><kbd>?</kbd><span data-i18n="shortcuts.help">Billentyűparancsok megnyitása / bezárása</span></div>
-          <div class="shortcut-row"><kbd>Esc</kbd><span data-i18n="shortcuts.escape">Ablakok, adatlap vagy oldalsáv bezárása</span></div>
+          <div class="shortcut-row"><span class="shortcut-keys"><kbd>H</kbd></span><span data-i18n="shortcuts.hint">Tipp megjelenítése (Gyakorló mód)</span></div>
+          <div class="shortcut-row"><span class="shortcut-keys"><kbd>S</kbd></span><span data-i18n="shortcuts.skip">Aktuális elem félretétele későbbre</span></div>
+          <div class="shortcut-row"><span class="shortcut-keys"><kbd>B</kbd></span><span data-i18n="shortcuts.revisit">Visszaugrás / léptetés a kihagyott elemek között</span></div>
+          <div class="shortcut-row"><span class="shortcut-keys"><kbd>F</kbd></span><span data-i18n="shortcuts.focus">Visszaugrás a megjelölt elemre (Mi ez? mód)</span></div>
+          <div class="shortcut-row"><span class="shortcut-keys"><kbd>1</kbd>–<kbd>4</kbd></span><span data-i18n="shortcuts.choices">1–4. válasz kiválasztása (Feleletválasztós)</span></div>
+          <div class="shortcut-row"><span class="shortcut-keys"><kbd>+</kbd> / <kbd>-</kbd> / <kbd>0</kbd></span><span data-i18n="shortcuts.zoom">Nagyítás / kicsinyítés / alapnézet</span></div>
+          <div class="shortcut-row"><span class="shortcut-keys"><kbd>?</kbd></span><span data-i18n="shortcuts.help">Billentyűparancsok megnyitása / bezárása</span></div>
+          <div class="shortcut-row"><span class="shortcut-keys"><kbd>Esc</kbd></span><span data-i18n="shortcuts.escape">Ablakok, adatlap vagy oldalsáv bezárása</span></div>
         </div>
       </div>
     </div>

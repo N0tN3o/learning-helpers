@@ -121,11 +121,14 @@
   /* Strict Z-index Ladder */
   --z-overlay: 10;
   --z-loading: 12;
+  --z-footer: 14;
   --z-backdrop: 15;
   --z-sidebar: 20;
   --z-header: 30;
   --z-popover: 35;
   --z-tooltip: 40;
+  --z-drawer-backdrop: 44;
+  --z-drawer: 45;
   --z-modal: 50;
   --z-toast: 60;
 }

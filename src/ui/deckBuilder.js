@@ -27,6 +27,7 @@ export function createDeckBuilder({
   onExitDeck,
   onShareDeck,
   onNotify,
+  onModalOpen,
 }) {
   let editingDeckId = null;
   let draftSelectedIds = new Set();
@@ -219,6 +220,9 @@ export function createDeckBuilder({
 
   function openModal(existingDeck = null) {
     if (isExamRunning(state)) return;
+    if (typeof onModalOpen === 'function') {
+      onModalOpen();
+    }
     if (dom.shortcutsModal) {
       dom.shortcutsModal.classList.add('is-hidden');
     }
@@ -246,7 +250,13 @@ export function createDeckBuilder({
     updateToolbarState();
     renderChecklist();
     dom.deckBuilderModal.classList.remove('is-hidden');
-    dom.deckNameInput.focus();
+    if (
+      typeof window === 'undefined' ||
+      typeof window.matchMedia !== 'function' ||
+      window.matchMedia('(hover: hover)').matches
+    ) {
+      dom.deckNameInput.focus();
+    }
   }
 
   function handleSaveDraft() {

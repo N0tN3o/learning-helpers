@@ -191,6 +191,9 @@ function syncControlsFromState() {
   const opacityPct = Math.round(state.baseOpacity * 100);
   dom.opacitySlider.value = String(opacityPct);
   dom.opacityValue.textContent = `${opacityPct}%`;
+  if (dom.opacityPillValue) {
+    dom.opacityPillValue.textContent = `${opacityPct}%`;
+  }
 }
 
 function applyAppearance({ redrawMap = true } = {}) {
@@ -575,6 +578,7 @@ deckBuilder = createDeckBuilder({
   onExitDeck: () => exitActiveDeck(),
   onShareDeck: (deck) => copyShareUrl(deck),
   onNotify: (type, title, sub) => hud.showToast(type, title, sub, 2400),
+  onModalOpen: () => hud.hideToast(),
 });
 
 function setMode(mode, shouldPersist = true) {
@@ -690,9 +694,35 @@ function handleHashChange() {
 }
 
 function bindEvents() {
-  dom.btnToggleSidebar.addEventListener('click', () => sidebar.toggleSidebar());
+  dom.btnToggleSidebar.addEventListener('click', () => {
+    if (window.innerWidth < 1024 && !dom.sidebar.classList.contains('is-open')) {
+      hud.hideToast();
+    }
+    sidebar.toggleSidebar();
+  });
+  if (dom.btnCloseSidebar) {
+    dom.btnCloseSidebar.addEventListener('click', () => sidebar.closeMobileSidebar());
+  }
+  if (dom.btnToggleOpacity) {
+    dom.btnToggleOpacity.addEventListener('click', () => hud.toggleOpacityPopover());
+  }
   dom.sidebarBackdrop.addEventListener('click', () => sidebar.closeMobileSidebar());
-  window.addEventListener('resize', () => sidebar.syncResponsiveState());
+  window.addEventListener('resize', () => {
+    sidebar.syncResponsiveState();
+    hud.closeSkippedPopover();
+    hud.closeGiveUpPopover();
+    hud.closeOpacityPopover();
+    if (hud.isTypeSuggestionsOpen()) {
+      hud.clampTypeSuggestionsHeight();
+    }
+  });
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener('resize', () => {
+      if (hud.isTypeSuggestionsOpen()) {
+        hud.clampTypeSuggestionsHeight();
+      }
+    });
+  }
   window.addEventListener('hashchange', handleHashChange);
 
   window.addEventListener('keydown', (e) => {
@@ -707,6 +737,8 @@ function bindEvents() {
         hud.closeGiveUpPopover();
       } else if (hud.isSkippedPopoverOpen()) {
         hud.closeSkippedPopover();
+      } else if (hud.isOpacityPopoverOpen()) {
+        hud.closeOpacityPopover();
       } else if (!dom.studyDetailCard.classList.contains('is-hidden')) {
         state.selectedStudyId = null;
         hud.hideStudyDetail();
@@ -947,6 +979,17 @@ function bindEvents() {
     if (hud.isGiveUpPopoverOpen() && !e.target.closest('.give-up-wrap')) {
       hud.closeGiveUpPopover();
     }
+    if (hud.isOpacityPopoverOpen() && !e.target.closest('.opacity-wrap')) {
+      hud.closeOpacityPopover();
+    }
+  });
+
+  document.addEventListener('pointerdown', (e) => {
+    if (e.target.closest('#map-svg')) {
+      hud.closeSkippedPopover();
+      hud.closeGiveUpPopover();
+      hud.closeOpacityPopover();
+    }
   });
 
   dom.reverseTypeForm.addEventListener('submit', (e) => {
@@ -1122,6 +1165,9 @@ function bindEvents() {
     const val = parseInt(e.target.value, 10);
     state.baseOpacity = val / 100;
     dom.opacityValue.textContent = `${val}%`;
+    if (dom.opacityPillValue) {
+      dom.opacityPillValue.textContent = `${val}%`;
+    }
     mapView.updateFeatureVisuals();
   });
 

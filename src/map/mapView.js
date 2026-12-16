@@ -106,12 +106,23 @@ export function createMapView({
     .attr('class', 'graticule')
     .attr('d', geoPath);
 
+  function isCoarsePointer() {
+    return (
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(pointer: coarse)').matches
+    );
+  }
+
   function setActiveZoomPill(key) {
     if (!dom.zoomPillsBar) return;
     dom.zoomPillsBar.querySelectorAll('.zoom-pill').forEach((btn) => {
       const active = btn.dataset.region === key;
       btn.classList.toggle('is-active', active);
       btn.setAttribute('aria-pressed', String(active));
+      if (active && typeof btn.scrollIntoView === 'function') {
+        btn.scrollIntoView({ inline: 'nearest', block: 'nearest' });
+      }
     });
   }
 
@@ -120,11 +131,15 @@ export function createMapView({
     // Grow point markers gently with zoom so volcanoes & lakes stay clear and tappable at max zoom
     // while keeping tight pairs (e.g. Mauna Loa / Mauna Kea) separable
     const invScale = 1 / Math.pow(k, 0.72);
+    const coarse = isCoarsePointer();
 
     featuresRoot.selectAll('.feature-marker-group').each(function (d) {
       const [px, py] = projection(d.coords);
       d3.select(this).attr('transform', `translate(${px}, ${py}) scale(${invScale})`);
     });
+
+    const markerHitR = coarse ? Math.max(8.5, 13.5 - Math.max(0, k - 2) * 0.8) : 8.5;
+    featuresRoot.selectAll('.feature-marker-hit').attr('r', markerHitR);
 
     featuresRoot
       .selectAll('.feature-region')
@@ -136,7 +151,10 @@ export function createMapView({
 
     featuresRoot
       .selectAll('.feature-line-hit')
-      .style('stroke-width', `${Math.max(3.5, 12 / Math.pow(k, 0.78))}px`);
+      .style(
+        'stroke-width',
+        `${Math.max(coarse ? 5.5 : 3.5, (coarse ? 18 : 12) / Math.pow(k, 0.78))}px`
+      );
   }
 
   const zoom = d3
@@ -598,8 +616,13 @@ export function createMapView({
       .attr('class', 'island-ring')
       .attr('r', 10.5);
 
-    // Compact hit target (keeps close twin volcanoes individually clickable at high zoom)
-    groups.append('circle').attr('r', 8.5).attr('fill', 'transparent');
+    // Wider touch hit target at overview zoom; narrows at high zoom so close twin volcanoes stay distinct
+    const hitR = isCoarsePointer() ? 13.5 : 8.5;
+    groups
+      .append('circle')
+      .attr('class', 'feature-marker-hit')
+      .attr('r', hitR)
+      .attr('fill', 'transparent');
 
     if (markerShape === 'circle') {
       groups

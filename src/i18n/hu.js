@@ -72,7 +72,7 @@ export const hu = {
 
   'study.bannerPrefix': 'Tanuló mód:',
   'study.bannerBody':
-    'Kattints bármelyik elemre a bal oldali listában vagy a térképen az adatlap megtekintéséhez.',
+    'Koppints bármelyik elemre a térképen vagy a menü listájában az adatlap megtekintéséhez.',
   'study.zoomBtn': 'Ráközelítés',
   'study.closeBtn': 'Adatlap bezárása',
 
@@ -174,6 +174,7 @@ export const hu = {
   'map.zoomOut': 'Kicsinyítés',
   'map.zoomReset': 'Alapnézet',
   'map.opacityLabel': 'Átlátszóság:',
+  'map.opacityToggleLabel': 'Átlátszóság beállítása',
   'legend.found': 'Találat',
   'legend.hint': 'Tipp',
   'legend.missed': 'Hibázott',
