@@ -253,6 +253,8 @@ function refreshPackUI() {
 
 function applyPracticeRuleChange() {
   state.practiceTier = detectPracticeTier(state.practiceRules);
+  state.pendingSpellcheck = null;
+  hud.closeTypeSuggestions();
   syncControlsFromState();
   sidebar.renderDifficultyControls();
   hud.renderLegend();
@@ -278,6 +280,8 @@ function setExamTier(tierId) {
   if (isExamRunning(state)) return;
   if (!EXAM_TIERS[tierId]) return;
   state.examTier = tierId;
+  state.pendingSpellcheck = null;
+  hud.closeTypeSuggestions();
   if (state.mode === 'exam' && state.examStatus === 'finished') {
     quizEngine.prepareExamIdle();
   }
@@ -806,12 +810,85 @@ function bindEvents() {
     quizEngine.submitReverseChoice(btn.dataset.choiceId);
   });
 
+  dom.reverseAnswerInput.addEventListener('input', (e) => {
+    if (state.pendingSpellcheck) {
+      state.pendingSpellcheck = null;
+      hud.syncSpellcheckUI();
+    }
+    hud.renderTypeSuggestions(e.target.value);
+  });
+
+  dom.reverseAnswerInput.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowDown') {
+      if (hud.moveSuggestionSelection(1)) {
+        e.preventDefault();
+      }
+      return;
+    }
+    if (e.key === 'ArrowUp') {
+      if (hud.isTypeSuggestionsOpen()) {
+        e.preventDefault();
+        hud.moveSuggestionSelection(-1);
+      }
+      return;
+    }
+    if (e.key === 'Tab') {
+      if (hud.isTypeSuggestionsOpen() && hud.applyActiveSuggestion(true)) {
+        e.preventDefault();
+      }
+      return;
+    }
+    if (e.key === 'Enter') {
+      if (hud.isTypeSuggestionsOpen() && hud.applyActiveSuggestion(false)) {
+        e.preventDefault();
+      }
+      return;
+    }
+    if (e.key === 'Escape') {
+      if (hud.isTypeSuggestionsOpen()) {
+        e.preventDefault();
+        e.stopPropagation();
+        hud.closeTypeSuggestions();
+      } else if (state.pendingSpellcheck) {
+        e.preventDefault();
+        e.stopPropagation();
+        state.pendingSpellcheck = null;
+        hud.syncSpellcheckUI();
+        dom.reverseAnswerInput.select();
+      }
+    }
+  });
+
+  dom.reverseSuggestions.addEventListener('mousedown', (e) => {
+    const item = e.target.closest('.reverse-suggestion-item');
+    if (!item) return;
+    e.preventDefault();
+    hud.applySuggestionByName(item.dataset.suggestionName);
+  });
+
+  document.addEventListener('click', (e) => {
+    if (!hud.isTypeSuggestionsOpen()) return;
+    if (!e.target.closest('.reverse-input-wrap')) {
+      hud.closeTypeSuggestions();
+    }
+  });
+
   dom.reverseTypeForm.addEventListener('submit', (e) => {
     e.preventDefault();
-    const ok = quizEngine.submitReverseTyped(dom.reverseAnswerInput.value);
-    if (ok) {
+    hud.closeTypeSuggestions();
+    const res = quizEngine.submitReverseTyped(dom.reverseAnswerInput.value);
+    if (res.status === 'corrected') {
+      dom.reverseAnswerInput.value = res.correctedName;
+      hud.syncSpellcheckUI();
+      dom.reverseAnswerInput.focus();
+      const len = res.correctedName.length;
+      if (typeof dom.reverseAnswerInput.setSelectionRange === 'function') {
+        dom.reverseAnswerInput.setSelectionRange(len, len);
+      }
+    } else if (res.status === 'submitted' && res.matched) {
       dom.reverseAnswerInput.value = '';
-    } else {
+      hud.syncSpellcheckUI();
+    } else if (res.status === 'submitted' && !res.matched && !state.isAdvancing) {
       dom.reverseAnswerInput.focus();
       dom.reverseAnswerInput.select();
     }

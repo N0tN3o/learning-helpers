@@ -2,6 +2,8 @@ import { t } from '../i18n/index.js';
 import {
   buildChoiceOptions,
   buildFirstLetterHint,
+  findClosestFeatureSuggestion,
+  isExactMatchForAnyFeature,
   matchFeatureAnswer,
 } from './answerMatcher.js';
 import {
@@ -73,6 +75,7 @@ export function createQuizEngine({
 
   function prepareCurrentTarget(autoZoom = true, { preserveChoices = false } = {}) {
     state.questionSeq += 1;
+    state.pendingSpellcheck = null;
     if (!preserveChoices) {
       state.eliminatedChoiceIds.clear();
       if (state.currentTarget && state.questionType === 'identify-choice') {
@@ -428,6 +431,7 @@ export function createQuizEngine({
 
     state.currentChoices = [];
     state.eliminatedChoiceIds.clear();
+    state.pendingSpellcheck = null;
     state.examFinishedByTimeout = Boolean(timedOut && markedTimeoutCount > 0);
 
     const total = state.roundPool.length;
@@ -815,12 +819,41 @@ export function createQuizEngine({
   }
 
   function submitReverseTyped(rawText) {
-    if (!isQuizLikeMode(state) || state.questionType !== 'identify-type') return false;
-    if (state.mode === 'exam' && state.examStatus !== 'running') return false;
-    if (!state.currentTarget || state.isAdvancing) return false;
+    if (!isQuizLikeMode(state) || state.questionType !== 'identify-type') {
+      return { status: 'ignored' };
+    }
+    if (state.mode === 'exam' && state.examStatus !== 'running') {
+      return { status: 'ignored' };
+    }
+    if (!state.currentTarget || state.isAdvancing) {
+      return { status: 'ignored' };
+    }
 
     const trimmed = String(rawText || '').trim();
-    if (!trimmed) return false;
+    if (!trimmed) return { status: 'ignored' };
+
+    const rules = getEffectiveRules(state);
+
+    // Hard-mode 2-Enter spellcheck: correct spelling typos first without punishing the student
+    if (rules.typeAssistMode === 'spellcheck') {
+      const exactAny = isExactMatchForAnyFeature(trimmed, state.features);
+      if (!exactAny) {
+        const closest = findClosestFeatureSuggestion(trimmed, state.features);
+        if (closest) {
+          state.pendingSpellcheck = {
+            correctedName: closest.feature.name,
+            originalInput: trimmed,
+          };
+          hud.updateHUD();
+          return {
+            status: 'corrected',
+            correctedName: closest.feature.name,
+          };
+        }
+      }
+    }
+
+    state.pendingSpellcheck = null;
 
     const target = state.currentTarget;
     const match = matchFeatureAnswer(trimmed, target, state.features);
@@ -832,7 +865,7 @@ export function createQuizEngine({
         correct: match.matched,
         typedAnswer: trimmed,
       });
-      return true;
+      return { status: 'submitted', matched: match.matched };
     }
 
     if (match.matched) {
@@ -840,7 +873,7 @@ export function createQuizEngine({
         ? target.note
         : t('toast.correctFuzzySub', { note: target.note || target.name });
       completePracticeCorrect(target, sub);
-      return true;
+      return { status: 'submitted', matched: true };
     }
 
     state.wrongForCurrent += 1;
@@ -849,7 +882,6 @@ export function createQuizEngine({
     recordItemOutcome(state, target.id, 'wrong');
     playSound('wrong', state.soundEnabled);
 
-    const rules = getEffectiveRules(state);
     if (rules.autoHintAfter !== null && state.wrongForCurrent >= rules.autoHintAfter) {
       const shouldReveal = state.hintActive || state.wrongForCurrent > rules.autoHintAfter;
       state.hintActive = true;
@@ -880,7 +912,7 @@ export function createQuizEngine({
     hud.updateHUD();
     sidebar.renderDifficultyControls();
     onStateChange();
-    return false;
+    return { status: 'submitted', matched: false };
   }
 
   function handleExamClick(feature) {

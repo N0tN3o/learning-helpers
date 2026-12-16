@@ -103,7 +103,7 @@ export function levenshtein(a, b) {
   const n = b.length;
   if (m === 0) return n;
   if (n === 0) return m;
-  if (Math.abs(m - n) > 3) return Math.abs(m - n);
+  if (Math.abs(m - n) > 4) return Math.abs(m - n);
 
   const prev = new Array(n + 1);
   const curr = new Array(n + 1);
@@ -233,4 +233,93 @@ export function buildChoiceOptions(target, allFeatures, count = 4) {
   }
 
   return shuffleArray([target, ...picked]);
+}
+
+export function isExactMatchForAnyFeature(userInput, allFeatures) {
+  const input = normalizeAnswer(userInput);
+  if (!input || !Array.isArray(allFeatures)) return null;
+  for (const f of allFeatures) {
+    if (!f) continue;
+    const accepted = buildAcceptedAnswers(f);
+    if (accepted.includes(input)) return f;
+  }
+  return null;
+}
+
+export function buildTypeSuggestions(query, pool, limit = 6) {
+  const q = normalizeAnswer(query);
+  if (!q || !Array.isArray(pool) || pool.length === 0) return [];
+
+  const seen = new Set();
+  const scored = [];
+
+  for (const f of pool) {
+    if (!f || seen.has(f.id)) continue;
+    seen.add(f.id);
+
+    const canon = normalizeAnswer(f.name);
+    const accepted = buildAcceptedAnswers(f);
+    let rank = Infinity;
+
+    if (canon.startsWith(q)) {
+      rank = 0;
+    } else if (accepted.some((a) => a.startsWith(q))) {
+      rank = 1;
+    } else if (
+      canon.split(' ').some((w) => w.startsWith(q)) ||
+      accepted.some((a) => a.split(' ').some((w) => w.startsWith(q)))
+    ) {
+      rank = 2;
+    } else if (q.length >= 2 && (canon.includes(q) || accepted.some((a) => a.includes(q)))) {
+      rank = 3;
+    }
+
+    if (rank < Infinity) {
+      scored.push({ feature: f, rank });
+    }
+  }
+
+  scored.sort((a, b) => {
+    if (a.rank !== b.rank) return a.rank - b.rank;
+    if (a.feature.name.length !== b.feature.name.length) {
+      return a.feature.name.length - b.feature.name.length;
+    }
+    return a.feature.name.localeCompare(b.feature.name, 'hu');
+  });
+
+  return scored.slice(0, limit).map((s) => s.feature);
+}
+
+export function findClosestFeatureSuggestion(userInput, allFeatures) {
+  const input = normalizeAnswer(userInput);
+  if (input.length < 3 || !Array.isArray(allFeatures) || allFeatures.length === 0) {
+    return null;
+  }
+
+  let best = null;
+
+  for (const f of allFeatures) {
+    if (!f) continue;
+    const accepted = buildAcceptedAnswers(f);
+    for (const cand of accepted) {
+      if (!cand) continue;
+      const maxDist = cand.length <= 5 ? 1 : cand.length <= 8 ? 2 : cand.length <= 11 ? 3 : 4;
+      if (Math.abs(input.length - cand.length) > maxDist) continue;
+      const dist = levenshtein(input, cand);
+      if (dist > maxDist) continue;
+
+      const ratio = dist / Math.max(input.length, cand.length);
+      const lenDiff = Math.abs(input.length - cand.length);
+      if (
+        !best ||
+        ratio < best.ratio - 1e-6 ||
+        (Math.abs(ratio - best.ratio) <= 1e-6 &&
+          (dist < best.dist || (dist === best.dist && lenDiff < best.lenDiff)))
+      ) {
+        best = { feature: f, dist, ratio, lenDiff };
+      }
+    }
+  }
+
+  return best ? { feature: best.feature, dist: best.dist } : null;
 }

@@ -51,6 +51,8 @@ export function getDomRefs() {
     reverseChoices: document.getElementById('reverse-choices'),
     reverseTypeForm: document.getElementById('reverse-type-form'),
     reverseAnswerInput: document.getElementById('reverse-answer-input'),
+    reverseSuggestions: document.getElementById('reverse-suggestions'),
+    reverseSpellcheckHint: document.getElementById('reverse-spellcheck-hint'),
     btnReverseSubmit: document.getElementById('btn-reverse-submit'),
     examLockNotice: document.getElementById('exam-lock-notice'),
     difficultySection: document.getElementById('difficulty-section'),

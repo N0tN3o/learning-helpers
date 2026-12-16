@@ -147,6 +147,7 @@ export function createState(pack, savedSettings = {}, savedProgress = null, init
     queue: [],
     currentTarget: null,
     questionSeq: 0,
+    pendingSpellcheck: null,
     currentChoices: [],
     eliminatedChoiceIds: new Set(),
     foundIds: new Set(),
@@ -191,6 +192,7 @@ export function resetExamRuntimeState(state) {
   state.examTimeLimitSec = 0;
   state.examRemainingSec = 0;
   state.examFinishedByTimeout = false;
+  state.pendingSpellcheck = null;
   state.currentChoices = [];
   state.eliminatedChoiceIds.clear();
 }
@@ -212,6 +214,7 @@ export function switchPackState(state, newPack, savedProgress = null, initialDec
   state.queue = [];
   state.currentTarget = null;
   state.questionSeq += 1;
+  state.pendingSpellcheck = null;
   state.foundIds.clear();
   state.missedIds.clear();
   state.skippedIds.clear();

@@ -44,6 +44,7 @@ export const EXAM_TIERS = {
     showContinentHint: false,
     showBorders: true,
     uniformColor: false,
+    typeAssistMode: 'remaining',
     secPerItem: 20,
   },
   medium: {
@@ -52,6 +53,7 @@ export const EXAM_TIERS = {
     showContinentHint: false,
     showBorders: true,
     uniformColor: true,
+    typeAssistMode: 'all',
     secPerItem: 12,
   },
   hard: {
@@ -60,6 +62,7 @@ export const EXAM_TIERS = {
     showContinentHint: false,
     showBorders: false,
     uniformColor: true,
+    typeAssistMode: 'spellcheck',
     secPerItem: 8,
   },
 };
@@ -112,6 +115,7 @@ export function getEffectiveRules(state) {
       allowSkip: false,
       maxAttempts: Infinity,
       showSolvedTooltip: true,
+      typeAssistMode: null,
     };
   }
 
@@ -128,8 +132,23 @@ export function getEffectiveRules(state) {
       maxAttempts: 1,
       showSolvedTooltip: false,
       secPerItem: tier.secPerItem,
+      typeAssistMode: tier.typeAssistMode,
     };
   }
+
+  const practiceTier = detectPracticeTier(pr);
+  const typeAssistMode =
+    practiceTier === 'easy'
+      ? 'remaining'
+      : practiceTier === 'medium'
+        ? 'all'
+        : practiceTier === 'hard'
+          ? 'spellcheck'
+          : pr.uniformColor
+            ? 'spellcheck'
+            : pr.showContinentHint
+              ? 'remaining'
+              : 'all';
 
   return {
     showCategoryBadge: pr.showCategoryBadge,
@@ -141,6 +160,7 @@ export function getEffectiveRules(state) {
     allowSkip: true,
     maxAttempts: Infinity,
     showSolvedTooltip: true,
+    typeAssistMode,
   };
 }
 

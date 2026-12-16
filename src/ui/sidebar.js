@@ -117,6 +117,18 @@ export function createSidebar({ dom, state, onFilterChange, onStudySelect }) {
           strict: !tier.showCategoryBadge,
         },
       ];
+      if (state.questionType === 'identify-type') {
+        const assistKey =
+          tier.typeAssistMode === 'remaining'
+            ? 'exam.ruleSuggestRemaining'
+            : tier.typeAssistMode === 'all'
+              ? 'exam.ruleSuggestAll'
+              : 'exam.ruleSpellcheckOnly';
+        chips.push({
+          text: t(assistKey),
+          strict: tier.typeAssistMode === 'spellcheck',
+        });
+      }
       dom.examRulesSummary.innerHTML = chips
         .map(
           (c) =>

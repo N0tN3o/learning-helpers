@@ -1,4 +1,5 @@
 import { t } from '../i18n/index.js';
+import { buildTypeSuggestions } from '../quiz/answerMatcher.js';
 import {
   EXAM_TIERS,
   computeExamTimeLimit,
@@ -14,6 +15,150 @@ import { escapeHtml } from '../utils/text.js';
 
 export function createHud({ dom, state }) {
   let toastTimer = null;
+  let currentSuggestions = [];
+  let activeSuggestionIdx = -1;
+
+  function isTypeSuggestionsOpen() {
+    return Boolean(
+      dom.reverseSuggestions &&
+        !dom.reverseSuggestions.classList.contains('is-hidden') &&
+        currentSuggestions.length > 0
+    );
+  }
+
+  function closeTypeSuggestions() {
+    currentSuggestions = [];
+    activeSuggestionIdx = -1;
+    if (dom.reverseSuggestions) {
+      dom.reverseSuggestions.innerHTML = '';
+      dom.reverseSuggestions.classList.add('is-hidden');
+    }
+    if (dom.reverseAnswerInput) {
+      dom.reverseAnswerInput.setAttribute('aria-expanded', 'false');
+    }
+  }
+
+  function syncSpellcheckUI() {
+    const pending = state.pendingSpellcheck;
+    if (dom.reverseAnswerInput) {
+      dom.reverseAnswerInput.classList.toggle('is-spellcheck-pending', Boolean(pending));
+    }
+    if (dom.reverseSpellcheckHint) {
+      if (pending && pending.correctedName) {
+        dom.reverseSpellcheckHint.textContent = t('prompt.spellcheckNotice', {
+          name: pending.correctedName,
+        });
+        dom.reverseSpellcheckHint.classList.remove('is-hidden');
+      } else {
+        dom.reverseSpellcheckHint.textContent = '';
+        dom.reverseSpellcheckHint.classList.add('is-hidden');
+      }
+    }
+  }
+
+  function clearTypeAssistUI() {
+    closeTypeSuggestions();
+    state.pendingSpellcheck = null;
+    syncSpellcheckUI();
+  }
+
+  function paintActiveSuggestion() {
+    if (!dom.reverseSuggestions) return;
+    dom.reverseSuggestions.querySelectorAll('.reverse-suggestion-item').forEach((el, idx) => {
+      const isAct = idx === activeSuggestionIdx;
+      el.classList.toggle('is-active', isAct);
+      el.setAttribute('aria-selected', String(isAct));
+      if (isAct && typeof el.scrollIntoView === 'function') {
+        el.scrollIntoView({ block: 'nearest' });
+      }
+    });
+  }
+
+  function renderTypeSuggestions(query) {
+    if (!dom.reverseSuggestions || !dom.reverseAnswerInput) return;
+    const rules = getEffectiveRules(state);
+    const canSuggest =
+      state.mode !== 'study' &&
+      state.questionType === 'identify-type' &&
+      Boolean(state.currentTarget) &&
+      !state.isAdvancing &&
+      (state.mode !== 'exam' || state.examStatus === 'running') &&
+      (rules.typeAssistMode === 'remaining' || rules.typeAssistMode === 'all');
+
+    if (!canSuggest) {
+      closeTypeSuggestions();
+      return;
+    }
+
+    const pool =
+      rules.typeAssistMode === 'remaining'
+        ? [state.currentTarget, ...state.queue].filter(Boolean)
+        : state.features;
+    const matches = buildTypeSuggestions(query, pool, 6);
+
+    if (matches.length === 0) {
+      closeTypeSuggestions();
+      return;
+    }
+
+    currentSuggestions = matches;
+    activeSuggestionIdx = -1;
+    dom.reverseSuggestions.innerHTML = matches
+      .map((f, idx) => {
+        const meta = rules.showContinentHint
+          ? `<span class="reverse-suggestion-meta">${escapeHtml(f.continent)}</span>`
+          : '';
+        return `
+          <li class="reverse-suggestion-item" role="option" aria-selected="false" data-suggestion-idx="${idx}" data-suggestion-name="${escapeHtml(f.name)}">
+            <span class="truncate">${escapeHtml(f.name)}</span>
+            ${meta}
+          </li>
+        `;
+      })
+      .join('');
+    dom.reverseSuggestions.classList.remove('is-hidden');
+    dom.reverseAnswerInput.setAttribute('aria-expanded', 'true');
+  }
+
+  function moveSuggestionSelection(delta) {
+    if (!isTypeSuggestionsOpen()) {
+      if (dom.reverseAnswerInput && dom.reverseAnswerInput.value.trim()) {
+        renderTypeSuggestions(dom.reverseAnswerInput.value);
+      }
+      if (!isTypeSuggestionsOpen()) return false;
+    }
+    const len = currentSuggestions.length;
+    if (len === 0) return false;
+    if (activeSuggestionIdx < 0) {
+      activeSuggestionIdx = delta >= 0 ? 0 : len - 1;
+    } else {
+      activeSuggestionIdx = (activeSuggestionIdx + delta + len) % len;
+    }
+    paintActiveSuggestion();
+    return true;
+  }
+
+  function applySuggestionByName(name) {
+    if (!dom.reverseAnswerInput || !name) return false;
+    dom.reverseAnswerInput.value = name;
+    state.pendingSpellcheck = null;
+    syncSpellcheckUI();
+    closeTypeSuggestions();
+    dom.reverseAnswerInput.focus();
+    const len = name.length;
+    if (typeof dom.reverseAnswerInput.setSelectionRange === 'function') {
+      dom.reverseAnswerInput.setSelectionRange(len, len);
+    }
+    return true;
+  }
+
+  function applyActiveSuggestion(fallbackFirst = false) {
+    if (!isTypeSuggestionsOpen()) return false;
+    const idx =
+      activeSuggestionIdx >= 0 ? activeSuggestionIdx : fallbackFirst ? 0 : -1;
+    if (idx < 0 || idx >= currentSuggestions.length) return false;
+    return applySuggestionByName(currentSuggestions[idx].name);
+  }
 
   function canHover() {
     return (
@@ -230,6 +375,12 @@ export function createHud({ dom, state }) {
     return t('questionType.find');
   }
 
+  function getTypeAssistRuleLabel(assistMode) {
+    if (assistMode === 'remaining') return t('exam.ruleSuggestRemaining');
+    if (assistMode === 'all') return t('exam.ruleSuggestAll');
+    return t('exam.ruleSpellcheckOnly');
+  }
+
   function buildExamSetupRulesText(poolCount) {
     const tier = EXAM_TIERS[state.examTier] || EXAM_TIERS.medium;
     const items = [
@@ -238,6 +389,9 @@ export function createHud({ dom, state }) {
       tier.showBorders ? t('exam.ruleBorders') : t('exam.ruleNoBorders'),
       t('exam.ruleOneTry'),
     ];
+    if (state.questionType === 'identify-type') {
+      items.push(getTypeAssistRuleLabel(tier.typeAssistMode));
+    }
     if (state.examTimerEnabled && poolCount > 0) {
       const limit = computeExamTimeLimit(poolCount, state.examTier);
       items.push(formatDuration(limit));
@@ -293,6 +447,7 @@ export function createHud({ dom, state }) {
     updateTimerDisplay();
 
     if (state.mode === 'study') {
+      clearTypeAssistUI();
       return;
     }
 
@@ -305,6 +460,7 @@ export function createHud({ dom, state }) {
       dom.reverseTypeForm.classList.add('is-hidden');
       dom.reverseAnswerInput.value = '';
       delete dom.reverseAnswerInput.dataset.questionSeq;
+      clearTypeAssistUI();
       dom.examSetupTitle.textContent = t('exam.setupPrefix', {
         tier: t(`tier.${state.examTier}`),
       });
@@ -389,6 +545,7 @@ export function createHud({ dom, state }) {
       dom.reverseTypeForm.classList.add('is-hidden');
       dom.reverseAnswerInput.value = '';
       delete dom.reverseAnswerInput.dataset.questionSeq;
+      clearTypeAssistUI();
       dom.promptCatBadge.classList.add('is-hidden');
       dom.promptContinentBadge.classList.add('is-hidden');
       dom.promptShapeIcon.classList.add('is-hidden');
@@ -405,6 +562,7 @@ export function createHud({ dom, state }) {
       dom.reverseTypeForm.classList.add('is-hidden');
       dom.reverseAnswerInput.value = '';
       delete dom.reverseAnswerInput.dataset.questionSeq;
+      clearTypeAssistUI();
       dom.promptCatBadge.classList.add('is-hidden');
       dom.promptContinentBadge.classList.add('is-hidden');
       dom.promptShapeIcon.classList.add('is-hidden');
@@ -447,6 +605,7 @@ export function createHud({ dom, state }) {
         dom.reverseTypeForm.classList.add('is-hidden');
         dom.reverseAnswerInput.value = '';
         delete dom.reverseAnswerInput.dataset.questionSeq;
+        clearTypeAssistUI();
         dom.reverseChoices.innerHTML = state.currentChoices
           .map((choice, idx) => {
             const eliminated = state.eliminatedChoiceIds.has(choice.id);
@@ -468,12 +627,21 @@ export function createHud({ dom, state }) {
         const wasHidden = dom.reverseTypeForm.classList.contains('is-hidden');
         dom.reverseChoices.classList.add('is-hidden');
         dom.reverseTypeForm.classList.remove('is-hidden');
+        dom.reverseAnswerInput.placeholder =
+          rules.typeAssistMode === 'spellcheck'
+            ? t('prompt.typePlaceholderSpellcheck')
+            : t('prompt.typePlaceholder');
         const seqKey = String(state.questionSeq);
         const questionChanged = dom.reverseAnswerInput.dataset.questionSeq !== seqKey;
         if (questionChanged) {
           dom.reverseAnswerInput.value = '';
           dom.reverseAnswerInput.dataset.questionSeq = seqKey;
+          closeTypeSuggestions();
         }
+        if (state.isAdvancing || rules.typeAssistMode === 'spellcheck') {
+          closeTypeSuggestions();
+        }
+        syncSpellcheckUI();
         dom.reverseAnswerInput.disabled = state.isAdvancing;
         dom.btnReverseSubmit.disabled = state.isAdvancing;
 
@@ -493,6 +661,7 @@ export function createHud({ dom, state }) {
       dom.reverseTypeForm.classList.add('is-hidden');
       dom.reverseAnswerInput.value = '';
       delete dom.reverseAnswerInput.dataset.questionSeq;
+      clearTypeAssistUI();
     }
   }
 
@@ -797,6 +966,13 @@ export function createHud({ dom, state }) {
     closeShortcutsModal,
     isShortcutsModalOpen,
     toggleShortcutsModal,
+    renderTypeSuggestions,
+    closeTypeSuggestions,
+    moveSuggestionSelection,
+    applySuggestionByName,
+    applyActiveSuggestion,
+    isTypeSuggestionsOpen,
+    syncSpellcheckUI,
     setModeUI,
   };
 }
