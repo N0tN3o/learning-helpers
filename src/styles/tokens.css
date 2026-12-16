@@ -58,6 +58,8 @@
   --rose-800: #9f1239;
   --missed-fill: #e11d48;
   --missed-stroke: #9f1239;
+  --skipped-fill: #64748b;
+  --skipped-stroke: #334155;
   --error-red: #dc2626;
   --error-red-bright: #ef4444;
 
@@ -177,6 +179,8 @@ html[data-theme='dark'] {
   --rose-800: #fecdd3;
   --missed-fill: #fb7185;
   --missed-stroke: #fda4af;
+  --skipped-fill: #94a3b8;
+  --skipped-stroke: #cbd5e1;
   --error-red: #fb7185;
   --error-red-bright: #fda4af;
 

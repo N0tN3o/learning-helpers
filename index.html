@@ -99,6 +99,14 @@
       <symbol id="icon-chevron-down" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
         <path d="M6 9l6 6 6-6" />
       </symbol>
+      <symbol id="icon-corner-up-left" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <polyline points="9 14 4 9 9 4" />
+        <path d="M20 20v-7a4 4 0 00-4-4H4" />
+      </symbol>
+      <symbol id="icon-skip-forward" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <polygon points="5 4 15 12 5 20 5 4" />
+        <line x1="19" y1="5" x2="19" y2="19" />
+      </symbol>
     </defs>
   </svg>
 
@@ -189,6 +197,7 @@
               <span id="prompt-continent-badge" class="badge badge--continent"></span>
               <span id="prompt-tier-chip" class="tier-chip is-hidden"></span>
               <span id="prompt-scope-chip" class="scope-chip is-hidden"></span>
+              <span id="prompt-skipped-chip" class="skipped-chip is-hidden" data-i18n="prompt.skippedChip">Kihagyott elem</span>
             </div>
             <div id="prompt-target-name" class="prompt-target-name" data-i18n="prompt.loading">
               Betöltés...
@@ -214,8 +223,16 @@
             <svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#icon-lightbulb"></use></svg>
             <span data-i18n="prompt.hintBtn">Mutasd / Tipp</span>
           </button>
-          <button id="btn-skip-item" type="button" class="btn btn--secondary" data-i18n="prompt.skipBtn">
-            Kihagyás
+          <div class="skip-revisit-wrap">
+            <button id="btn-revisit-skipped" type="button" class="btn btn--skipped is-hidden" aria-haspopup="menu" aria-expanded="false">
+              <svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#icon-corner-up-left"></use></svg>
+              <span id="revisit-skipped-label">Kihagyottak (0)</span>
+            </button>
+            <div id="skipped-popover" class="skipped-popover is-hidden" role="menu"></div>
+          </div>
+          <button id="btn-skip-item" type="button" class="btn btn--secondary">
+            <svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#icon-skip-forward"></use></svg>
+            <span data-i18n="prompt.skipBtn">Kihagyás</span>
           </button>
           <button id="btn-abort-exam" type="button" class="btn btn--ghost-danger is-hidden" data-i18n="exam.abortBtn">
             Megszakítás
@@ -620,6 +637,14 @@
           <div id="summary-missed-list" class="missed-list"></div>
         </div>
 
+        <!-- Skipped Items -->
+        <div id="summary-skipped-section" class="is-hidden">
+          <h3 class="summary-heading summary-heading--skipped">
+            <span data-i18n="summary.skippedHeading">Kihagyott elemek</span> (<span id="summary-skipped-count">0</span>)
+          </h3>
+          <div id="summary-skipped-list" class="missed-list"></div>
+        </div>
+
         <div id="summary-perfect-msg" class="perfect-banner is-hidden" data-i18n="summary.perfectMsg">
           Hibátlan teljesítmény! Minden elemet elsőre eltaláltál!
         </div>
@@ -628,6 +653,9 @@
       <div class="modal-footer">
         <button id="btn-practice-missed" type="button" class="btn btn--amber is-hidden" data-i18n="summary.practiceMissedBtn">
           Csak a hibásak gyakorlása
+        </button>
+        <button id="btn-practice-skipped" type="button" class="btn btn--skipped is-hidden" data-i18n="summary.practiceSkippedBtn">
+          Csak a kihagyottak gyakorlása
         </button>
         <button id="btn-play-again" type="button" class="btn btn--primary" data-i18n="summary.playAgainBtn">
           Új kör indítása
@@ -705,6 +733,7 @@
         <div class="shortcuts-list">
           <div class="shortcut-row"><kbd>H</kbd><span data-i18n="shortcuts.hint">Tipp megjelenítése (Gyakorló mód)</span></div>
           <div class="shortcut-row"><kbd>S</kbd><span data-i18n="shortcuts.skip">Aktuális elem kihagyása (Gyakorló mód)</span></div>
+          <div class="shortcut-row"><kbd>B</kbd><span data-i18n="shortcuts.revisit">Vissza az utolsó kihagyott elemre (Gyakorló mód)</span></div>
           <div class="shortcut-row"><kbd>F</kbd><span data-i18n="shortcuts.focus">Visszaugrás a megjelölt elemre (Mi ez? mód)</span></div>
           <div class="shortcut-row"><kbd>1</kbd>–<kbd>4</kbd><span data-i18n="shortcuts.choices">1–4. válasz kiválasztása (Feleletválasztós)</span></div>
           <div class="shortcut-row"><kbd>+</kbd> / <kbd>-</kbd> / <kbd>0</kbd><span data-i18n="shortcuts.zoom">Nagyítás / kicsinyítés / alapnézet</span></div>

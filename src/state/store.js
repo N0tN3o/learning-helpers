@@ -130,6 +130,7 @@ export function createState(pack, savedSettings = {}, savedProgress = null, init
     activeDeck,
     practiceSubsetIds: null,
     weakSubsetMode: false,
+    skippedSubsetMode: false,
     practiceSnapshot: null,
     quizFiltersDirty: false,
 
@@ -145,6 +146,7 @@ export function createState(pack, savedSettings = {}, savedProgress = null, init
 
     roundPool: [],
     queue: [],
+    skippedQueue: [],
     currentTarget: null,
     questionSeq: 0,
     pendingSpellcheck: null,
@@ -153,6 +155,7 @@ export function createState(pack, savedSettings = {}, savedProgress = null, init
     foundIds: new Set(),
     missedIds: new Set(),
     skippedIds: new Set(),
+    everSkippedIds: new Set(),
     firstTryIds: new Set(),
     wrongForCurrent: 0,
     hintActive: false,
@@ -193,6 +196,8 @@ export function resetExamRuntimeState(state) {
   state.examRemainingSec = 0;
   state.examFinishedByTimeout = false;
   state.pendingSpellcheck = null;
+  state.skippedQueue = [];
+  state.everSkippedIds.clear();
   state.currentChoices = [];
   state.eliminatedChoiceIds.clear();
 }
@@ -203,6 +208,7 @@ export function switchPackState(state, newPack, savedProgress = null, initialDec
   state.activeDeck = toActiveDeck(initialDeck);
   state.practiceSubsetIds = null;
   state.weakSubsetMode = false;
+  state.skippedSubsetMode = false;
   state.practiceSnapshot = null;
   state.quizFiltersDirty = false;
   state.selectedCat = 'all';
@@ -212,12 +218,14 @@ export function switchPackState(state, newPack, savedProgress = null, initialDec
   state.hoveredId = null;
   state.roundPool = [];
   state.queue = [];
+  state.skippedQueue = [];
   state.currentTarget = null;
   state.questionSeq += 1;
   state.pendingSpellcheck = null;
   state.foundIds.clear();
   state.missedIds.clear();
   state.skippedIds.clear();
+  state.everSkippedIds.clear();
   state.firstTryIds.clear();
   state.wrongForCurrent = 0;
   state.hintActive = false;

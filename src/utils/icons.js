@@ -24,6 +24,8 @@ export const ICON_IDS = new Set([
   'share',
   'trash',
   'chevron-down',
+  'corner-up-left',
+  'skip-forward',
 ]);
 
 export function iconSvg(name, extraClass = '') {

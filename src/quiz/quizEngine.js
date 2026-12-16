@@ -102,7 +102,7 @@ export function createQuizEngine({
       state.currentTarget &&
       state.foundIds.has(state.currentTarget.id)
     ) {
-      state.currentTarget = state.queue.shift() || null;
+      state.currentTarget = state.queue.shift() || state.skippedQueue.shift() || null;
       prepareCurrentTarget(false);
       onStateChange();
     }
@@ -119,18 +119,21 @@ export function createQuizEngine({
       deckId: state.activeDeck ? state.activeDeck.id : null,
       questionType: state.questionType,
       weakSubsetMode: state.weakSubsetMode,
+      skippedSubsetMode: state.skippedSubsetMode,
       selectedCat: state.selectedCat,
       selectedSubcat: state.selectedSubcat,
       selectedContinent: state.selectedContinent,
       practiceSubsetIds: state.practiceSubsetIds ? new Set(state.practiceSubsetIds) : null,
       roundPool: state.roundPool.slice(),
       queue: state.queue.slice(),
+      skippedQueue: state.skippedQueue.slice(),
       currentTarget: state.currentTarget,
       currentChoices: state.currentChoices.slice(),
       eliminatedChoiceIds: new Set(state.eliminatedChoiceIds),
       foundIds: new Set(state.foundIds),
       missedIds: new Set(state.missedIds),
       skippedIds: new Set(state.skippedIds),
+      everSkippedIds: new Set(state.everSkippedIds),
       firstTryIds: new Set(state.firstTryIds),
       wrongForCurrent: state.wrongForCurrent,
       hintActive: state.hintActive,
@@ -161,12 +164,15 @@ export function createQuizEngine({
     resetExamRuntimeState(state);
     state.practiceSubsetIds = snap.practiceSubsetIds ? new Set(snap.practiceSubsetIds) : null;
     state.weakSubsetMode = Boolean(snap.weakSubsetMode);
+    state.skippedSubsetMode = Boolean(snap.skippedSubsetMode);
     state.roundPool = snap.roundPool.slice();
     state.queue = snap.queue.slice();
+    state.skippedQueue = Array.isArray(snap.skippedQueue) ? snap.skippedQueue.slice() : [];
     state.currentTarget = snap.currentTarget;
     state.foundIds = new Set(snap.foundIds);
     state.missedIds = new Set(snap.missedIds);
     state.skippedIds = new Set(snap.skippedIds);
+    state.everSkippedIds = new Set(snap.everSkippedIds || []);
     state.firstTryIds = new Set(snap.firstTryIds);
     state.wrongForCurrent = snap.wrongForCurrent;
     state.hintActive = snap.hintActive;
@@ -188,6 +194,7 @@ export function createQuizEngine({
     }
 
     prepareCurrentTarget(true, { preserveChoices: hasSavedChoices });
+    hud.renderLegend();
     hud.updateHUD();
     mapView.updateFeatureVisuals();
     sidebar.updateStudyList();
@@ -211,15 +218,19 @@ export function createQuizEngine({
 
   function startNewRound(
     customPool = null,
-    { isPracticeMissed = false, isWeakSpots = false } = {}
+    { isPracticeMissed = false, isWeakSpots = false, isPracticeSkipped = false } = {}
   ) {
     clearTimers();
     resetExamRuntimeState(state);
     sidebar.setExamLocked(false);
 
-    const isCustomSubset = (isPracticeMissed || isWeakSpots) && Array.isArray(customPool) && customPool.length > 0;
+    const isCustomSubset =
+      (isPracticeMissed || isWeakSpots || isPracticeSkipped) &&
+      Array.isArray(customPool) &&
+      customPool.length > 0;
     state.practiceSubsetIds = isCustomSubset ? new Set(customPool.map((f) => f.id)) : null;
     state.weakSubsetMode = Boolean(isWeakSpots && isCustomSubset);
+    state.skippedSubsetMode = Boolean(isPracticeSkipped && isCustomSubset);
     state.practiceSnapshot = null;
     state.quizFiltersDirty = false;
 
@@ -227,6 +238,7 @@ export function createQuizEngine({
     hud.hideSummaryModal();
 
     state.roundPool = pool.slice();
+    state.skippedQueue = [];
     if (isWeakSpots) {
       state.queue = pool.slice();
     } else if (state.smartOrder) {
@@ -238,6 +250,7 @@ export function createQuizEngine({
     state.foundIds.clear();
     state.missedIds.clear();
     state.skippedIds.clear();
+    state.everSkippedIds.clear();
     state.firstTryIds.clear();
     state.wrongForCurrent = 0;
     state.hintActive = false;
@@ -248,6 +261,7 @@ export function createQuizEngine({
     state.currentTarget = state.queue.shift() || null;
 
     prepareCurrentTarget(true);
+    hud.renderLegend();
     hud.updateHUD();
     mapView.updateFeatureVisuals();
     sidebar.updateStudyList();
@@ -313,15 +327,25 @@ export function createQuizEngine({
       )
     );
 
-    const seenInQueue = new Set();
+    const seenInQueues = new Set();
     const queue = [];
     for (const id of Array.isArray(savedRound.queueIds) ? savedRound.queueIds : []) {
-      if (!poolIdSet.has(id) || foundIds.has(id) || skippedIds.has(id) || seenInQueue.has(id)) {
+      if (!poolIdSet.has(id) || foundIds.has(id) || skippedIds.has(id) || seenInQueues.has(id)) {
         continue;
       }
-      seenInQueue.add(id);
+      seenInQueues.add(id);
       const feat = byId.get(id);
       if (feat) queue.push(feat);
+    }
+
+    const skippedQueue = [];
+    for (const id of Array.isArray(savedRound.skippedQueueIds) ? savedRound.skippedQueueIds : []) {
+      if (!poolIdSet.has(id) || foundIds.has(id) || skippedIds.has(id) || seenInQueues.has(id)) {
+        continue;
+      }
+      seenInQueues.add(id);
+      const feat = byId.get(id);
+      if (feat) skippedQueue.push(feat);
     }
 
     let currentTarget =
@@ -330,7 +354,7 @@ export function createQuizEngine({
         : null;
 
     while (currentTarget && (foundIds.has(currentTarget.id) || skippedIds.has(currentTarget.id))) {
-      currentTarget = queue.shift() || null;
+      currentTarget = queue.shift() || skippedQueue.shift() || null;
     }
 
     if (!currentTarget) {
@@ -339,15 +363,26 @@ export function createQuizEngine({
     }
 
     const dedupedQueue = queue.filter((f) => f.id !== currentTarget.id);
+    const dedupedSkippedQueue = skippedQueue.filter((f) => f.id !== currentTarget.id);
 
-    if (foundIds.size + skippedIds.size + dedupedQueue.length + 1 !== roundPool.length) {
+    if (
+      foundIds.size + skippedIds.size + dedupedQueue.length + dedupedSkippedQueue.length + 1 !==
+      roundPool.length
+    ) {
       state.practiceSubsetIds = prevPracticeSubset;
       return false;
     }
 
+    const everSkippedIds = new Set(
+      (Array.isArray(savedRound.everSkippedIds) ? savedRound.everSkippedIds : []).filter((id) =>
+        poolIdSet.has(id)
+      )
+    );
+    skippedIds.forEach((id) => everSkippedIds.add(id));
+    dedupedSkippedQueue.forEach((f) => everSkippedIds.add(f.id));
+
     clearTimers();
     resetExamRuntimeState(state);
-    examPreItemStats = snapshotStats(state.itemStats);
     hud.hideSummaryModal();
 
     const totalClicks =
@@ -368,13 +403,16 @@ export function createQuizEngine({
         : 0;
 
     state.weakSubsetMode = Boolean(savedRound.weakSubsetMode && restoredPracticeSubset);
+    state.skippedSubsetMode = Boolean(savedRound.skippedSubsetMode && restoredPracticeSubset);
     state.roundPool = roundPool;
     state.queue = dedupedQueue;
+    state.skippedQueue = dedupedSkippedQueue;
     state.currentTarget = currentTarget;
     state.foundIds = foundIds;
     state.missedIds = missedIds;
     state.skippedIds = skippedIds;
-    state.firstTryIds = firstTryIds;
+    state.everSkippedIds = everSkippedIds;
+    state.firstTryIds = new Set([...firstTryIds].filter((id) => !everSkippedIds.has(id)));
     state.wrongForCurrent =
       Number.isFinite(savedRound.wrongForCurrent) && savedRound.wrongForCurrent >= 0
         ? Math.floor(savedRound.wrongForCurrent)
@@ -387,6 +425,7 @@ export function createQuizEngine({
     state.quizFiltersDirty = false;
 
     prepareCurrentTarget(state.mode === 'practice');
+    hud.renderLegend();
     hud.updateHUD();
     mapView.updateFeatureVisuals();
     sidebar.updateStudyList();
@@ -466,12 +505,15 @@ export function createQuizEngine({
     resetExamRuntimeState(state);
     state.practiceSubsetIds = null;
     state.weakSubsetMode = false;
+    state.skippedSubsetMode = false;
     state.roundPool = [];
     state.queue = [];
+    state.skippedQueue = [];
     state.currentTarget = null;
     state.foundIds.clear();
     state.missedIds.clear();
     state.skippedIds.clear();
+    state.everSkippedIds.clear();
     state.firstTryIds.clear();
     state.wrongForCurrent = 0;
     state.hintActive = false;
@@ -500,14 +542,17 @@ export function createQuizEngine({
     hud.hideSummaryModal();
     state.practiceSubsetIds = null;
     state.weakSubsetMode = false;
+    state.skippedSubsetMode = false;
     state.quizFiltersDirty = false;
     state.examStatus = 'running';
 
     state.roundPool = pool.slice();
     state.queue = shuffle(pool);
+    state.skippedQueue = [];
     state.foundIds.clear();
     state.missedIds.clear();
     state.skippedIds.clear();
+    state.everSkippedIds.clear();
     state.firstTryIds.clear();
     state.wrongForCurrent = 0;
     state.hintActive = false;
@@ -644,7 +689,10 @@ export function createQuizEngine({
     state.foundIds.add(target.id);
 
     const isFirstTry =
-      state.wrongForCurrent === 0 && !state.hintActive && !state.missedIds.has(target.id);
+      state.wrongForCurrent === 0 &&
+      !state.hintActive &&
+      !state.missedIds.has(target.id) &&
+      !state.everSkippedIds.has(target.id);
     if (isFirstTry) {
       state.firstTryIds.add(target.id);
       state.streak++;
@@ -663,11 +711,12 @@ export function createQuizEngine({
     state.isAdvancing = true;
     playSound('correct', state.soundEnabled);
 
-    const isFinalItem = state.queue.length === 0;
+    const isFinalItem = state.queue.length === 0 && state.skippedQueue.length === 0;
     if (isFinalItem) {
       state.currentTarget = null;
       state.currentChoices = [];
       finalizePracticeRound();
+      hud.renderLegend();
     }
 
     mapView.updateFeatureVisuals();
@@ -693,7 +742,7 @@ export function createQuizEngine({
         }
         return;
       }
-      state.currentTarget = state.queue.shift() || null;
+      state.currentTarget = state.queue.shift() || state.skippedQueue.shift() || null;
       prepareCurrentTarget(true);
       hud.updateHUD();
       mapView.updateFeatureVisuals();
@@ -1012,14 +1061,18 @@ export function createQuizEngine({
     clearPendingAdvance();
 
     const skipped = state.currentTarget;
-    state.missedIds.add(skipped.id);
-    recordItemOutcome(state, skipped.id, 'skip');
+    const wasEverSkipped = state.everSkippedIds.has(skipped.id);
+    state.everSkippedIds.add(skipped.id);
+    if (!wasEverSkipped) {
+      recordItemOutcome(state, skipped.id, 'skip');
+    }
     state.streak = 0;
     state.hintActive = false;
     state.wrongForCurrent = 0;
+    state.pendingSpellcheck = null;
 
     if (state.queue.length > 0) {
-      state.queue.push(skipped);
+      state.skippedQueue.push(skipped);
       state.currentTarget = state.queue.shift();
       prepareCurrentTarget(true);
       hud.showToast(
@@ -1028,7 +1081,23 @@ export function createQuizEngine({
           ? t('toast.skippedReverseTitle')
           : t('toast.skippedTitle', { name: skipped.name }),
         t('toast.skippedSub'),
-        1800
+        2200
+      );
+      hud.updateHUD();
+      mapView.updateFeatureVisuals();
+      sidebar.renderDifficultyControls();
+      onStateChange();
+    } else if (!wasEverSkipped && state.skippedQueue.length > 0) {
+      state.skippedQueue.push(skipped);
+      state.currentTarget = state.skippedQueue.shift();
+      prepareCurrentTarget(true);
+      hud.showToast(
+        'info',
+        isReverseMode(state)
+          ? t('toast.skippedReverseTitle')
+          : t('toast.skippedTitle', { name: skipped.name }),
+        t('toast.skippedSub'),
+        2200
       );
       hud.updateHUD();
       mapView.updateFeatureVisuals();
@@ -1036,17 +1105,77 @@ export function createQuizEngine({
       onStateChange();
     } else {
       state.skippedIds.add(skipped.id);
-      state.currentTarget = null;
-      state.currentChoices = [];
-      finalizePracticeRound();
-      hud.updateHUD();
-      mapView.updateFeatureVisuals();
-      sidebar.renderDifficultyControls();
-      onStateChange();
-      if (state.mode === 'practice') {
-        hud.showSummaryModal();
+      if (state.skippedQueue.length > 0) {
+        state.currentTarget = state.skippedQueue.shift();
+        prepareCurrentTarget(true);
+        hud.showToast(
+          'info',
+          isReverseMode(state)
+            ? t('toast.skippedPermanentReverseTitle')
+            : t('toast.skippedPermanentTitle', { name: skipped.name }),
+          t('toast.skippedPermanentSub'),
+          2200
+        );
+        hud.updateHUD();
+        mapView.updateFeatureVisuals();
+        sidebar.renderDifficultyControls();
+        onStateChange();
+      } else {
+        state.currentTarget = null;
+        state.currentChoices = [];
+        finalizePracticeRound();
+        hud.renderLegend();
+        hud.updateHUD();
+        mapView.updateFeatureVisuals();
+        sidebar.renderDifficultyControls();
+        onStateChange();
+        if (state.mode === 'practice') {
+          hud.showSummaryModal();
+        }
       }
     }
+  }
+
+  function revisitSkippedItem(featureId = null) {
+    if (state.mode !== 'practice' || !getEffectiveRules(state).allowSkip) return false;
+    if (state.isAdvancing || state.skippedQueue.length === 0) return false;
+    clearPendingAdvance();
+
+    let idx = state.skippedQueue.length - 1;
+    if (featureId) {
+      const foundIdx = state.skippedQueue.findIndex((f) => f.id === featureId);
+      if (foundIdx === -1) return false;
+      idx = foundIdx;
+    }
+
+    const [chosen] = state.skippedQueue.splice(idx, 1);
+    if (state.currentTarget) {
+      if (state.everSkippedIds.has(state.currentTarget.id)) {
+        state.skippedQueue.push(state.currentTarget);
+      } else {
+        state.queue.unshift(state.currentTarget);
+      }
+    }
+
+    state.currentTarget = chosen;
+    state.hintActive = false;
+    state.wrongForCurrent = 0;
+    state.pendingSpellcheck = null;
+
+    prepareCurrentTarget(true);
+    hud.showToast(
+      'info',
+      isReverseMode(state)
+        ? t('toast.revisitReverseTitle')
+        : t('toast.revisitTitle', { name: chosen.name }),
+      '',
+      1600
+    );
+    hud.updateHUD();
+    mapView.updateFeatureVisuals();
+    sidebar.renderDifficultyControls();
+    onStateChange();
+    return true;
   }
 
   return {
@@ -1068,5 +1197,6 @@ export function createQuizEngine({
     selectStudyFeature,
     handleFeatureClick,
     skipCurrentItem,
+    revisitSkippedItem,
   };
 }

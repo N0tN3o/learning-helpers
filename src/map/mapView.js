@@ -268,6 +268,15 @@ export function createMapView({
     );
   }
 
+  function isPracticeSkipped(f) {
+    return (
+      state.mode === 'practice' &&
+      !state.currentTarget &&
+      state.skippedIds.has(f.id) &&
+      !state.foundIds.has(f.id)
+    );
+  }
+
   function isReverseTarget(f) {
     return (
       isQuizLikeMode(state) &&
@@ -378,6 +387,7 @@ export function createMapView({
       .classed('dimmed-feature', (d) => dimUnmatched && !matchesFilter(state, d))
       .classed('correct-found', (d) => isQuiz && state.foundIds.has(d.id) && !isReverseTarget(d))
       .classed('exam-missed', (d) => isExamMissed(d))
+      .classed('practice-skipped', (d) => isPracticeSkipped(d))
       .classed('reverse-target', (d) => isReverseTarget(d))
       .classed(
         'hint-pulse',
@@ -402,6 +412,7 @@ export function createMapView({
       const isRev = isReverseTarget(d);
       const isFound = isQuiz && state.foundIds.has(d.id) && !isRev;
       const isMissed = isExamMissed(d);
+      const isSkipped = isPracticeSkipped(d);
       const isHint =
         isQuiz &&
         !reverseActive &&
@@ -417,13 +428,14 @@ export function createMapView({
         .classed('is-hovered', isHovered)
         .classed('correct-found-line', isFound)
         .classed('exam-missed-line', isMissed)
+        .classed('practice-skipped-line', isSkipped)
         .classed('reverse-target-line', isRev)
         .classed('hint-pulse-line', isHint)
         .classed('study-selected-line', isStudySel)
         .attr('stroke', getFeatureStroke(d, isHovered))
         .attr(
           'stroke-opacity',
-          isRev || isFound || isMissed ? 0.98 : getFeatureStrokeOpacity(d, isHovered)
+          isRev || isFound || isMissed || isSkipped ? 0.98 : getFeatureStrokeOpacity(d, isHovered)
         );
     });
 
@@ -433,6 +445,7 @@ export function createMapView({
       const isRev = isReverseTarget(d);
       const isFound = isQuiz && state.foundIds.has(d.id) && !isRev;
       const isMissed = isExamMissed(d);
+      const isSkipped = isPracticeSkipped(d);
       const isHint =
         isQuiz &&
         !reverseActive &&
@@ -447,6 +460,7 @@ export function createMapView({
       g.select('.feature-marker-shape')
         .classed('correct-found', isFound)
         .classed('exam-missed', isMissed)
+        .classed('practice-skipped', isSkipped)
         .classed('reverse-target', isRev)
         .classed('hint-pulse', isHint)
         .classed('study-selected', isStudySel)

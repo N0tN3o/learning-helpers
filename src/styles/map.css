@@ -135,6 +135,12 @@
   stroke-opacity: 0.96 !important;
 }
 
+.practice-skipped-line {
+  stroke: var(--skipped-fill) !important;
+  stroke-dasharray: 5, 3 !important;
+  stroke-opacity: 0.92 !important;
+}
+
 @keyframes pulseHintLine {
   0%,
   100% {
@@ -254,6 +260,22 @@
   stroke: #ffffff !important;
   stroke-opacity: 1 !important;
   fill-opacity: 0.96 !important;
+}
+
+.feature-region.practice-skipped {
+  fill: var(--skipped-fill) !important;
+  stroke: var(--skipped-stroke) !important;
+  stroke-dasharray: 5, 3 !important;
+  stroke-opacity: 0.92 !important;
+  fill-opacity: 0.45 !important;
+}
+
+.feature-marker-shape.practice-skipped {
+  fill: var(--skipped-fill) !important;
+  stroke: #ffffff !important;
+  stroke-dasharray: 2.5, 1.5 !important;
+  stroke-opacity: 1 !important;
+  fill-opacity: 0.92 !important;
 }
 
 @keyframes pulseHint {

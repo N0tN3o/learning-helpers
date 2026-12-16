@@ -298,6 +298,7 @@ function activateDeck(deck, reason = 'loaded') {
   state.activeDeck = toActiveDeck(deck);
   state.practiceSubsetIds = null;
   state.weakSubsetMode = false;
+  state.skippedSubsetMode = false;
   state.practiceSnapshot = null;
   state.selectedCat = 'all';
   state.selectedSubcat = 'all';
@@ -366,6 +367,7 @@ function exitActiveDeck() {
   state.activeDeck = null;
   state.practiceSubsetIds = null;
   state.weakSubsetMode = false;
+  state.skippedSubsetMode = false;
   state.practiceSnapshot = null;
   state.selectedCat = 'all';
   state.selectedSubcat = 'all';
@@ -394,6 +396,7 @@ function clearAllFilters() {
   state.activeDeck = null;
   state.practiceSubsetIds = null;
   state.weakSubsetMode = false;
+  state.skippedSubsetMode = false;
   state.practiceSnapshot = null;
   state.selectedCat = 'all';
   state.selectedSubcat = 'all';
@@ -508,7 +511,11 @@ function switchPack(packId, { deck = null, reason = null, shouldClearHash = true
     const restored = quizEngine.restoreRound(nextProgress.activeRound);
     if (!restored) {
       quizEngine.startNewRound();
-    } else if (state.foundIds.size > 0 || state.totalClicks > 0) {
+    } else if (
+      state.foundIds.size > 0 ||
+      state.totalClicks > 0 ||
+      state.everSkippedIds.size > 0
+    ) {
       hud.showToast(
         'info',
         t('toast.resumedTitle'),
@@ -656,6 +663,8 @@ function bindEvents() {
         deckBuilder.closeModal();
       } else if (hud.isSummaryModalOpen()) {
         hud.hideSummaryModal();
+      } else if (hud.isSkippedPopoverOpen()) {
+        hud.closeSkippedPopover();
       } else if (!dom.studyDetailCard.classList.contains('is-hidden')) {
         state.selectedStudyId = null;
         hud.hideStudyDetail();
@@ -724,7 +733,24 @@ function bindEvents() {
         !state.isAdvancing
       ) {
         e.preventDefault();
+        hud.closeSkippedPopover();
         quizEngine.skipCurrentItem();
+      }
+      return;
+    }
+
+    if (lower === 'b') {
+      if (e.repeat) return;
+      if (
+        state.mode === 'practice' &&
+        getEffectiveRules(state).allowSkip &&
+        state.skippedQueue.length > 0 &&
+        state.currentTarget &&
+        !state.isAdvancing
+      ) {
+        e.preventDefault();
+        hud.closeSkippedPopover();
+        quizEngine.revisitSkippedItem();
       }
       return;
     }
@@ -867,9 +893,11 @@ function bindEvents() {
   });
 
   document.addEventListener('click', (e) => {
-    if (!hud.isTypeSuggestionsOpen()) return;
-    if (!e.target.closest('.reverse-input-wrap')) {
+    if (hud.isTypeSuggestionsOpen() && !e.target.closest('.reverse-input-wrap')) {
       hud.closeTypeSuggestions();
+    }
+    if (hud.isSkippedPopoverOpen() && !e.target.closest('.skip-revisit-wrap')) {
+      hud.closeSkippedPopover();
     }
   });
 
@@ -1070,7 +1098,28 @@ function bindEvents() {
     }
   });
 
-  dom.btnSkipItem.addEventListener('click', () => quizEngine.skipCurrentItem());
+  dom.btnRevisitSkipped.addEventListener('click', () => {
+    if (state.mode !== 'practice' || !getEffectiveRules(state).allowSkip) return;
+    if (state.skippedQueue.length === 0 || state.isAdvancing) return;
+    if (isReverseMode(state) || state.skippedQueue.length === 1) {
+      hud.closeSkippedPopover();
+      quizEngine.revisitSkippedItem();
+    } else {
+      hud.toggleSkippedPopover();
+    }
+  });
+
+  dom.skippedPopover.addEventListener('click', (e) => {
+    const btn = e.target.closest('button[data-revisit-id]');
+    if (!btn) return;
+    hud.closeSkippedPopover();
+    quizEngine.revisitSkippedItem(btn.dataset.revisitId);
+  });
+
+  dom.btnSkipItem.addEventListener('click', () => {
+    hud.closeSkippedPopover();
+    quizEngine.skipCurrentItem();
+  });
   dom.btnResetStorage.addEventListener('click', () => resetAllSavedData());
 
   dom.btnRestartQuiz.addEventListener('click', () => {
@@ -1102,6 +1151,12 @@ function bindEvents() {
       persistSettings();
     }
     quizEngine.startNewRound(missed, { isPracticeMissed: true });
+  });
+
+  dom.btnPracticeSkipped.addEventListener('click', () => {
+    const skipped = state.roundPool.filter((f) => state.everSkippedIds.has(f.id));
+    if (skipped.length === 0) return;
+    quizEngine.startNewRound(skipped, { isPracticeSkipped: true });
   });
 
   dom.studySearchInput.addEventListener('input', () => sidebar.updateStudyList());
@@ -1185,7 +1240,11 @@ async function init() {
 
   const restored = quizEngine.restoreRound(savedProgress.activeRound);
   if (restored) {
-    if (state.foundIds.size > 0 || state.totalClicks > 0) {
+    if (
+      state.foundIds.size > 0 ||
+      state.totalClicks > 0 ||
+      state.everSkippedIds.size > 0
+    ) {
       hud.showToast(
         'info',
         t('toast.resumedTitle'),

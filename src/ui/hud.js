@@ -92,7 +92,7 @@ export function createHud({ dom, state }) {
 
     const pool =
       rules.typeAssistMode === 'remaining'
-        ? [state.currentTarget, ...state.queue].filter(Boolean)
+        ? [state.currentTarget, ...state.queue, ...state.skippedQueue].filter(Boolean)
         : state.features;
     const matches = buildTypeSuggestions(query, pool, 6);
 
@@ -158,6 +158,71 @@ export function createHud({ dom, state }) {
       activeSuggestionIdx >= 0 ? activeSuggestionIdx : fallbackFirst ? 0 : -1;
     if (idx < 0 || idx >= currentSuggestions.length) return false;
     return applySuggestionByName(currentSuggestions[idx].name);
+  }
+
+  function isSkippedPopoverOpen() {
+    return Boolean(dom.skippedPopover && !dom.skippedPopover.classList.contains('is-hidden'));
+  }
+
+  function closeSkippedPopover() {
+    if (dom.skippedPopover) {
+      dom.skippedPopover.innerHTML = '';
+      dom.skippedPopover.classList.add('is-hidden');
+    }
+    if (dom.btnRevisitSkipped) {
+      dom.btnRevisitSkipped.setAttribute('aria-expanded', 'false');
+    }
+  }
+
+  function openSkippedPopover() {
+    if (!dom.skippedPopover || !dom.btnRevisitSkipped) return;
+    if (
+      state.mode !== 'practice' ||
+      isReverseMode(state) ||
+      state.skippedQueue.length === 0 ||
+      state.isAdvancing
+    ) {
+      closeSkippedPopover();
+      return;
+    }
+
+    const rules = getEffectiveRules(state);
+    const itemsHtml = state.skippedQueue
+      .slice()
+      .reverse()
+      .map((f) => {
+        let metaText = '';
+        if (rules.showContinentHint) {
+          metaText = f.continent;
+        } else if (rules.showCategoryBadge) {
+          metaText = state.pack.categories[f.cat]?.short || '';
+        }
+        const metaHtml = metaText
+          ? `<span class="skipped-popover-meta">${escapeHtml(metaText)}</span>`
+          : '';
+        return `
+          <button type="button" class="skipped-popover-item" role="menuitem" data-revisit-id="${escapeHtml(f.id)}">
+            <span class="truncate">${escapeHtml(f.name)}</span>
+            ${metaHtml}
+          </button>
+        `;
+      })
+      .join('');
+
+    dom.skippedPopover.innerHTML = `
+      <div class="skipped-popover-header">${escapeHtml(t('prompt.revisitPopoverHeader'))}</div>
+      ${itemsHtml}
+    `;
+    dom.skippedPopover.classList.remove('is-hidden');
+    dom.btnRevisitSkipped.setAttribute('aria-expanded', 'true');
+  }
+
+  function toggleSkippedPopover() {
+    if (isSkippedPopoverOpen()) {
+      closeSkippedPopover();
+    } else {
+      openSkippedPopover();
+    }
   }
 
   function canHover() {
@@ -263,6 +328,15 @@ export function createHud({ dom, state }) {
           <span class="legend-label--hint">${escapeHtml(t('legend.hint'))}</span>
         </div>
       `;
+      const showSkippedLegend = !state.currentTarget && state.skippedIds.size > 0;
+      const skippedItem = showSkippedLegend
+        ? `
+        <div class="legend-item">
+          <span class="legend-swatch legend-swatch--sm legend-swatch--skipped"></span>
+          <span class="legend-label--skipped">${escapeHtml(t('legend.skipped'))}</span>
+        </div>
+      `
+        : '';
       statusHtml = `
         <span class="legend-divider" aria-hidden="true">|</span>
         ${targetLegendItem}
@@ -270,6 +344,7 @@ export function createHud({ dom, state }) {
           <span class="legend-swatch legend-swatch--sm legend-swatch--found"></span>
           <span class="legend-label--found">${escapeHtml(t('legend.found'))}</span>
         </div>
+        ${skippedItem}
         ${hintItem}
       `;
     } else if (state.mode === 'exam') {
@@ -327,6 +402,9 @@ export function createHud({ dom, state }) {
 
   function getActiveScopeLabel() {
     if (state.mode === 'practice' && state.practiceSubsetIds) {
+      if (state.skippedSubsetMode) {
+        return t('scope.practiceSkipped', { count: state.practiceSubsetIds.size });
+      }
       return state.weakSubsetMode
         ? t('scope.weakSpots', { count: state.practiceSubsetIds.size })
         : t('scope.practiceMissed', { count: state.practiceSubsetIds.size });
@@ -448,11 +526,13 @@ export function createHud({ dom, state }) {
 
     if (state.mode === 'study') {
       clearTypeAssistUI();
+      closeSkippedPopover();
       return;
     }
 
     // Exam idle banner
     if (isExamIdle) {
+      closeSkippedPopover();
       dom.examSetupBanner.classList.remove('is-hidden');
       dom.promptBanner.classList.add('is-hidden');
       dom.reverseAnswerArea.classList.add('is-hidden');
@@ -505,6 +585,12 @@ export function createHud({ dom, state }) {
     const hasTarget = Boolean(state.currentTarget);
     const reverse = isReverseMode(state);
 
+    if (dom.promptSkippedChip) {
+      const showSkippedChip =
+        state.mode === 'practice' && hasTarget && state.everSkippedIds.has(state.currentTarget.id);
+      dom.promptSkippedChip.classList.toggle('is-hidden', !showSkippedChip);
+    }
+
     if (dom.promptKicker) {
       dom.promptKicker.classList.toggle('is-hidden', isExamFinished || !hasTarget);
       dom.promptKicker.textContent = reverse ? t('prompt.identifyLabel') : t('prompt.findLabel');
@@ -518,6 +604,29 @@ export function createHud({ dom, state }) {
 
     dom.btnShowHint.classList.toggle('is-hidden', !rules.allowHint);
     dom.btnShowHint.disabled = !hasTarget || !rules.allowHint || state.isAdvancing;
+
+    const showRevisitSkipped =
+      state.mode === 'practice' &&
+      rules.allowSkip &&
+      hasTarget &&
+      state.skippedQueue.length > 0;
+    if (dom.btnRevisitSkipped) {
+      dom.btnRevisitSkipped.classList.toggle('is-hidden', !showRevisitSkipped);
+      dom.btnRevisitSkipped.disabled = !showRevisitSkipped || state.isAdvancing;
+      dom.btnRevisitSkipped.setAttribute(
+        'aria-haspopup',
+        !reverse && state.skippedQueue.length > 1 ? 'menu' : 'false'
+      );
+    }
+    if (dom.revisitSkippedLabel) {
+      dom.revisitSkippedLabel.textContent = t('prompt.revisitSkippedBtn', {
+        count: state.skippedQueue.length,
+      });
+    }
+    if (!showRevisitSkipped || state.isAdvancing || reverse) {
+      closeSkippedPopover();
+    }
+
     dom.btnSkipItem.classList.toggle('is-hidden', !rules.allowSkip);
     dom.btnSkipItem.disabled = !hasTarget || !rules.allowSkip || state.isAdvancing;
     const isFinishingFinalExamItem = isExamRunning && state.isAdvancing && state.queue.length === 0;
@@ -723,6 +832,7 @@ export function createHud({ dom, state }) {
     const allowInMode =
       state.mode === 'study' ||
       (state.mode === 'practice' && rules.showSolvedTooltip && state.foundIds.has(f?.id)) ||
+      (state.mode === 'practice' && !state.currentTarget && state.roundPool.length > 0) ||
       (state.mode === 'exam' && state.examStatus === 'finished');
 
     const allowTooltip = show && f && canHover() && allowInMode;
@@ -740,6 +850,7 @@ export function createHud({ dom, state }) {
 
   function showSummaryModal() {
     closeShortcutsModal();
+    closeSkippedPopover();
     const pack = state.pack;
     const isExam = state.mode === 'exam';
     playSound('complete', state.soundEnabled);
@@ -821,9 +932,10 @@ export function createHud({ dom, state }) {
       .join('');
 
     const missed = state.roundPool.filter((f) => state.missedIds.has(f.id));
+    const skipped = !isExam ? state.roundPool.filter((f) => state.everSkippedIds.has(f.id)) : [];
+
     if (missed.length > 0) {
       dom.summaryMissedSection.classList.remove('is-hidden');
-      dom.summaryPerfectMsg.classList.add('is-hidden');
       dom.btnPracticeMissed.classList.remove('is-hidden');
       dom.summaryMissedCount.textContent = missed.length;
 
@@ -870,10 +982,42 @@ export function createHud({ dom, state }) {
         .join('');
     } else {
       dom.summaryMissedSection.classList.add('is-hidden');
-      dom.summaryPerfectMsg.classList.remove('is-hidden');
       dom.btnPracticeMissed.classList.add('is-hidden');
     }
 
+    if (dom.summarySkippedSection) {
+      if (skipped.length > 0) {
+        dom.summarySkippedSection.classList.remove('is-hidden');
+        dom.summarySkippedCount.textContent = skipped.length;
+        dom.summarySkippedList.innerHTML = skipped
+          .map((f) => {
+            const unresolved = state.skippedIds.has(f.id);
+            const tagClass = unresolved ? 'is-unresolved' : 'is-resolved';
+            const tagLabel = unresolved
+              ? t('summary.skippedUnresolved')
+              : t('summary.skippedResolved');
+            return `
+              <div class="skipped-row">
+                <div class="skipped-row-main">
+                  <span class="missed-name truncate" title="${escapeHtml(f.name)}">${escapeHtml(f.name)}</span>
+                  <span class="skipped-status-tag ${tagClass}">${escapeHtml(tagLabel)}</span>
+                </div>
+                <span class="missed-cat">${escapeHtml(pack.categories[f.cat].short)}</span>
+              </div>
+            `;
+          })
+          .join('');
+      } else {
+        dom.summarySkippedSection.classList.add('is-hidden');
+        dom.summarySkippedList.innerHTML = '';
+      }
+    }
+
+    if (dom.btnPracticeSkipped) {
+      dom.btnPracticeSkipped.classList.toggle('is-hidden', skipped.length === 0);
+    }
+
+    dom.summaryPerfectMsg.classList.toggle('is-hidden', missed.length > 0 || skipped.length > 0);
     dom.summaryModal.classList.remove('is-hidden');
   }
 
@@ -890,6 +1034,7 @@ export function createHud({ dom, state }) {
   }
 
   function openShortcutsModal() {
+    closeSkippedPopover();
     if (dom.shortcutsModal) {
       dom.shortcutsModal.classList.remove('is-hidden');
     }
@@ -944,6 +1089,7 @@ export function createHud({ dom, state }) {
     }
 
     dom.mapTooltip.classList.add('is-hidden');
+    closeSkippedPopover();
     if (!isStudy) hideStudyDetail();
     renderLegend();
   }
@@ -973,6 +1119,10 @@ export function createHud({ dom, state }) {
     applyActiveSuggestion,
     isTypeSuggestionsOpen,
     syncSpellcheckUI,
+    isSkippedPopoverOpen,
+    openSkippedPopover,
+    closeSkippedPopover,
+    toggleSkippedPopover,
     setModeUI,
   };
 }
