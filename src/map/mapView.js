@@ -21,7 +21,7 @@ export function createMapView({
     .scale(178)
     .translate([MAP_WIDTH / 2, MAP_HEIGHT / 2 + 12]);
 
-  const geoPath = d3.geoPath().projection(projection);
+  const geoPath = d3.geoPath().projection(projection).digits(2);
 
   const polygonLine = d3
     .line()
@@ -80,6 +80,9 @@ export function createMapView({
   const landLayer = mapGroup.append('g').attr('id', 'layer-land');
   const bordersLayer = mapGroup.append('g').attr('id', 'layer-borders');
 
+  let landPathEl = null;
+  let bordersPathEl = null;
+
   // Dynamic pack-driven feature layers container
   const featuresRoot = mapGroup.append('g').attr('id', 'layer-features');
 
@@ -133,11 +136,14 @@ export function createMapView({
     })
     .on('zoom', (event) => {
       mapGroup.attr('transform', event.transform);
+      const zoomChanged = event.transform.k !== state.currentZoomK;
       state.currentZoomK = event.transform.k;
       if (event.sourceEvent) {
         setActiveZoomPill(null);
       }
-      updateZoomDependentStyles();
+      if (zoomChanged) {
+        updateZoomDependentStyles();
+      }
     });
 
   // Disable double-click zoom so rapid quiz clicks don't jump the viewport
@@ -567,22 +573,49 @@ export function createMapView({
     bordersLayer.style('opacity', visible ? 1 : 0);
   }
 
+  async function upgradeToHighResAtlas() {
+    try {
+      const { default: world50 } = await import('world-atlas/countries-50m.json');
+      const land50 = topojson.feature(world50, world50.objects.land);
+      const borders50 = topojson.mesh(world50, world50.objects.countries, (a, b) => a !== b);
+
+      if (landPathEl) landPathEl.datum(land50).attr('d', geoPath);
+      if (bordersPathEl) bordersPathEl.datum(borders50).attr('d', geoPath);
+      dom.svg.attr('data-atlas-res', '50m');
+    } catch (err) {
+      console.warn('50m world atlas upgrade skipped; staying on 110m:', err);
+    }
+  }
+
   async function init() {
     try {
-      const { default: world } = await import('world-atlas/countries-110m.json');
-      const land = topojson.feature(world, world.objects.land);
-      const borders = topojson.mesh(world, world.objects.countries, (a, b) => a !== b);
+      const { default: world110 } = await import('world-atlas/countries-110m.json');
+      const land110 = topojson.feature(world110, world110.objects.land);
+      const borders110 = topojson.mesh(world110, world110.objects.countries, (a, b) => a !== b);
 
-      landLayer.append('path').datum(land).attr('class', 'land').attr('d', geoPath);
-      bordersLayer
+      landPathEl = landLayer.append('path').datum(land110).attr('class', 'land').attr('d', geoPath);
+      bordersPathEl = bordersLayer
         .append('path')
-        .datum(borders)
+        .datum(borders110)
         .attr('class', 'country-borders')
         .attr('d', geoPath);
+      dom.svg.attr('data-atlas-res', '110m');
 
       setBordersVisible(state.showBorders);
       renderAllFeatures();
       dom.loadingOverlay.classList.add('is-hidden');
+
+      // Progressively upgrade coastlines & borders to crisp 50m resolution after first paint
+      if (typeof window.requestIdleCallback === 'function') {
+        window.requestIdleCallback(() => {
+          upgradeToHighResAtlas();
+        }, { timeout: 600 });
+      } else {
+        setTimeout(() => {
+          upgradeToHighResAtlas();
+        }, 60);
+      }
+
       return true;
     } catch (err) {
       console.error('World atlas load failed:', err);
