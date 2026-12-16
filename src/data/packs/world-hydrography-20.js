@@ -339,7 +339,7 @@ export const WORLD_HYDROGRAPHY_PACK = {
       type: 'point',
       continent: 'Amerika',
       coords: [-69.3, -15.8],
-      note: 'Dél-Amerika legnagyobb tava, a világ legmagasabban fekvő hajózható tava az Andokban (3812 m).',
+      note: 'Dél-Amerika legnagyobb édesvizű tava, a világ legmagasabban fekvő hajózható tava az Andokban (3812 m).',
     },
   ],
 };
