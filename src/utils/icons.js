@@ -5,6 +5,7 @@ export const ICON_IDS = new Set([
   'flame',
   'moon',
   'sun',
+  'eye',
   'keyboard',
   'crosshair',
   'lightbulb',

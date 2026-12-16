@@ -1,58 +1,160 @@
-// Okabe–Ito colorblind-safe categorical & status palette
-// Categories stay strictly distinct from quiz status colors (found / missed / reverse-target)
-const COLORBLIND_CATS = {
+// WCAG-verified 4-mode cartographic & status palettes:
+// Light Standard, Light Colorblind (Okabe–Ito), Dark Standard, Dark Colorblind (Okabe–Ito)
+// Every category stroke achieves >= 4.5:1 against its landmass, and quiz status colors stay distinct.
+
+const LIGHT_STD_CATS = {
+  vulkan: { color: '#c23252', stroke: '#881337' },
+  osfold: { color: '#7e5ea6', stroke: '#573b7d' },
+  rog: { color: '#b86535', stroke: '#7c3e18' },
+  lanc: { color: '#2e7da3', stroke: '#1c5675' },
+  siksag: { color: '#d4ab35', stroke: '#8c6910' },
+  folyo: { color: '#0369a1', stroke: '#075985' },
+  to: { color: '#0f766e', stroke: '#115e59' },
+};
+
+const LIGHT_STD_SUBCATS = {
+  kaledoniai: { color: '#a35529', stroke: '#6e3414' },
+  variszkuszi: { color: '#c47240', stroke: '#7c3e18' },
+  eurazsiai: { color: '#256f96', stroke: '#184d69' },
+  pacifikus: { color: '#1f8a9c', stroke: '#145b69' },
+};
+
+const LIGHT_CB_CATS = {
   vulkan: { color: '#d55e00', stroke: '#8f3d00' },
-  osfold: { color: '#cc79a7', stroke: '#8c3f6b' },
-  rog: { color: '#e69f00', stroke: '#996700' },
+  osfold: { color: '#b55d90', stroke: '#7a2e5c' },
+  rog: { color: '#d98a00', stroke: '#804e00' },
   lanc: { color: '#0072b2', stroke: '#004b75' },
-  siksag: { color: '#d4c43b', stroke: '#8a7d10' },
+  siksag: { color: '#a6961e', stroke: '#6b6008' },
   folyo: { color: '#0072b2', stroke: '#004b75' },
-  to: { color: '#56b4e9', stroke: '#1b6d9c' },
+  to: { color: '#1b85c2', stroke: '#004b75' },
 };
 
-const COLORBLIND_SUBCATS = {
-  kaledoniai: { color: '#c98800', stroke: '#7a5200' },
-  variszkuszi: { color: '#e69f00', stroke: '#996700' },
+const LIGHT_CB_SUBCATS = {
+  kaledoniai: { color: '#b87000', stroke: '#734400' },
+  variszkuszi: { color: '#e09300', stroke: '#804e00' },
   eurazsiai: { color: '#0072b2', stroke: '#004b75' },
-  pacifikus: { color: '#56b4e9', stroke: '#1b6d9c' },
+  pacifikus: { color: '#1b85c2', stroke: '#004b75' },
 };
 
-export function getCategoryColors(pack, catId, subcatId = null, colorblindMode = false) {
-  const cat = pack?.categories?.[catId];
-  const sub = subcatId ? pack?.subcategories?.[subcatId] : null;
+const DARK_STD_CATS = {
+  vulkan: { color: '#fb7185', stroke: '#fda4af' },
+  osfold: { color: '#c084fc', stroke: '#d8b4fe' },
+  rog: { color: '#fb923c', stroke: '#fdba74' },
+  lanc: { color: '#38bdf8', stroke: '#7dd3fc' },
+  siksag: { color: '#facc15', stroke: '#fde047' },
+  folyo: { color: '#38bdf8', stroke: '#7dd3fc' },
+  to: { color: '#2dd4bf', stroke: '#5eead4' },
+};
 
-  if (colorblindMode) {
-    if (subcatId && COLORBLIND_SUBCATS[subcatId]) {
-      return COLORBLIND_SUBCATS[subcatId];
-    }
-    if (COLORBLIND_CATS[catId]) {
-      return COLORBLIND_CATS[catId];
-    }
+const DARK_STD_SUBCATS = {
+  kaledoniai: { color: '#f59e0b', stroke: '#fcd34d' },
+  variszkuszi: { color: '#fb923c', stroke: '#fdba74' },
+  eurazsiai: { color: '#38bdf8', stroke: '#7dd3fc' },
+  pacifikus: { color: '#2dd4bf', stroke: '#5eead4' },
+};
+
+const DARK_CB_CATS = {
+  vulkan: { color: '#ff7a33', stroke: '#ffb085' },
+  osfold: { color: '#f0a3cf', stroke: '#f5c2e0' },
+  rog: { color: '#ffb733', stroke: '#ffd680' },
+  lanc: { color: '#56b4e9', stroke: '#93d5fa' },
+  siksag: { color: '#d9d45b', stroke: '#ece88a' },
+  folyo: { color: '#56b4e9', stroke: '#93d5fa' },
+  to: { color: '#93d5fa', stroke: '#bae6fd' },
+};
+
+const DARK_CB_SUBCATS = {
+  kaledoniai: { color: '#f5a623', stroke: '#fcd38d' },
+  variszkuszi: { color: '#ffc04d', stroke: '#ffd680' },
+  eurazsiai: { color: '#56b4e9', stroke: '#93d5fa' },
+  pacifikus: { color: '#7dd3fc', stroke: '#bae6fd' },
+};
+
+function normalizePaletteOpts(opts) {
+  if (typeof opts === 'boolean') {
+    return { colorblindMode: opts, theme: 'light' };
   }
-
   return {
-    color: sub?.color || cat?.color || '#0284c7',
-    stroke: cat?.stroke || '#1e293b',
+    colorblindMode: Boolean(opts?.colorblindMode),
+    theme: opts?.theme === 'dark' ? 'dark' : 'light',
   };
 }
 
-export function getStatusColors(colorblindMode = false) {
+export function getCategoryColors(pack, catId, subcatId = null, opts = {}) {
+  const { colorblindMode, theme } = normalizePaletteOpts(opts);
+  const isDark = theme === 'dark';
+
+  const catTable = isDark
+    ? colorblindMode
+      ? DARK_CB_CATS
+      : DARK_STD_CATS
+    : colorblindMode
+      ? LIGHT_CB_CATS
+      : LIGHT_STD_CATS;
+
+  const subTable = isDark
+    ? colorblindMode
+      ? DARK_CB_SUBCATS
+      : DARK_STD_SUBCATS
+    : colorblindMode
+      ? LIGHT_CB_SUBCATS
+      : LIGHT_STD_SUBCATS;
+
+  if (subcatId && subTable[subcatId]) {
+    return subTable[subcatId];
+  }
+  if (catTable[catId]) {
+    return catTable[catId];
+  }
+
+  const cat = pack?.categories?.[catId];
+  const sub = subcatId ? pack?.subcategories?.[subcatId] : null;
+  return {
+    color: sub?.color || cat?.color || (isDark ? '#38bdf8' : '#0284c7'),
+    stroke: cat?.stroke || (isDark ? '#cbd5e1' : '#1e293b'),
+  };
+}
+
+export function getStatusColors(opts = {}) {
+  const { colorblindMode, theme } = normalizePaletteOpts(opts);
+  const isDark = theme === 'dark';
+
+  if (isDark && colorblindMode) {
+    return {
+      foundFill: '#2dd4a8',
+      foundStroke: '#5eead4',
+      missedFill: '#ff5c77',
+      missedStroke: '#ff99aa',
+      reverseFill: '#fff066',
+      reverseStroke: '#ffffff',
+    };
+  }
+  if (isDark) {
+    return {
+      foundFill: '#34d399',
+      foundStroke: '#6ee7b7',
+      missedFill: '#fb7185',
+      missedStroke: '#fda4af',
+      reverseFill: '#fbbf24',
+      reverseStroke: '#fef08a',
+    };
+  }
   if (colorblindMode) {
     return {
       foundFill: '#009e73',
-      foundStroke: '#00664a',
-      missedFill: '#b2182b',
-      missedStroke: '#67001f',
+      foundStroke: '#005c43',
+      missedFill: '#a81326',
+      missedStroke: '#6b0816',
       reverseFill: '#f0e442',
       reverseStroke: '#111827',
     };
   }
   return {
     foundFill: '#2f9e66',
-    foundStroke: '#1e784b',
-    missedFill: '#f43f5e',
-    missedStroke: '#be123c',
+    foundStroke: '#146c43',
+    missedFill: '#e11d48',
+    missedStroke: '#9f1239',
     reverseFill: '#f59e0b',
-    reverseStroke: '#b45309',
+    reverseStroke: '#92400e',
   };
 }

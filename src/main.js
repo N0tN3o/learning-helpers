@@ -183,7 +183,10 @@ function syncControlsFromState() {
   dom.toggleFocusMode.checked = state.focusMode;
   dom.toggleSound.checked = state.soundEnabled;
   dom.toggleDarkMode.checked = state.theme === 'dark';
-  dom.toggleColorblind.checked = state.colorblindMode;
+  if (dom.btnToggleColorblind) {
+    dom.btnToggleColorblind.classList.toggle('is-active', state.colorblindMode);
+    dom.btnToggleColorblind.setAttribute('aria-pressed', String(state.colorblindMode));
+  }
 
   const opacityPct = Math.round(state.baseOpacity * 100);
   dom.opacitySlider.value = String(opacityPct);
@@ -201,8 +204,9 @@ function applyAppearance({ redrawMap = true } = {}) {
   if (dom.toggleDarkMode) {
     dom.toggleDarkMode.checked = isDark;
   }
-  if (dom.toggleColorblind) {
-    dom.toggleColorblind.checked = state.colorblindMode;
+  if (dom.btnToggleColorblind) {
+    dom.btnToggleColorblind.classList.toggle('is-active', state.colorblindMode);
+    dom.btnToggleColorblind.setAttribute('aria-pressed', String(state.colorblindMode));
   }
 
   if (redrawMap) {
@@ -769,7 +773,13 @@ function bindEvents() {
     }
   });
 
-  // Theme & Colorblind toggles
+  // Theme & Accessible Colorblind toggles
+  dom.btnToggleColorblind.addEventListener('click', () => {
+    state.colorblindMode = !state.colorblindMode;
+    applyAppearance();
+    persistSettings();
+  });
+
   dom.btnToggleTheme.addEventListener('click', () => {
     state.theme = state.theme === 'dark' ? 'light' : 'dark';
     applyAppearance();
@@ -778,12 +788,6 @@ function bindEvents() {
 
   dom.toggleDarkMode.addEventListener('change', (e) => {
     state.theme = e.target.checked ? 'dark' : 'light';
-    applyAppearance();
-    persistSettings();
-  });
-
-  dom.toggleColorblind.addEventListener('change', (e) => {
-    state.colorblindMode = e.target.checked;
     applyAppearance();
     persistSettings();
   });

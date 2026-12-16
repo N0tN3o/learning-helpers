@@ -196,8 +196,8 @@
 
 /* Subtle oceanic ring for small volcanic islands */
 .island-ring {
-  fill: rgba(194, 65, 92, 0.08);
-  stroke: rgba(100, 116, 139, 0.55);
+  fill: var(--island-ring-fill);
+  stroke: var(--island-ring-stroke);
   stroke-width: 0.9;
   stroke-dasharray: 2.2, 1.8;
   pointer-events: none;
@@ -231,22 +231,22 @@
 .feature-region.correct-found {
   fill: var(--solved-fill) !important;
   stroke: var(--solved-stroke) !important;
-  stroke-opacity: 0.9 !important;
-  fill-opacity: 0.52 !important;
+  stroke-opacity: 0.95 !important;
+  fill-opacity: 0.48 !important;
 }
 
 .feature-marker-shape.correct-found {
   fill: var(--solved-fill) !important;
   stroke: #ffffff !important;
   stroke-opacity: 1 !important;
-  fill-opacity: 0.94 !important;
+  fill-opacity: 0.95 !important;
 }
 
 .feature-region.exam-missed {
   fill: var(--missed-fill) !important;
   stroke: var(--missed-stroke) !important;
-  stroke-opacity: 0.92 !important;
-  fill-opacity: 0.54 !important;
+  stroke-opacity: 0.95 !important;
+  fill-opacity: 0.5 !important;
 }
 
 .feature-marker-shape.exam-missed {

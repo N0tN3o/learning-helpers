@@ -225,7 +225,10 @@ export function createSidebar({ dom, state, onFilterChange, onStudySelect }) {
       },
       ...pack.categoryOrder.map((cid) => {
         const cat = pack.categories[cid];
-        const colors = getCategoryColors(pack, cid, null, state.colorblindMode);
+        const colors = getCategoryColors(pack, cid, null, {
+          colorblindMode: state.colorblindMode,
+          theme: state.theme,
+        });
         const count = scopedFeatures.filter((f) => f.cat === cid).length;
         return {
           id: cid,
@@ -365,7 +368,10 @@ export function createSidebar({ dom, state, onFilterChange, onStudySelect }) {
       html += group
         .map((f) => {
           const sel = state.selectedStudyId === f.id;
-          const dotColor = getCategoryColors(pack, f.cat, f.subcat, state.colorblindMode).color;
+          const dotColor = getCategoryColors(pack, f.cat, f.subcat, {
+            colorblindMode: state.colorblindMode,
+            theme: state.theme,
+          }).color;
           const shortCont = getShortContinent(f.continent);
 
           return `

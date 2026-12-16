@@ -107,7 +107,10 @@ export function createDeckBuilder({
       if (!visible || visible.length === 0) return;
 
       const cat = pack.categories[cid];
-      const catColors = getCategoryColors(pack, cid, null, state.colorblindMode);
+      const catColors = getCategoryColors(pack, cid, null, {
+        colorblindMode: state.colorblindMode,
+        theme: state.theme,
+      });
       const selectedInVisible = visible.filter((f) => draftSelectedIds.has(f.id)).length;
       const allChecked = selectedInVisible === visible.length;
       const isCollapsed = collapsedCats.has(cid) && !isListFiltered();

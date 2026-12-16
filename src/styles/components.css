@@ -1075,7 +1075,8 @@
 
 .legend-swatch--found {
   border-color: var(--solved-stroke);
-  background-color: rgba(47, 158, 102, 0.7);
+  background-color: var(--solved-fill);
+  opacity: 0.85;
 }
 
 .legend-swatch--hint {
@@ -2249,6 +2250,19 @@
   background-color: var(--surface-subtle);
 }
 
+.icon-btn--util.is-active {
+  background-color: var(--accent-sky-bg);
+  border-color: var(--accent-sky-border);
+  color: var(--accent-sky-text);
+  box-shadow: 0 0 0 1px var(--accent-sky-border);
+}
+
+html[data-theme='dark'] .icon-btn--util.is-active {
+  background-color: rgba(2, 132, 199, 0.32);
+  border-color: #38bdf8;
+  color: #e0f2fe;
+}
+
 .icon-btn--util .ui-icon {
   width: 1.05rem;
   height: 1.05rem;
@@ -2535,4 +2549,67 @@ html[data-palette='colorblind'] .legend-swatch--found {
 html[data-palette='colorblind'] .legend-swatch--missed {
   background-color: var(--missed-fill);
   border-color: var(--missed-stroke);
+}
+
+/* Colorblind-harmonized WCAG-AA category badges (Light & Dark) */
+html[data-palette='colorblind'] .badge--vulkan {
+  background-color: #fff3eb;
+  color: #8f3d00;
+  border-color: #f4b183;
+}
+
+html[data-palette='colorblind'] .badge--osfold {
+  background-color: #fdf2f8;
+  color: #7a2e5c;
+  border-color: #e9b6d3;
+}
+
+html[data-palette='colorblind'] .badge--rog {
+  background-color: #fffbeb;
+  color: #804e00;
+  border-color: #f6cf71;
+}
+
+html[data-palette='colorblind'] .badge--lanc,
+html[data-palette='colorblind'] .badge--folyo {
+  background-color: #eff6ff;
+  color: #004b75;
+  border-color: #93c5fd;
+}
+
+html[data-palette='colorblind'] .badge--siksag {
+  background-color: #fefce8;
+  color: #5c5206;
+  border-color: #e5dc7a;
+}
+
+html[data-theme='dark'][data-palette='colorblind'] .badge--vulkan {
+  background-color: rgba(213, 94, 0, 0.22);
+  color: #ffd0b0;
+  border-color: #d55e00;
+}
+
+html[data-theme='dark'][data-palette='colorblind'] .badge--osfold {
+  background-color: rgba(204, 121, 167, 0.22);
+  color: #f9d5e9;
+  border-color: #cc79a7;
+}
+
+html[data-theme='dark'][data-palette='colorblind'] .badge--rog {
+  background-color: rgba(230, 159, 0, 0.22);
+  color: #fde68a;
+  border-color: #d98a00;
+}
+
+html[data-theme='dark'][data-palette='colorblind'] .badge--lanc,
+html[data-theme='dark'][data-palette='colorblind'] .badge--folyo {
+  background-color: rgba(86, 180, 233, 0.22);
+  color: #d4effd;
+  border-color: #56b4e9;
+}
+
+html[data-theme='dark'][data-palette='colorblind'] .badge--siksag {
+  background-color: rgba(217, 212, 91, 0.2);
+  color: #f5f3b8;
+  border-color: #b5ae38;
 }

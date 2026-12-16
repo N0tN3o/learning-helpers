@@ -48,11 +48,17 @@ export function createMapView({
 
   const defs = dom.svg.append('defs');
 
+  function getPaletteOpts() {
+    return { colorblindMode: state.colorblindMode, theme: state.theme };
+  }
+
   function ensureHatchPatterns(activePack) {
     defs.selectAll('pattern.cat-hatch-pattern').remove();
+    const isDark = state.theme === 'dark';
+    const opts = getPaletteOpts();
     Object.values(activePack.categories || {}).forEach((cat) => {
       if (cat.pattern !== 'hatch') return;
-      const colors = getCategoryColors(activePack, cat.id, null, state.colorblindMode);
+      const colors = getCategoryColors(activePack, cat.id, null, opts);
       const pat = defs
         .append('pattern')
         .attr('class', 'cat-hatch-pattern')
@@ -66,7 +72,7 @@ export function createMapView({
         .attr('width', 7)
         .attr('height', 7)
         .attr('fill', colors.color)
-        .attr('fill-opacity', 0.35);
+        .attr('fill-opacity', isDark ? 0.28 : 0.35);
       pat
         .append('line')
         .attr('x1', 0)
@@ -74,7 +80,7 @@ export function createMapView({
         .attr('x2', 0)
         .attr('y2', 7)
         .attr('stroke', colors.stroke || colors.color)
-        .attr('stroke-opacity', 0.75)
+        .attr('stroke-opacity', isDark ? 0.85 : 0.75)
         .attr('stroke-width', 1.8);
     });
   }
@@ -272,7 +278,8 @@ export function createMapView({
   }
 
   function getFeatureFill(f) {
-    const status = getStatusColors(state.colorblindMode);
+    const opts = getPaletteOpts();
+    const status = getStatusColors(opts);
     if (isReverseTarget(f)) return status.reverseFill;
     if (isExamMissed(f)) return status.missedFill;
     if (isQuizLikeMode(state) && state.foundIds.has(f.id)) return status.foundFill;
@@ -285,11 +292,12 @@ export function createMapView({
     }
     const cat = currentPack.categories[f.cat];
     if (cat?.pattern === 'hatch') return `url(#hatch-${cat.id})`;
-    return getCategoryColors(currentPack, f.cat, f.subcat, state.colorblindMode).color;
+    return getCategoryColors(currentPack, f.cat, f.subcat, opts).color;
   }
 
   function getFeatureStroke(f, isHovered = false) {
-    const status = getStatusColors(state.colorblindMode);
+    const opts = getPaletteOpts();
+    const status = getStatusColors(opts);
     if (isReverseTarget(f)) {
       return f.type === 'point' ? '#ffffff' : status.reverseStroke;
     }
@@ -307,11 +315,11 @@ export function createMapView({
         ? state.theme === 'dark'
           ? '#cbd5e1'
           : '#64748b'
-        : getCategoryColors(currentPack, f.cat, f.subcat, state.colorblindMode).color;
+        : getCategoryColors(currentPack, f.cat, f.subcat, opts).color;
     }
     if (isHovered) return state.theme === 'dark' ? '#f8fafc' : '#1e293b';
     if (rules.uniformColor) return state.theme === 'dark' ? '#cbd5e1' : '#334155';
-    return getCategoryColors(currentPack, f.cat, f.subcat, state.colorblindMode).stroke;
+    return getCategoryColors(currentPack, f.cat, f.subcat, opts).stroke;
   }
 
   function getFeatureStrokeOpacity(f, isHovered = false) {
@@ -321,10 +329,12 @@ export function createMapView({
       if (isHovered) return 1;
       return 0.48 + getNormalizedSliderT() * 0.52;
     }
-    if (isHovered) return 0.92;
+    if (isHovered) return 0.96;
     const rules = getEffectiveRules(state);
-    if (rules.uniformColor) return 0.68;
-    return currentPack.categories[f.cat]?.strokeOpacity ?? 0.65;
+    const baseOpacity = rules.uniformColor
+      ? 0.68
+      : (currentPack.categories[f.cat]?.strokeOpacity ?? 0.65);
+    return state.theme === 'dark' ? Math.max(0.82, baseOpacity) : baseOpacity;
   }
 
   function getFeatureOpacity(f, isHovered = false) {
@@ -606,7 +616,7 @@ export function createMapView({
         .attr('cx', 0)
         .attr('cy', 1.6)
         .attr('r', 1.5)
-        .attr('fill', '#1e293b')
+        .attr('fill', '#0f172a')
         .attr('pointer-events', 'none');
     }
   }

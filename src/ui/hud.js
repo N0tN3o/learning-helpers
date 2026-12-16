@@ -86,7 +86,10 @@ export function createHud({ dom, state }) {
       : pack.categoryOrder
           .map((cid) => {
             const cat = pack.categories[cid];
-            const colors = getCategoryColors(pack, cid, null, state.colorblindMode);
+            const colors = getCategoryColors(pack, cid, null, {
+              colorblindMode: state.colorblindMode,
+              theme: state.theme,
+            });
             return `
               <div class="legend-item">
                 ${renderCategoryLegendSwatch(cat, colors)}
@@ -411,7 +414,10 @@ export function createHud({ dom, state }) {
 
     const target = state.currentTarget;
     const cat = pack.categories[target.cat];
-    const colors = getCategoryColors(pack, target.cat, target.subcat, state.colorblindMode);
+    const colors = getCategoryColors(pack, target.cat, target.subcat, {
+      colorblindMode: state.colorblindMode,
+      theme: state.theme,
+    });
 
     if (rules.showCategoryBadge) {
       dom.promptCatBadge.textContent = getCategoryLabel(target);
@@ -627,7 +633,10 @@ export function createHud({ dom, state }) {
         const first = inRound.filter((f) => state.firstTryIds.has(f.id)).length;
         const pct = Math.round((first / inRound.length) * 100);
         const cat = pack.categories[cid];
-        const colors = getCategoryColors(pack, cid, null, state.colorblindMode);
+        const colors = getCategoryColors(pack, cid, null, {
+          colorblindMode: state.colorblindMode,
+          theme: state.theme,
+        });
         const scoreClass =
           pct === 100 ? 'breakdown-score breakdown-score--perfect' : 'breakdown-score';
         return `

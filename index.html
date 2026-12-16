@@ -31,6 +31,10 @@
         <circle cx="12" cy="12" r="4" />
         <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
       </symbol>
+      <symbol id="icon-eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z" />
+        <circle cx="12" cy="12" r="3" />
+      </symbol>
       <symbol id="icon-keyboard" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
         <rect x="2" y="4" width="20" height="16" rx="2" />
         <path d="M6 8h.01M10 8h.01M14 8h.01M18 8h.01M8 12h.01M12 12h.01M16 12h.01M7 16h10" />
@@ -154,8 +158,11 @@
         </div>
       </div>
 
-      <!-- Quick Utility Icons (Theme + Shortcuts) -->
+      <!-- Quick Utility Icons (Colorblind Palette + Theme + Shortcuts) -->
       <div class="header-utils">
+        <button id="btn-toggle-colorblind" type="button" class="icon-btn icon-btn--util" aria-pressed="false" data-i18n-title="header.colorblindToggleTitle" data-i18n-aria-label="header.colorblindToggleTitle" title="Színvakbarát paletta be- / kikapcsolása" aria-label="Színvakbarát paletta be- / kikapcsolása">
+          <svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#icon-eye"></use></svg>
+        </button>
         <button id="btn-toggle-theme" type="button" class="icon-btn icon-btn--util" data-i18n-title="header.themeToggleTitle" data-i18n-aria-label="header.themeToggleTitle" title="Világos / sötét mód váltása" aria-label="Világos / sötét mód váltása">
           <span id="theme-icon" class="icon-slot" aria-hidden="true"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#icon-moon"></use></svg></span>
         </button>
@@ -432,11 +439,6 @@
           <label class="toggle-row">
             <span data-i18n="sidebar.settingDarkMode">Sötét mód</span>
             <input type="checkbox" id="toggle-dark-mode" class="toggle-checkbox" />
-          </label>
-
-          <label class="toggle-row">
-            <span data-i18n="sidebar.settingColorblind">Színvakbarát paletta</span>
-            <input type="checkbox" id="toggle-colorblind" class="toggle-checkbox" />
           </label>
         </section>
 

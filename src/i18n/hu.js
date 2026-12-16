@@ -9,6 +9,7 @@ export const hu = {
   'header.statTimer': 'Idő:',
   'header.streakTitle': 'Sorozat',
   'header.themeToggleTitle': 'Világos / sötét mód váltása',
+  'header.colorblindToggleTitle': 'Színvakbarát paletta be- / kikapcsolása',
   'header.shortcutsTitle': 'Billentyűparancsok (?)',
 
   'questionType.label': 'Kérdezés módja',
@@ -111,7 +112,6 @@ export const hu = {
   'sidebar.settingFocus': 'Fókusz nézet (egyéb elemek halványítása)',
   'sidebar.settingSound': 'Hangeffektek',
   'sidebar.settingDarkMode': 'Sötét mód',
-  'sidebar.settingColorblind': 'Színvakbarát paletta',
   'sidebar.savedProgressLabel': 'Mentett haladás',
   'sidebar.lifetimeRounds': 'Körök',
   'sidebar.lifetimeBestStreak': 'Rekord',
