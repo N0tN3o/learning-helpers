@@ -147,6 +147,8 @@ export function createState(pack, savedSettings = {}, savedProgress = null, init
     roundPool: [],
     queue: [],
     skippedQueue: [],
+    skippedReviewGate: false,
+    skippedReviewStarted: false,
     currentTarget: null,
     questionSeq: 0,
     pendingSpellcheck: null,
@@ -197,6 +199,8 @@ export function resetExamRuntimeState(state) {
   state.examFinishedByTimeout = false;
   state.pendingSpellcheck = null;
   state.skippedQueue = [];
+  state.skippedReviewGate = false;
+  state.skippedReviewStarted = false;
   state.everSkippedIds.clear();
   state.currentChoices = [];
   state.eliminatedChoiceIds.clear();
@@ -219,6 +223,8 @@ export function switchPackState(state, newPack, savedProgress = null, initialDec
   state.roundPool = [];
   state.queue = [];
   state.skippedQueue = [];
+  state.skippedReviewGate = false;
+  state.skippedReviewStarted = false;
   state.currentTarget = null;
   state.questionSeq += 1;
   state.pendingSpellcheck = null;

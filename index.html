@@ -142,52 +142,58 @@
         </button>
       </div>
 
-      <!-- Live Quiz / Exam Stats -->
-      <div id="stats-bar" class="stats-bar">
-        <div id="stat-timer-pill" class="stat-pill stat-pill--timer is-hidden">
-          <svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#icon-timer"></use></svg>
-          <span id="stat-timer" class="stat-value stat-value--timer">00:00</span>
+      <!-- Right Group: Always-Present Stats Bar + Quick Utility Icons -->
+      <div class="header-right">
+        <!-- Live Quiz / Exam Stats -->
+        <div id="stats-bar" class="stats-bar">
+          <div id="stat-timer-pill" class="stat-pill stat-pill--timer is-inactive">
+            <svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#icon-timer"></use></svg>
+            <span id="stat-timer" class="stat-value stat-value--timer">--:--</span>
+          </div>
+          <div class="stat-pill">
+            <span class="stat-label" data-i18n="header.statScore">Találat:</span>
+            <span id="stat-score" class="stat-value stat-value--score">0 / 101</span>
+          </div>
+          <div class="stat-pill stat-pill--md">
+            <span class="stat-label" data-i18n="header.statRemaining">Hátravan:</span>
+            <span id="stat-remaining" class="stat-value">101</span>
+          </div>
+          <div class="stat-pill stat-pill--sm">
+            <span class="stat-label" data-i18n="header.statAccuracy">Pontosság:</span>
+            <span id="stat-accuracy" class="stat-value stat-value--accuracy">100%</span>
+          </div>
+          <div id="stat-streak-pill" class="stat-pill stat-pill--streak" data-i18n-title="header.streakTitle" title="Sorozat">
+            <svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#icon-flame"></use></svg>
+            <span id="stat-streak" class="stat-value stat-value--streak">0</span>
+          </div>
         </div>
-        <div class="stat-pill">
-          <span class="stat-label" data-i18n="header.statScore">Találat:</span>
-          <span id="stat-score" class="stat-value stat-value--score">0 / 101</span>
-        </div>
-        <div class="stat-pill stat-pill--md">
-          <span class="stat-label" data-i18n="header.statRemaining">Hátravan:</span>
-          <span id="stat-remaining" class="stat-value">101</span>
-        </div>
-        <div class="stat-pill stat-pill--sm">
-          <span class="stat-label" data-i18n="header.statAccuracy">Pontosság:</span>
-          <span id="stat-accuracy" class="stat-value stat-value--accuracy">100%</span>
-        </div>
-        <div id="stat-streak-pill" class="stat-pill stat-pill--streak" data-i18n-title="header.streakTitle" title="Sorozat">
-          <svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#icon-flame"></use></svg>
-          <span id="stat-streak" class="stat-value stat-value--streak">0</span>
-        </div>
-      </div>
 
-      <!-- Quick Utility Icons (Colorblind Palette + Theme + Shortcuts) -->
-      <div class="header-utils">
-        <button id="btn-toggle-colorblind" type="button" class="icon-btn icon-btn--util" aria-pressed="false" data-i18n-title="header.colorblindToggleTitle" data-i18n-aria-label="header.colorblindToggleTitle" title="Színvakbarát paletta be- / kikapcsolása" aria-label="Színvakbarát paletta be- / kikapcsolása">
-          <svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#icon-eye"></use></svg>
-        </button>
-        <button id="btn-toggle-theme" type="button" class="icon-btn icon-btn--util" data-i18n-title="header.themeToggleTitle" data-i18n-aria-label="header.themeToggleTitle" title="Világos / sötét mód váltása" aria-label="Világos / sötét mód váltása">
-          <span id="theme-icon" class="icon-slot" aria-hidden="true"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#icon-moon"></use></svg></span>
-        </button>
-        <button id="btn-shortcuts-help" type="button" class="icon-btn icon-btn--util" data-i18n-title="header.shortcutsTitle" data-i18n-aria-label="header.shortcutsTitle" title="Billentyűparancsok (?)" aria-label="Billentyűparancsok (?)">
-          <svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#icon-keyboard"></use></svg>
-        </button>
+        <!-- Quick Utility Icons (Colorblind Palette + Theme + Shortcuts) -->
+        <div class="header-utils">
+          <button id="btn-toggle-colorblind" type="button" class="icon-btn icon-btn--util" aria-pressed="false" data-i18n-title="header.colorblindToggleTitle" data-i18n-aria-label="header.colorblindToggleTitle" title="Színvakbarát paletta be- / kikapcsolása" aria-label="Színvakbarát paletta be- / kikapcsolása">
+            <svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#icon-eye"></use></svg>
+          </button>
+          <button id="btn-toggle-theme" type="button" class="icon-btn icon-btn--util" data-i18n-title="header.themeToggleTitle" data-i18n-aria-label="header.themeToggleTitle" title="Világos / sötét mód váltása" aria-label="Világos / sötét mód váltása">
+            <span id="theme-icon" class="icon-slot" aria-hidden="true"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#icon-moon"></use></svg></span>
+          </button>
+          <button id="btn-shortcuts-help" type="button" class="icon-btn icon-btn--util" data-i18n-title="header.shortcutsTitle" data-i18n-aria-label="header.shortcutsTitle" title="Billentyűparancsok (?)" aria-label="Billentyűparancsok (?)">
+            <svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#icon-keyboard"></use></svg>
+          </button>
+        </div>
       </div>
     </div>
 
-    <!-- Progress Bar -->
+    <!-- Multi-Segment Progress Bar -->
     <div id="progress-track" class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
-      <div id="progress-fill" class="progress-fill"></div>
+      <div id="progress-fill-solved" class="progress-seg progress-seg--solved"></div>
+      <div id="progress-fill-wrong" class="progress-seg progress-seg--wrong"></div>
+      <div id="progress-fill-abandoned" class="progress-seg progress-seg--abandoned"></div>
+      <div id="progress-fill-deferred" class="progress-seg progress-seg--deferred"></div>
     </div>
 
     <!-- Row 2A: Active Practice / Exam Prompt Banner -->
     <div id="prompt-banner" class="prompt-banner">
-      <div class="prompt-top-row">
+      <div id="prompt-top-row" class="prompt-top-row">
         <div class="prompt-info">
           <span id="prompt-shape-icon" class="prompt-shape-icon" aria-hidden="true"></span>
           <div class="prompt-text-wrap">
@@ -234,16 +240,36 @@
             <svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#icon-skip-forward"></use></svg>
             <span data-i18n="prompt.deferBtn">Későbbre</span>
           </button>
-          <button id="btn-give-up-item" type="button" class="btn btn--give-up is-hidden">
-            <svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#icon-x-circle"></use></svg>
-            <span id="give-up-label">Feladás</span>
-          </button>
-          <button id="btn-finish-skipped" type="button" class="btn btn--finish-skipped is-hidden">
-            <svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#icon-check-circle"></use></svg>
-            <span id="finish-skipped-label">Kör befejezése</span>
-          </button>
+          <div class="give-up-wrap">
+            <button id="btn-give-up-item" type="button" class="btn btn--give-up is-hidden" aria-haspopup="false" aria-expanded="false">
+              <svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#icon-x-circle"></use></svg>
+              <span id="give-up-label">Feladás</span>
+            </button>
+            <div id="give-up-popover" class="skipped-popover give-up-popover is-hidden" role="menu"></div>
+          </div>
           <button id="btn-abort-exam" type="button" class="btn btn--ghost-danger is-hidden" data-i18n="exam.abortBtn">
             Megszakítás
+          </button>
+        </div>
+      </div>
+
+      <!-- Inline Skipped-Review Gate (shown once all unseen items are done and skipped items remain) -->
+      <div id="skipped-gate-banner" class="skipped-gate-banner is-hidden" role="region" aria-live="polite">
+        <div class="skipped-gate-info">
+          <span class="skipped-gate-dot" aria-hidden="true"></span>
+          <div class="skipped-gate-text">
+            <strong id="skipped-gate-title"></strong>
+            <span id="skipped-gate-sub"></span>
+          </div>
+        </div>
+        <div class="skipped-gate-actions">
+          <button id="btn-gate-try" type="button" class="btn btn--primary">
+            <svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#icon-corner-up-left"></use></svg>
+            <span id="gate-try-label">Megpróbálom őket</span>
+          </button>
+          <button id="btn-gate-giveup" type="button" class="btn btn--give-up">
+            <svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#icon-x-circle"></use></svg>
+            <span id="gate-giveup-label">Összes feladása</span>
           </button>
         </div>
       </div>

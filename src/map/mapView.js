@@ -270,7 +270,7 @@ export function createMapView({
 
   function isRoundSkipped(f) {
     const roundFinished =
-      (state.mode === 'practice' && !state.currentTarget) ||
+      (state.mode === 'practice' && !state.currentTarget && !state.skippedReviewGate) ||
       (state.mode === 'exam' && state.examStatus === 'finished');
     return (
       roundFinished &&

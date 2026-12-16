@@ -95,6 +95,32 @@ export function createQuizEngine({
     }
   }
 
+  function advanceToNextOrGate(autoZoom = true) {
+    if (state.queue.length > 0) {
+      state.currentTarget = state.queue.shift();
+      prepareCurrentTarget(autoZoom);
+      return 'next';
+    }
+    if (state.skippedQueue.length > 0 && !state.skippedReviewStarted) {
+      state.skippedReviewGate = true;
+      state.currentTarget = null;
+      state.currentChoices = [];
+      state.eliminatedChoiceIds.clear();
+      state.hintActive = false;
+      state.wrongForCurrent = 0;
+      state.pendingSpellcheck = null;
+      return 'gate';
+    }
+    if (state.skippedQueue.length > 0) {
+      state.currentTarget = state.skippedQueue.shift();
+      prepareCurrentTarget(autoZoom);
+      return 'next';
+    }
+    state.currentTarget = null;
+    state.currentChoices = [];
+    return 'done';
+  }
+
   function flushPendingAdvance() {
     clearPendingAdvance();
     if (
@@ -102,15 +128,14 @@ export function createQuizEngine({
       state.currentTarget &&
       state.foundIds.has(state.currentTarget.id)
     ) {
-      state.currentTarget = state.queue.shift() || state.skippedQueue.shift() || null;
-      prepareCurrentTarget(false);
+      advanceToNextOrGate(false);
       onStateChange();
     }
   }
 
   function capturePracticeSnapshot() {
     flushPendingAdvance();
-    if (state.roundPool.length === 0 && !state.currentTarget) {
+    if (state.roundPool.length === 0 && !state.currentTarget && !state.skippedReviewGate) {
       state.practiceSnapshot = null;
       return;
     }
@@ -127,6 +152,8 @@ export function createQuizEngine({
       roundPool: state.roundPool.slice(),
       queue: state.queue.slice(),
       skippedQueue: state.skippedQueue.slice(),
+      skippedReviewGate: state.skippedReviewGate,
+      skippedReviewStarted: state.skippedReviewStarted,
       currentTarget: state.currentTarget,
       currentChoices: state.currentChoices.slice(),
       eliminatedChoiceIds: new Set(state.eliminatedChoiceIds),
@@ -168,6 +195,8 @@ export function createQuizEngine({
     state.roundPool = snap.roundPool.slice();
     state.queue = snap.queue.slice();
     state.skippedQueue = Array.isArray(snap.skippedQueue) ? snap.skippedQueue.slice() : [];
+    state.skippedReviewGate = Boolean(snap.skippedReviewGate);
+    state.skippedReviewStarted = Boolean(snap.skippedReviewStarted);
     state.currentTarget = snap.currentTarget;
     state.foundIds = new Set(snap.foundIds);
     state.missedIds = new Set(snap.missedIds);
@@ -239,6 +268,8 @@ export function createQuizEngine({
 
     state.roundPool = pool.slice();
     state.skippedQueue = [];
+    state.skippedReviewGate = false;
+    state.skippedReviewStarted = false;
     if (isWeakSpots) {
       state.queue = pool.slice();
     } else if (state.smartOrder) {
@@ -353,20 +384,38 @@ export function createQuizEngine({
         ? byId.get(savedRound.currentTargetId)
         : null;
 
-    while (currentTarget && (foundIds.has(currentTarget.id) || skippedIds.has(currentTarget.id))) {
-      currentTarget = queue.shift() || skippedQueue.shift() || null;
+    const wantsGate = Boolean(savedRound.skippedReviewGate) && !currentTarget;
+    if (wantsGate) {
+      if (
+        queue.length !== 0 ||
+        skippedQueue.length === 0 ||
+        foundIds.size + skippedIds.size + skippedQueue.length !== roundPool.length
+      ) {
+        state.practiceSubsetIds = prevPracticeSubset;
+        return false;
+      }
+    } else {
+      while (currentTarget && (foundIds.has(currentTarget.id) || skippedIds.has(currentTarget.id))) {
+        currentTarget = queue.shift() || skippedQueue.shift() || null;
+      }
+
+      if (!currentTarget) {
+        state.practiceSubsetIds = prevPracticeSubset;
+        return false;
+      }
     }
 
-    if (!currentTarget) {
-      state.practiceSubsetIds = prevPracticeSubset;
-      return false;
-    }
-
-    const dedupedQueue = queue.filter((f) => f.id !== currentTarget.id);
-    const dedupedSkippedQueue = skippedQueue.filter((f) => f.id !== currentTarget.id);
+    const dedupedQueue = currentTarget ? queue.filter((f) => f.id !== currentTarget.id) : queue;
+    const dedupedSkippedQueue = currentTarget
+      ? skippedQueue.filter((f) => f.id !== currentTarget.id)
+      : skippedQueue;
 
     if (
-      foundIds.size + skippedIds.size + dedupedQueue.length + dedupedSkippedQueue.length + 1 !==
+      foundIds.size +
+        skippedIds.size +
+        dedupedQueue.length +
+        dedupedSkippedQueue.length +
+        (currentTarget ? 1 : 0) !==
       roundPool.length
     ) {
       state.practiceSubsetIds = prevPracticeSubset;
@@ -407,6 +456,8 @@ export function createQuizEngine({
     state.roundPool = roundPool;
     state.queue = dedupedQueue;
     state.skippedQueue = dedupedSkippedQueue;
+    state.skippedReviewGate = wantsGate;
+    state.skippedReviewStarted = Boolean(savedRound.skippedReviewStarted && !wantsGate);
     state.currentTarget = currentTarget;
     state.foundIds = foundIds;
     state.missedIds = missedIds;
@@ -489,6 +540,8 @@ export function createQuizEngine({
     state.currentChoices = [];
     state.eliminatedChoiceIds.clear();
     state.pendingSpellcheck = null;
+    state.skippedReviewGate = false;
+    state.skippedReviewStarted = false;
     state.examFinishedByTimeout = Boolean(timedOut && markedTimeoutCount > 0);
 
     const total = state.roundPool.length;
@@ -528,6 +581,8 @@ export function createQuizEngine({
     state.roundPool = [];
     state.queue = [];
     state.skippedQueue = [];
+    state.skippedReviewGate = false;
+    state.skippedReviewStarted = false;
     state.currentTarget = null;
     state.foundIds.clear();
     state.missedIds.clear();
@@ -569,6 +624,8 @@ export function createQuizEngine({
     state.roundPool = pool.slice();
     state.queue = shuffle(pool);
     state.skippedQueue = [];
+    state.skippedReviewGate = false;
+    state.skippedReviewStarted = false;
     state.foundIds.clear();
     state.missedIds.clear();
     state.skippedIds.clear();
@@ -763,8 +820,7 @@ export function createQuizEngine({
         }
         return;
       }
-      state.currentTarget = state.queue.shift() || state.skippedQueue.shift() || null;
-      prepareCurrentTarget(true);
+      advanceToNextOrGate(true);
       hud.updateHUD();
       mapView.updateFeatureVisuals();
       onStateChange();
@@ -823,8 +879,7 @@ export function createQuizEngine({
         finishExam(false);
         return;
       }
-      state.currentTarget = state.queue.shift() || state.skippedQueue.shift() || null;
-      prepareCurrentTarget(true);
+      advanceToNextOrGate(true);
       hud.updateHUD();
       mapView.updateFeatureVisuals();
     }, correct ? 450 : 650);
@@ -1096,20 +1151,9 @@ export function createQuizEngine({
     }
     state.pendingSpellcheck = null;
 
-    const enteringReview = state.queue.length === 0 && !wasEverSkipped;
     state.skippedQueue.push(skipped);
-    state.currentTarget =
-      state.queue.length > 0 ? state.queue.shift() : state.skippedQueue.shift();
-
-    prepareCurrentTarget(true);
-    if (enteringReview) {
-      hud.showToast(
-        'info',
-        t('toast.enteringSkippedReviewTitle'),
-        t('toast.enteringSkippedReviewSub'),
-        2800
-      );
-    } else {
+    const outcome = advanceToNextOrGate(true);
+    if (outcome !== 'gate') {
       hud.showToast(
         'info',
         isReverseMode(state)
@@ -1126,8 +1170,29 @@ export function createQuizEngine({
     return true;
   }
 
+  function startSkippedReview() {
+    if (!isSkipSessionActive() || state.isAdvancing) return false;
+    if (!state.skippedReviewGate || state.skippedQueue.length === 0) return false;
+    clearPendingAdvance();
+
+    state.skippedReviewGate = false;
+    state.skippedReviewStarted = true;
+    state.currentTarget = state.skippedQueue.shift();
+    prepareCurrentTarget(true);
+    hud.updateHUD();
+    mapView.updateFeatureVisuals();
+    sidebar.renderDifficultyControls();
+    if (state.mode === 'practice') onStateChange();
+    return true;
+  }
+
   function revisitSkippedItem(featureId = null) {
-    if (!isSkipSessionActive() || state.isAdvancing || state.skippedQueue.length === 0) {
+    if (
+      !isSkipSessionActive() ||
+      state.isAdvancing ||
+      state.skippedReviewGate ||
+      state.skippedQueue.length === 0
+    ) {
       return false;
     }
     clearPendingAdvance();
@@ -1202,25 +1267,10 @@ export function createQuizEngine({
       recordItemOutcome(state, target.id, 'skip');
     }
 
-    const next = state.queue.shift() || state.skippedQueue.shift() || null;
-    if (next) {
-      state.currentTarget = next;
-      prepareCurrentTarget(true);
-      hud.showToast(
-        'info',
-        isReverseMode(state)
-          ? t('toast.skippedPermanentReverseTitle')
-          : t('toast.skippedPermanentTitle', { name: target.name }),
-        t('toast.skippedPermanentSub'),
-        2200
-      );
-      hud.updateHUD();
-      mapView.updateFeatureVisuals();
-      sidebar.renderDifficultyControls();
-      if (!isExam) onStateChange();
-    } else {
-      state.currentTarget = null;
-      state.currentChoices = [];
+    const outcome = advanceToNextOrGate(true);
+    if (outcome === 'done') {
+      state.skippedReviewGate = false;
+      state.skippedReviewStarted = false;
       if (isExam) {
         finishExam(false);
       } else {
@@ -1234,17 +1284,32 @@ export function createQuizEngine({
           hud.showSummaryModal();
         }
       }
+    } else {
+      if (outcome === 'next') {
+        hud.showToast(
+          'info',
+          isReverseMode(state)
+            ? t('toast.skippedPermanentReverseTitle')
+            : t('toast.skippedPermanentTitle', { name: target.name }),
+          t('toast.skippedPermanentSub'),
+          2200
+        );
+      }
+      hud.updateHUD();
+      mapView.updateFeatureVisuals();
+      sidebar.renderDifficultyControls();
+      if (!isExam) onStateChange();
     }
     return true;
   }
 
   function finishRemainingSkipped() {
-    if (!isSkipSessionActive() || !state.currentTarget || state.isAdvancing) return false;
-    if (state.queue.length > 0 || state.skippedQueue.length === 0) return false;
+    if (!isSkipSessionActive() || state.isAdvancing) return false;
+    const remaining = [state.currentTarget, ...state.skippedQueue].filter(Boolean);
+    if (state.queue.length > 0 || remaining.length === 0) return false;
     clearPendingAdvance();
 
     const isExam = state.mode === 'exam';
-    const remaining = [state.currentTarget, ...state.skippedQueue];
     for (const f of remaining) {
       const wasEverSkipped = state.everSkippedIds.has(f.id);
       state.everSkippedIds.add(f.id);
@@ -1267,6 +1332,8 @@ export function createQuizEngine({
 
     state.currentTarget = null;
     state.skippedQueue = [];
+    state.skippedReviewGate = false;
+    state.skippedReviewStarted = false;
     state.currentChoices = [];
     state.streak = 0;
     state.hintActive = false;
@@ -1308,6 +1375,7 @@ export function createQuizEngine({
     selectStudyFeature,
     handleFeatureClick,
     skipCurrentItem,
+    startSkippedReview,
     revisitSkippedItem,
     giveUpCurrentItem,
     finishRemainingSkipped,

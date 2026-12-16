@@ -176,6 +176,7 @@ export function createHud({ dom, state }) {
 
   function openSkippedPopover() {
     if (!dom.skippedPopover || !dom.btnRevisitSkipped) return;
+    closeGiveUpPopover();
     const isExamActive = state.mode === 'exam' && state.examStatus === 'running';
     if (
       (state.mode !== 'practice' && !isExamActive) ||
@@ -223,6 +224,64 @@ export function createHud({ dom, state }) {
       closeSkippedPopover();
     } else {
       openSkippedPopover();
+    }
+  }
+
+  function isGiveUpPopoverOpen() {
+    return Boolean(dom.giveUpPopover && !dom.giveUpPopover.classList.contains('is-hidden'));
+  }
+
+  function closeGiveUpPopover() {
+    if (dom.giveUpPopover) {
+      dom.giveUpPopover.innerHTML = '';
+      dom.giveUpPopover.classList.add('is-hidden');
+    }
+    if (dom.btnGiveUpItem) {
+      dom.btnGiveUpItem.setAttribute('aria-expanded', 'false');
+    }
+  }
+
+  function openGiveUpPopover() {
+    if (!dom.giveUpPopover || !dom.btnGiveUpItem) return;
+    closeSkippedPopover();
+    const isExamActive = state.mode === 'exam' && state.examStatus === 'running';
+    if (
+      (state.mode !== 'practice' && !isExamActive) ||
+      !state.currentTarget ||
+      state.queue.length > 0 ||
+      state.skippedQueue.length === 0 ||
+      state.isAdvancing
+    ) {
+      closeGiveUpPopover();
+      return;
+    }
+
+    const isExam = state.mode === 'exam';
+    const remainingCount = state.skippedQueue.length + 1;
+    const headerText = isExam ? t('giveUp.popoverHeaderExam') : t('giveUp.popoverHeader');
+    const oneText = isExam ? t('giveUp.onlyThisExam') : t('giveUp.onlyThisPractice');
+    const allText = isExam
+      ? t('giveUp.allRemainingExam', { count: remainingCount })
+      : t('giveUp.allRemainingPractice', { count: remainingCount });
+
+    dom.giveUpPopover.innerHTML = `
+      <div class="skipped-popover-header">${escapeHtml(headerText)}</div>
+      <button type="button" class="skipped-popover-item" role="menuitem" data-give-up-action="one">
+        <span class="truncate">${escapeHtml(oneText)}</span>
+      </button>
+      <button type="button" class="skipped-popover-item give-up-popover-item--danger" role="menuitem" data-give-up-action="all">
+        <span class="truncate">${escapeHtml(allText)}</span>
+      </button>
+    `;
+    dom.giveUpPopover.classList.remove('is-hidden');
+    dom.btnGiveUpItem.setAttribute('aria-expanded', 'true');
+  }
+
+  function toggleGiveUpPopover() {
+    if (isGiveUpPopoverOpen()) {
+      closeGiveUpPopover();
+    } else {
+      openGiveUpPopover();
     }
   }
 
@@ -329,7 +388,8 @@ export function createHud({ dom, state }) {
           <span class="legend-label--hint">${escapeHtml(t('legend.hint'))}</span>
         </div>
       `;
-      const showSkippedLegend = !state.currentTarget && state.skippedIds.size > 0;
+      const showSkippedLegend =
+        !state.currentTarget && !state.skippedReviewGate && state.skippedIds.size > 0;
       const skippedItem = showSkippedLegend
         ? `
         <div class="legend-item">
@@ -436,11 +496,17 @@ export function createHud({ dom, state }) {
 
   function updateTimerDisplay() {
     if (!dom.statTimerPill || !dom.statTimer) return;
-    const showTimer =
+    const activeTimer =
       state.mode === 'exam' &&
       (state.examStatus === 'running' || state.examStatus === 'finished');
-    dom.statTimerPill.classList.toggle('is-hidden', !showTimer);
-    if (!showTimer) return;
+
+    dom.statTimerPill.classList.remove('is-hidden');
+    dom.statTimerPill.classList.toggle('is-inactive', !activeTimer);
+    if (!activeTimer) {
+      dom.statTimer.textContent = '--:--';
+      dom.statTimerPill.classList.remove('is-danger', 'is-warn');
+      return;
+    }
 
     const isCountdown = state.examTimeLimitSec > 0;
     const displaySec = isCountdown ? state.examRemainingSec : state.examElapsedSec;
@@ -499,11 +565,16 @@ export function createHud({ dom, state }) {
     const isExamRunning = isExam && state.examStatus === 'running';
     const isExamFinished = isExam && state.examStatus === 'finished';
 
-    const total = isExamIdle ? filteredCount : state.roundPool.length;
+    const isStudy = state.mode === 'study';
+    const total = isExamIdle
+      ? filteredCount
+      : isStudy && state.roundPool.length === 0
+        ? filteredCount
+        : state.roundPool.length;
     const found = state.foundIds.size;
-    const resolved = isExam
-      ? found + state.examWrongIds.size + state.skippedIds.size
-      : found + state.skippedIds.size;
+    const wrongCount = isExam ? state.examWrongIds.size : 0;
+    const abandonedCount = state.skippedIds.size;
+    const resolved = isExam ? found + wrongCount + abandonedCount : found + abandonedCount;
     const remaining = Math.max(0, total - resolved);
     const acc = computeAccuracy();
     const pct = total === 0 ? 0 : Math.round((resolved / total) * 100);
@@ -512,8 +583,38 @@ export function createHud({ dom, state }) {
     dom.statRemaining.textContent = remaining;
     dom.statAccuracy.textContent = `${acc}%`;
     dom.statStreak.textContent = state.streak;
-    dom.progressFill.style.width = `${pct}%`;
-    dom.progressTrack.setAttribute('aria-valuenow', String(pct));
+
+    const showBarProgress = !isStudy && !isExamIdle && total > 0;
+    if (showBarProgress) {
+      const activeIsDeferred = Boolean(
+        state.currentTarget &&
+          state.everSkippedIds.has(state.currentTarget.id) &&
+          !state.foundIds.has(state.currentTarget.id) &&
+          !state.examWrongIds.has(state.currentTarget.id) &&
+          !state.skippedIds.has(state.currentTarget.id)
+      );
+      const deferredCount = state.skippedQueue.length + (activeIsDeferred ? 1 : 0);
+      const toPct = (n) => `${((n / total) * 100).toFixed(2)}%`;
+
+      if (dom.progressFillSolved) dom.progressFillSolved.style.width = toPct(found);
+      if (dom.progressFillWrong) dom.progressFillWrong.style.width = toPct(wrongCount);
+      if (dom.progressFillAbandoned) dom.progressFillAbandoned.style.width = toPct(abandonedCount);
+      if (dom.progressFillDeferred) dom.progressFillDeferred.style.width = toPct(deferredCount);
+      dom.progressTrack.setAttribute('aria-valuenow', String(pct));
+
+      const parts = [t('progress.solved', { count: found })];
+      if (wrongCount > 0) parts.push(t('progress.wrong', { count: wrongCount }));
+      if (deferredCount > 0) parts.push(t('progress.deferred', { count: deferredCount }));
+      if (abandonedCount > 0) parts.push(t('progress.abandoned', { count: abandonedCount }));
+      dom.progressTrack.title = parts.join(' • ');
+    } else {
+      if (dom.progressFillSolved) dom.progressFillSolved.style.width = '0%';
+      if (dom.progressFillWrong) dom.progressFillWrong.style.width = '0%';
+      if (dom.progressFillAbandoned) dom.progressFillAbandoned.style.width = '0%';
+      if (dom.progressFillDeferred) dom.progressFillDeferred.style.width = '0%';
+      dom.progressTrack.setAttribute('aria-valuenow', '0');
+      dom.progressTrack.title = '';
+    }
     dom.filteredCountBadge.textContent = t('sidebar.filteredCount', { count: filteredCount });
 
     if (dom.lifetimeRounds) {
@@ -540,12 +641,14 @@ export function createHud({ dom, state }) {
     if (state.mode === 'study') {
       clearTypeAssistUI();
       closeSkippedPopover();
+      closeGiveUpPopover();
       return;
     }
 
     // Exam idle banner
     if (isExamIdle) {
       closeSkippedPopover();
+      closeGiveUpPopover();
       dom.examSetupBanner.classList.remove('is-hidden');
       dom.promptBanner.classList.add('is-hidden');
       dom.reverseAnswerArea.classList.add('is-hidden');
@@ -571,6 +674,51 @@ export function createHud({ dom, state }) {
     dom.examSetupBanner.classList.add('is-hidden');
     dom.promptBanner.classList.remove('is-hidden');
     dom.promptBanner.classList.toggle('prompt-banner--exam', isExam);
+
+    // Inline Skipped-Review Gate (when all unseen items are done and deferred items remain)
+    const showSkippedGate =
+      state.skippedReviewGate &&
+      !isExamFinished &&
+      (!isExam || isExamRunning) &&
+      state.skippedQueue.length > 0;
+    if (showSkippedGate) {
+      closeSkippedPopover();
+      closeGiveUpPopover();
+      clearTypeAssistUI();
+      if (dom.promptTopRow) dom.promptTopRow.classList.add('is-hidden');
+      dom.reverseAnswerArea.classList.add('is-hidden');
+      dom.reverseChoices.classList.add('is-hidden');
+      dom.reverseTypeForm.classList.add('is-hidden');
+      dom.reverseAnswerInput.value = '';
+      delete dom.reverseAnswerInput.dataset.questionSeq;
+
+      const count = state.skippedQueue.length;
+      if (dom.skippedGateBanner) dom.skippedGateBanner.classList.remove('is-hidden');
+      if (dom.skippedGateTitle) {
+        dom.skippedGateTitle.textContent = isExam
+          ? t('gate.examTitle', { count })
+          : t('gate.practiceTitle', { count });
+      }
+      if (dom.skippedGateSub) {
+        dom.skippedGateSub.textContent = isExam ? t('gate.examSub') : t('gate.practiceSub');
+      }
+      if (dom.gateTryLabel) {
+        dom.gateTryLabel.textContent = isExam ? t('gate.examTryBtn') : t('gate.practiceTryBtn');
+      }
+      if (dom.btnGateTry) {
+        dom.btnGateTry.classList.toggle('btn--exam', isExam);
+        dom.btnGateTry.classList.toggle('btn--primary', !isExam);
+      }
+      if (dom.gateGiveUpLabel) {
+        dom.gateGiveUpLabel.textContent = isExam
+          ? t('gate.examGiveUpBtn')
+          : t('gate.practiceGiveUpBtn');
+      }
+      return;
+    }
+
+    if (dom.promptTopRow) dom.promptTopRow.classList.remove('is-hidden');
+    if (dom.skippedGateBanner) dom.skippedGateBanner.classList.add('is-hidden');
 
     // Tier chip
     if (isExam) {
@@ -664,9 +812,11 @@ export function createHud({ dom, state }) {
       skipSessionActive &&
       (state.everSkippedIds.has(state.currentTarget.id) ||
         (state.queue.length === 0 && state.skippedQueue.length === 0));
+    const hasMultipleRemainingSkipped = state.queue.length === 0 && state.skippedQueue.length > 0;
     if (dom.btnGiveUpItem) {
       dom.btnGiveUpItem.classList.toggle('is-hidden', !showGiveUp);
       dom.btnGiveUpItem.disabled = !showGiveUp || state.isAdvancing;
+      dom.btnGiveUpItem.setAttribute('aria-haspopup', hasMultipleRemainingSkipped ? 'menu' : 'false');
       dom.btnGiveUpItem.title = isExam
         ? t('prompt.giveUpExamTitle')
         : t('prompt.giveUpPracticeTitle');
@@ -676,22 +826,8 @@ export function createHud({ dom, state }) {
         ? t('prompt.giveUpExamBtn')
         : t('prompt.giveUpPracticeBtn');
     }
-
-    const showFinishSkipped =
-      skipSessionActive && state.queue.length === 0 && state.skippedQueue.length > 0;
-    if (dom.btnFinishSkipped) {
-      const remainingSkippedCount = state.skippedQueue.length + 1;
-      dom.btnFinishSkipped.classList.toggle('is-hidden', !showFinishSkipped);
-      dom.btnFinishSkipped.classList.toggle('is-exam', isExam);
-      dom.btnFinishSkipped.disabled = !showFinishSkipped || state.isAdvancing;
-      dom.btnFinishSkipped.title = isExam
-        ? t('prompt.finishExamTitle', { count: remainingSkippedCount })
-        : t('prompt.finishPracticeTitle', { count: remainingSkippedCount });
-    }
-    if (dom.finishSkippedLabel) {
-      dom.finishSkippedLabel.textContent = isExam
-        ? t('prompt.finishExamBtn')
-        : t('prompt.finishPracticeBtn');
+    if (!showGiveUp || !hasMultipleRemainingSkipped || state.isAdvancing) {
+      closeGiveUpPopover();
     }
 
     const isFinishingFinalExamItem =
@@ -703,7 +839,8 @@ export function createHud({ dom, state }) {
     dom.btnAbortExam.disabled = isFinishingFinalExamItem;
     dom.btnNewExam.classList.toggle('is-hidden', !isExamFinished);
 
-    const practiceFinished = state.mode === 'practice' && total > 0 && !hasTarget;
+    const practiceFinished =
+      state.mode === 'practice' && total > 0 && !hasTarget && !state.skippedReviewGate;
     dom.btnReopenSummary.classList.toggle('is-hidden', !(practiceFinished || isExamFinished));
     dom.btnClearFilters.classList.toggle(
       'is-hidden',
@@ -901,7 +1038,10 @@ export function createHud({ dom, state }) {
     const allowInMode =
       state.mode === 'study' ||
       (state.mode === 'practice' && rules.showSolvedTooltip && state.foundIds.has(f?.id)) ||
-      (state.mode === 'practice' && !state.currentTarget && state.roundPool.length > 0) ||
+      (state.mode === 'practice' &&
+        !state.currentTarget &&
+        !state.skippedReviewGate &&
+        state.roundPool.length > 0) ||
       (state.mode === 'exam' && state.examStatus === 'finished');
 
     const allowTooltip = show && f && canHover() && allowInMode;
@@ -920,6 +1060,7 @@ export function createHud({ dom, state }) {
   function showSummaryModal() {
     closeShortcutsModal();
     closeSkippedPopover();
+    closeGiveUpPopover();
     const pack = state.pack;
     const isExam = state.mode === 'exam';
     playSound('complete', state.soundEnabled);
@@ -1108,6 +1249,7 @@ export function createHud({ dom, state }) {
 
   function openShortcutsModal() {
     closeSkippedPopover();
+    closeGiveUpPopover();
     if (dom.shortcutsModal) {
       dom.shortcutsModal.classList.remove('is-hidden');
     }
@@ -1141,8 +1283,9 @@ export function createHud({ dom, state }) {
 
     dom.studyBanner.classList.toggle('is-hidden', !isStudy);
     dom.studyListSection.classList.toggle('is-hidden', !isStudy);
-    dom.statsBar.classList.toggle('is-hidden', isStudy);
-    dom.progressTrack.classList.toggle('is-hidden', isStudy);
+    dom.statsBar.classList.remove('is-hidden');
+    dom.statsBar.classList.toggle('is-inactive', isStudy);
+    dom.progressTrack.classList.remove('is-hidden');
     dom.difficultySection.classList.toggle('is-hidden', isStudy);
     dom.practiceTierPanel.classList.toggle('is-hidden', !isPractice);
     dom.examTierPanel.classList.toggle('is-hidden', !isExam);
@@ -1163,6 +1306,7 @@ export function createHud({ dom, state }) {
 
     dom.mapTooltip.classList.add('is-hidden');
     closeSkippedPopover();
+    closeGiveUpPopover();
     if (!isStudy) hideStudyDetail();
     renderLegend();
   }
@@ -1196,6 +1340,10 @@ export function createHud({ dom, state }) {
     openSkippedPopover,
     closeSkippedPopover,
     toggleSkippedPopover,
+    isGiveUpPopoverOpen,
+    openGiveUpPopover,
+    closeGiveUpPopover,
+    toggleGiveUpPopover,
     setModeUI,
   };
 }

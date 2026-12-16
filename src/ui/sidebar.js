@@ -117,6 +117,9 @@ export function createSidebar({ dom, state, onFilterChange, onStudySelect }) {
           text: tier.showCategoryBadge ? t('exam.ruleWithCat') : t('exam.ruleNoCat'),
           strict: !tier.showCategoryBadge,
         },
+        ...(tier.showContinentHint
+          ? [{ text: t('exam.ruleWithContinent'), strict: false }]
+          : []),
       ];
       if (state.questionType === 'identify-type') {
         const assistKey =

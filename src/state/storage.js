@@ -251,7 +251,9 @@ export function saveProgress(packId, state) {
   const existing = preserveExistingRound ? readJson(progressKey(packId)) : null;
 
   const hasActiveRound =
-    !preserveExistingRound && state.roundPool.length > 0 && state.currentTarget !== null;
+    !preserveExistingRound &&
+    state.roundPool.length > 0 &&
+    (state.currentTarget !== null || (state.skippedReviewGate && state.skippedQueue.length > 0));
   const activeRound = preserveExistingRound
     ? existing?.activeRound && typeof existing.activeRound === 'object'
       ? existing.activeRound
@@ -270,7 +272,9 @@ export function saveProgress(packId, state) {
           roundPoolIds: state.roundPool.map((f) => f.id),
           queueIds: state.queue.map((f) => f.id),
           skippedQueueIds: (state.skippedQueue || []).map((f) => f.id),
-          currentTargetId: state.currentTarget.id,
+          skippedReviewGate: Boolean(state.skippedReviewGate),
+          skippedReviewStarted: Boolean(state.skippedReviewStarted),
+          currentTargetId: state.currentTarget ? state.currentTarget.id : null,
           foundIds: [...state.foundIds],
           missedIds: [...state.missedIds],
           skippedIds: [...state.skippedIds],

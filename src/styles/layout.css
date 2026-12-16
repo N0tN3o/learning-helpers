@@ -16,6 +16,13 @@
   gap: 0.5rem;
 }
 
+.header-right {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-shrink: 0;
+}
+
 .brand {
   display: flex;
   align-items: center;
@@ -237,5 +244,26 @@
 
   .sidebar-backdrop {
     display: none !important;
+  }
+}
+
+@media (min-width: 1180px) {
+  .header-main {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    align-items: center;
+    gap: 0.75rem;
+  }
+
+  .brand {
+    justify-self: start;
+  }
+
+  .mode-switcher {
+    justify-self: center;
+  }
+
+  .header-right {
+    justify-self: end;
   }
 }

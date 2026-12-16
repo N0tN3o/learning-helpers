@@ -19,7 +19,7 @@ export const PRACTICE_PRESETS = {
   },
   medium: {
     id: 'medium',
-    showCategoryBadge: true,
+    showCategoryBadge: false,
     showContinentHint: false,
     showBorders: true,
     uniformColor: false,
@@ -41,7 +41,7 @@ export const EXAM_TIERS = {
   easy: {
     id: 'easy',
     showCategoryBadge: true,
-    showContinentHint: false,
+    showContinentHint: true,
     showBorders: true,
     uniformColor: false,
     typeAssistMode: 'remaining',
@@ -52,9 +52,9 @@ export const EXAM_TIERS = {
     showCategoryBadge: false,
     showContinentHint: false,
     showBorders: true,
-    uniformColor: true,
+    uniformColor: false,
     typeAssistMode: 'all',
-    secPerItem: 12,
+    secPerItem: 14,
   },
   hard: {
     id: 'hard',
@@ -63,7 +63,7 @@ export const EXAM_TIERS = {
     showBorders: false,
     uniformColor: true,
     typeAssistMode: 'spellcheck',
-    secPerItem: 8,
+    secPerItem: 9,
   },
 };
 
