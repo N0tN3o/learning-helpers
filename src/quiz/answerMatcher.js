@@ -1,0 +1,236 @@
+import { normalizeText } from '../utils/text.js';
+
+const NON_SYNONYM_PARENS = new Set([
+  'cseh medence',
+  'irani medence',
+  'kilimandzsaro csoport',
+  'magyar',
+  'usa',
+  'e amerika',
+  'fennsik',
+  'hegysegei',
+  'kozephegyseg',
+]);
+
+const DIRECTIONAL_PARENS = new Map([
+  ['deli resze', 'deli'],
+  ['eszaki resze', 'eszaki'],
+]);
+
+export function normalizeAnswer(str) {
+  return normalizeText(str)
+    .replace(/[().,/\\–—\-_:;!?'"„”]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function expandAbbreviations(normStr) {
+  const variants = new Set([normStr]);
+  const add = (s) => {
+    const clean = s.replace(/\s+/g, ' ').trim();
+    if (clean) variants.add(clean);
+  };
+
+  for (const v of [...variants]) {
+    if (/\bhg\b/.test(v)) add(v.replace(/\bhg\b/g, 'hegyseg'));
+    if (/\bhegyseg\b/.test(v)) add(v.replace(/\bhegyseg\b/g, 'hg'));
+    if (/\bkhg\b/.test(v)) add(v.replace(/\bkhg\b/g, 'kozephegyseg'));
+    if (/\bkozephegyseg\b/.test(v)) add(v.replace(/\bkozephegyseg\b/g, 'khg'));
+    if (/\bmt\b/.test(v)) {
+      add(v.replace(/\bmt\b/g, 'mount'));
+      add(v.replace(/^mt\s+/, ''));
+    }
+    if (/\bmount\b/.test(v)) {
+      add(v.replace(/\bmount\b/g, 'mt'));
+      add(v.replace(/^mount\s+/, ''));
+    }
+  }
+
+  return [...variants];
+}
+
+export function buildAcceptedAnswers(feature) {
+  const rawName = String(feature?.name || '');
+  const fullNorm = normalizeAnswer(rawName);
+  const candidates = new Set();
+
+  const addWithExpansions = (text) => {
+    const norm = normalizeAnswer(text);
+    if (!norm) return;
+    for (const v of expandAbbreviations(norm)) {
+      candidates.add(v);
+    }
+  };
+
+  const parenMatch = rawName.match(/\(([^)]+)\)/);
+  if (!parenMatch) {
+    addWithExpansions(rawName);
+    return [...candidates];
+  }
+
+  const parenRaw = parenMatch[1];
+  const parenNorm = normalizeAnswer(parenRaw);
+  const baseRaw = rawName.replace(/\([^)]*\)/g, '').trim();
+  const baseNorm = normalizeAnswer(baseRaw);
+
+  // Directional splits (e.g. Nagy-Vízválasztó-hg. (déli része) vs (északi része))
+  if (DIRECTIONAL_PARENS.has(parenNorm)) {
+    const dirWord = DIRECTIONAL_PARENS.get(parenNorm);
+    addWithExpansions(`${baseNorm} ${parenNorm}`);
+    addWithExpansions(`${baseNorm} ${dirWord}`);
+    const withoutHg = baseNorm.replace(/\bhg\b/g, '').replace(/\s+/g, ' ').trim();
+    if (withoutHg && withoutHg !== baseNorm) {
+      addWithExpansions(`${withoutHg} ${parenNorm}`);
+      addWithExpansions(`${withoutHg} ${dirWord}`);
+    }
+    return [...candidates];
+  }
+
+  // Always accept full name & base name outside parentheses
+  addWithExpansions(fullNorm);
+  addWithExpansions(baseNorm);
+
+  // Accept parenthetical text ONLY if it is a genuine alternate name / synonym
+  if (parenNorm && !NON_SYNONYM_PARENS.has(parenNorm)) {
+    addWithExpansions(parenRaw);
+  }
+
+  return [...candidates];
+}
+
+export function levenshtein(a, b) {
+  const m = a.length;
+  const n = b.length;
+  if (m === 0) return n;
+  if (n === 0) return m;
+  if (Math.abs(m - n) > 3) return Math.abs(m - n);
+
+  const prev = new Array(n + 1);
+  const curr = new Array(n + 1);
+  for (let j = 0; j <= n; j++) prev[j] = j;
+
+  for (let i = 1; i <= m; i++) {
+    curr[0] = i;
+    const ca = a.charCodeAt(i - 1);
+    for (let j = 1; j <= n; j++) {
+      const cost = ca === b.charCodeAt(j - 1) ? 0 : 1;
+      curr[j] = Math.min(prev[j] + 1, curr[j - 1] + 1, prev[j - 1] + cost);
+    }
+    for (let j = 0; j <= n; j++) prev[j] = curr[j];
+  }
+  return prev[n];
+}
+
+export function matchFeatureAnswer(userInput, feature, allFeatures = null) {
+  const input = normalizeAnswer(userInput);
+  if (!input || !feature) return { matched: false, exact: false };
+
+  const accepted = buildAcceptedAnswers(feature);
+  for (const cand of accepted) {
+    if (input === cand) return { matched: true, exact: true };
+  }
+
+  // Never fuzzy-match if the user typed an exact accepted answer for a DIFFERENT feature in the pack
+  // (e.g. "Kínai-alföld" must never fuzzy-match "Kínai-ősföld")
+  if (Array.isArray(allFeatures)) {
+    for (const other of allFeatures) {
+      if (!other || other.id === feature.id) continue;
+      const otherAccepted = buildAcceptedAnswers(other);
+      if (otherAccepted.includes(input)) {
+        return { matched: false, exact: false };
+      }
+    }
+  }
+
+  // Prevent directional mismatches (deli vs eszaki) from ever fuzzy-matching
+  const targetNorm = normalizeAnswer(feature.name);
+  if (targetNorm.includes('deli resze') && !/\bdeli\b/.test(input)) {
+    return { matched: false, exact: false };
+  }
+  if (targetNorm.includes('eszaki resze') && !/\beszaki\b/.test(input)) {
+    return { matched: false, exact: false };
+  }
+
+  if (input.length < 4) return { matched: false, exact: false };
+
+  for (const cand of accepted) {
+    if (cand.length < 6) continue;
+    const maxDist = cand.length >= 12 ? 2 : 1;
+    if (Math.abs(input.length - cand.length) > maxDist) continue;
+    if (levenshtein(input, cand) <= maxDist) {
+      return { matched: true, exact: false };
+    }
+  }
+
+  return { matched: false, exact: false };
+}
+
+function maskSegment(seg) {
+  if (!seg) return '';
+  if (seg.length <= 2) return seg[0] + '•';
+  const keep = seg.length >= 7 ? 2 : 1;
+  return seg.slice(0, keep) + '•'.repeat(Math.min(5, seg.length - keep));
+}
+
+function maskWords(text) {
+  return text
+    .split(/\s+/)
+    .map((word) => word.split('-').map(maskSegment).join('-'))
+    .join(' ');
+}
+
+export function buildFirstLetterHint(feature) {
+  const name = String(feature?.name || '').trim();
+  if (!name) return '';
+
+  const parenMatch = name.match(/\(([^)]+)\)/);
+  const base = name.replace(/\s*\([^)]*\)\s*/g, '').trim() || name;
+  const maskedBase = maskWords(base);
+
+  if (parenMatch && DIRECTIONAL_PARENS.has(normalizeAnswer(parenMatch[1]))) {
+    return `${maskedBase} (${maskWords(parenMatch[1].trim())})`;
+  }
+  return maskedBase;
+}
+
+function shuffleArray(arr) {
+  const copy = arr.slice();
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+}
+
+export function buildChoiceOptions(target, allFeatures, count = 4) {
+  if (!target || !Array.isArray(allFeatures) || allFeatures.length === 0) return [];
+  const others = allFeatures.filter((f) => f.id !== target.id);
+  const needed = Math.max(0, Math.min(count - 1, others.length));
+
+  const tier1 = shuffleArray(
+    others.filter((f) => f.cat === target.cat && f.continent === target.continent)
+  );
+  const tier2 = shuffleArray(
+    others.filter((f) => f.cat === target.cat && f.continent !== target.continent)
+  );
+  const tier3 = shuffleArray(
+    others.filter((f) => f.cat !== target.cat && f.continent === target.continent)
+  );
+  const tier4 = shuffleArray(
+    others.filter((f) => f.cat !== target.cat && f.continent !== target.continent)
+  );
+
+  const picked = [];
+  const used = new Set([target.id]);
+  for (const bucket of [tier1, tier2, tier3, tier4]) {
+    for (const f of bucket) {
+      if (picked.length >= needed) break;
+      if (used.has(f.id)) continue;
+      used.add(f.id);
+      picked.push(f);
+    }
+    if (picked.length >= needed) break;
+  }
+
+  return shuffleArray([target, ...picked]);
+}

@@ -6,8 +6,9 @@ import {
   formatDuration,
   getEffectiveRules,
 } from '../quiz/difficulty.js';
-import { getFilteredFeatures, isSubsetFilterActive } from '../state/store.js';
+import { getFilteredFeatures, isReverseMode, isSubsetFilterActive } from '../state/store.js';
 import { playSound } from '../utils/audio.js';
+import { getCategoryColors } from '../utils/palette.js';
 import { escapeHtml } from '../utils/text.js';
 
 export function createHud({ dom, state }) {
@@ -40,13 +41,13 @@ export function createHud({ dom, state }) {
     return Math.round((state.correctClicks / denom) * 100);
   }
 
-  function renderCategoryLegendSwatch(cat) {
+  function renderCategoryLegendSwatch(cat, colors) {
     if (cat.geometry === 'point') {
       if (cat.markerShape === 'circle') {
-        return `<span class="legend-circle-swatch" style="background:${cat.color}"></span>`;
+        return `<span class="legend-circle-swatch" style="background:${colors.color}"></span>`;
       }
       return `
-        <svg class="legend-volcano-icon" style="color:${cat.color}" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+        <svg class="legend-volcano-icon" style="color:${colors.color}" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
           <polygon points="8,1.5 15,14 1,14" stroke="#ffffff" stroke-width="1.2" />
           <circle cx="8" cy="10.2" r="1.6" fill="#1e293b" />
         </svg>
@@ -55,17 +56,17 @@ export function createHud({ dom, state }) {
 
     if (cat.geometry === 'line') {
       return `
-        <svg class="legend-line-swatch" style="color:${cat.color}" viewBox="0 0 20 12" fill="none" aria-hidden="true">
+        <svg class="legend-line-swatch" style="color:${colors.color}" viewBox="0 0 20 12" fill="none" aria-hidden="true">
           <path d="M1.5 9.5 C6 9.5, 6 2.5, 10.5 2.5 C15 2.5, 14.5 9.5, 18.5 6" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" />
         </svg>
       `;
     }
 
     if (cat.pattern === 'hatch') {
-      return `<span class="legend-swatch legend-swatch--hatch" style="border-color:${cat.stroke}99"></span>`;
+      return `<span class="legend-swatch legend-swatch--hatch" style="background:repeating-linear-gradient(45deg,${colors.color}6b,${colors.color}6b 2px,${colors.color}1f 2px,${colors.color}1f 4px);border-color:${colors.stroke}99"></span>`;
     }
 
-    return `<span class="legend-swatch" style="background:${cat.color}6b;border-color:${cat.stroke}b3"></span>`;
+    return `<span class="legend-swatch" style="background:${colors.color}6b;border-color:${colors.stroke}b3"></span>`;
   }
 
   function renderLegend() {
@@ -73,6 +74,7 @@ export function createHud({ dom, state }) {
     if (!dom.legendList) return;
 
     const rules = getEffectiveRules(state);
+    const reverse = isReverseMode(state);
     const catHtml = rules.uniformColor
       ? `
           <div class="legend-item">
@@ -83,31 +85,48 @@ export function createHud({ dom, state }) {
       : pack.categoryOrder
           .map((cid) => {
             const cat = pack.categories[cid];
+            const colors = getCategoryColors(pack, cid, null, state.colorblindMode);
             return `
               <div class="legend-item">
-                ${renderCategoryLegendSwatch(cat)}
+                ${renderCategoryLegendSwatch(cat, colors)}
                 <span>${escapeHtml(cat.label)}</span>
               </div>
             `;
           })
           .join('');
 
+    const targetLegendItem = reverse
+      ? `
+        <div class="legend-item">
+          <span class="legend-swatch legend-swatch--sm legend-swatch--target"></span>
+          <span class="legend-label--target">${escapeHtml(t('legend.target'))}</span>
+        </div>
+      `
+      : '';
+
     let statusHtml = '';
     if (state.mode === 'practice') {
-      statusHtml = `
-        <span class="legend-divider" aria-hidden="true">|</span>
-        <div class="legend-item">
-          <span class="legend-swatch legend-swatch--sm legend-swatch--found"></span>
-          <span class="legend-label--found">${escapeHtml(t('legend.found'))}</span>
-        </div>
+      const hintItem = reverse
+        ? ''
+        : `
         <div class="legend-item">
           <span class="legend-swatch legend-swatch--sm legend-swatch--hint"></span>
           <span class="legend-label--hint">${escapeHtml(t('legend.hint'))}</span>
         </div>
       `;
+      statusHtml = `
+        <span class="legend-divider" aria-hidden="true">|</span>
+        ${targetLegendItem}
+        <div class="legend-item">
+          <span class="legend-swatch legend-swatch--sm legend-swatch--found"></span>
+          <span class="legend-label--found">${escapeHtml(t('legend.found'))}</span>
+        </div>
+        ${hintItem}
+      `;
     } else if (state.mode === 'exam') {
       statusHtml = `
         <span class="legend-divider" aria-hidden="true">|</span>
+        ${targetLegendItem}
         <div class="legend-item">
           <span class="legend-swatch legend-swatch--sm legend-swatch--found"></span>
           <span class="legend-label--found">${escapeHtml(t('legend.found'))}</span>
@@ -142,24 +161,26 @@ export function createHud({ dom, state }) {
     renderZoomPills();
   }
 
-  function renderPromptShapeIcon(feature, cat) {
+  function renderPromptShapeIcon(feature, cat, colors) {
     if (feature.type === 'point') {
       if (cat.markerShape === 'circle') {
-        return `<svg style="color:${cat.color}" viewBox="0 0 16 16" fill="currentColor"><circle cx="8" cy="8" r="6" stroke="#ffffff" stroke-width="1.5" /><circle cx="8" cy="8" r="2" fill="#ffffff" /></svg>`;
+        return `<svg style="color:${colors.color}" viewBox="0 0 16 16" fill="currentColor"><circle cx="8" cy="8" r="6" stroke="#ffffff" stroke-width="1.5" /><circle cx="8" cy="8" r="2" fill="#ffffff" /></svg>`;
       }
-      return `<svg style="color:${cat.color}" viewBox="0 0 16 16" fill="currentColor"><polygon points="8,1.5 15,14 1,14" stroke="#ffffff" stroke-width="1.2" /></svg>`;
+      return `<svg style="color:${colors.color}" viewBox="0 0 16 16" fill="currentColor"><polygon points="8,1.5 15,14 1,14" stroke="#ffffff" stroke-width="1.2" /></svg>`;
     }
 
     if (feature.type === 'line') {
-      return `<svg style="color:${cat.color}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M3 17c4 0 4-10 9-10s5 10 9 5" /></svg>`;
+      return `<svg style="color:${colors.color}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M3 17c4 0 4-10 9-10s5 10 9 5" /></svg>`;
     }
 
-    return `<svg style="color:${cat.color}" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7" /></svg>`;
+    return `<svg style="color:${colors.color}" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7" /></svg>`;
   }
 
   function getActiveScopeLabel() {
     if (state.mode === 'practice' && state.practiceSubsetIds) {
-      return t('scope.practiceMissed', { count: state.practiceSubsetIds.size });
+      return state.weakSubsetMode
+        ? t('scope.weakSpots', { count: state.practiceSubsetIds.size })
+        : t('scope.practiceMissed', { count: state.practiceSubsetIds.size });
     }
     const parts = [];
     if (state.activeDeck) {
@@ -199,9 +220,16 @@ export function createHud({ dom, state }) {
     dom.statTimerPill.classList.toggle('is-warn', isWarn);
   }
 
+  function getQuestionTypeLabel(qt) {
+    if (qt === 'identify-choice') return t('questionType.choice');
+    if (qt === 'identify-type') return t('questionType.type');
+    return t('questionType.find');
+  }
+
   function buildExamSetupRulesText(poolCount) {
     const tier = EXAM_TIERS[state.examTier] || EXAM_TIERS.medium;
     const items = [
+      getQuestionTypeLabel(state.questionType),
       tier.uniformColor ? t('exam.ruleMonochrome') : t('exam.ruleColored'),
       tier.showBorders ? t('exam.ruleBorders') : t('exam.ruleNoBorders'),
       t('exam.ruleOneTry'),
@@ -268,6 +296,11 @@ export function createHud({ dom, state }) {
     if (isExamIdle) {
       dom.examSetupBanner.classList.remove('is-hidden');
       dom.promptBanner.classList.add('is-hidden');
+      dom.reverseAnswerArea.classList.add('is-hidden');
+      dom.reverseChoices.classList.add('is-hidden');
+      dom.reverseTypeForm.classList.add('is-hidden');
+      dom.reverseAnswerInput.value = '';
+      delete dom.reverseAnswerInput.dataset.questionSeq;
       dom.examSetupTitle.textContent = t('exam.setupPrefix', {
         tier: t(`tier.${state.examTier}`),
       });
@@ -310,10 +343,23 @@ export function createHud({ dom, state }) {
     }
 
     const hasTarget = Boolean(state.currentTarget);
+    const reverse = isReverseMode(state);
+
+    if (dom.promptKicker) {
+      dom.promptKicker.classList.toggle('is-hidden', isExamFinished || !hasTarget);
+      dom.promptKicker.textContent = reverse ? t('prompt.identifyLabel') : t('prompt.findLabel');
+    }
+
+    if (dom.btnFocusTarget) {
+      const showFocus = reverse && hasTarget && !isExamFinished;
+      dom.btnFocusTarget.classList.toggle('is-hidden', !showFocus);
+      dom.btnFocusTarget.disabled = !showFocus;
+    }
+
     dom.btnShowHint.classList.toggle('is-hidden', !rules.allowHint);
-    dom.btnShowHint.disabled = !hasTarget || !rules.allowHint;
+    dom.btnShowHint.disabled = !hasTarget || !rules.allowHint || state.isAdvancing;
     dom.btnSkipItem.classList.toggle('is-hidden', !rules.allowSkip);
-    dom.btnSkipItem.disabled = !hasTarget || !rules.allowSkip;
+    dom.btnSkipItem.disabled = !hasTarget || !rules.allowSkip || state.isAdvancing;
     const isFinishingFinalExamItem = isExamRunning && state.isAdvancing && state.queue.length === 0;
     dom.btnAbortExam.classList.toggle('is-hidden', !isExamRunning || isFinishingFinalExamItem);
     dom.btnAbortExam.disabled = isFinishingFinalExamItem;
@@ -329,10 +375,16 @@ export function createHud({ dom, state }) {
     if (isExamFinished) {
       const finalPct = total > 0 ? Math.round((found / total) * 100) : 0;
       const gradeInfo = computeHungarianGrade(finalPct);
+      dom.promptTargetName.classList.remove('is-hidden');
       dom.promptTargetName.textContent = t('exam.finishedTitle', {
         grade: gradeInfo.grade,
         gradeLabel: t(`grade.${gradeInfo.key}`),
       });
+      dom.reverseAnswerArea.classList.add('is-hidden');
+      dom.reverseChoices.classList.add('is-hidden');
+      dom.reverseTypeForm.classList.add('is-hidden');
+      dom.reverseAnswerInput.value = '';
+      delete dom.reverseAnswerInput.dataset.questionSeq;
       dom.promptCatBadge.classList.add('is-hidden');
       dom.promptContinentBadge.classList.add('is-hidden');
       dom.promptShapeIcon.classList.add('is-hidden');
@@ -341,8 +393,14 @@ export function createHud({ dom, state }) {
     }
 
     if (!state.currentTarget) {
+      dom.promptTargetName.classList.remove('is-hidden');
       dom.promptTargetName.textContent =
         total === 0 ? t('prompt.noMatch') : t('prompt.roundComplete');
+      dom.reverseAnswerArea.classList.add('is-hidden');
+      dom.reverseChoices.classList.add('is-hidden');
+      dom.reverseTypeForm.classList.add('is-hidden');
+      dom.reverseAnswerInput.value = '';
+      delete dom.reverseAnswerInput.dataset.questionSeq;
       dom.promptCatBadge.classList.add('is-hidden');
       dom.promptContinentBadge.classList.add('is-hidden');
       dom.promptShapeIcon.classList.add('is-hidden');
@@ -352,13 +410,13 @@ export function createHud({ dom, state }) {
 
     const target = state.currentTarget;
     const cat = pack.categories[target.cat];
-    dom.promptTargetName.textContent = target.name;
+    const colors = getCategoryColors(pack, target.cat, target.subcat, state.colorblindMode);
 
     if (rules.showCategoryBadge) {
       dom.promptCatBadge.textContent = getCategoryLabel(target);
       dom.promptCatBadge.className = `badge ${cat.badgeClass}`;
       dom.promptCatBadge.classList.remove('is-hidden');
-      dom.promptShapeIcon.innerHTML = renderPromptShapeIcon(target, cat);
+      dom.promptShapeIcon.innerHTML = renderPromptShapeIcon(target, cat, colors);
       dom.promptShapeIcon.classList.remove('is-hidden');
     } else {
       dom.promptCatBadge.classList.add('is-hidden');
@@ -371,6 +429,63 @@ export function createHud({ dom, state }) {
       dom.promptContinentBadge.classList.remove('is-hidden');
     } else {
       dom.promptContinentBadge.classList.add('is-hidden');
+    }
+
+    if (reverse) {
+      dom.promptTargetName.classList.add('is-hidden');
+      dom.reverseAnswerArea.classList.remove('is-hidden');
+
+      if (state.questionType === 'identify-choice') {
+        dom.reverseChoices.classList.remove('is-hidden');
+        dom.reverseTypeForm.classList.add('is-hidden');
+        dom.reverseAnswerInput.value = '';
+        delete dom.reverseAnswerInput.dataset.questionSeq;
+        dom.reverseChoices.innerHTML = state.currentChoices
+          .map((choice, idx) => {
+            const eliminated = state.eliminatedChoiceIds.has(choice.id);
+            const isSolvedChoice =
+              state.isAdvancing && choice.id === target.id && state.foundIds.has(target.id);
+            const classes = `choice-btn${eliminated ? ' is-eliminated' : ''}${
+              isSolvedChoice ? ' is-correct-choice' : ''
+            }`;
+            const disabledAttr = eliminated || state.isAdvancing ? ' disabled' : '';
+            return `
+              <button type="button" class="${classes}" data-choice-id="${escapeHtml(choice.id)}" title="${escapeHtml(choice.name)}"${disabledAttr}>
+                <span class="choice-num">${idx + 1}</span>
+                <span class="choice-label">${escapeHtml(choice.name)}</span>
+              </button>
+            `;
+          })
+          .join('');
+      } else {
+        const wasHidden = dom.reverseTypeForm.classList.contains('is-hidden');
+        dom.reverseChoices.classList.add('is-hidden');
+        dom.reverseTypeForm.classList.remove('is-hidden');
+        const seqKey = String(state.questionSeq);
+        const questionChanged = dom.reverseAnswerInput.dataset.questionSeq !== seqKey;
+        if (questionChanged) {
+          dom.reverseAnswerInput.value = '';
+          dom.reverseAnswerInput.dataset.questionSeq = seqKey;
+        }
+        dom.reverseAnswerInput.disabled = state.isAdvancing;
+        dom.btnReverseSubmit.disabled = state.isAdvancing;
+
+        const anyModalOpen =
+          isSummaryModalOpen() ||
+          isShortcutsModalOpen() ||
+          (dom.deckBuilderModal && !dom.deckBuilderModal.classList.contains('is-hidden'));
+        if ((questionChanged || wasHidden) && !state.isAdvancing && canHover() && !anyModalOpen) {
+          dom.reverseAnswerInput.focus();
+        }
+      }
+    } else {
+      dom.promptTargetName.classList.remove('is-hidden');
+      dom.promptTargetName.textContent = target.name;
+      dom.reverseAnswerArea.classList.add('is-hidden');
+      dom.reverseChoices.classList.add('is-hidden');
+      dom.reverseTypeForm.classList.add('is-hidden');
+      dom.reverseAnswerInput.value = '';
+      delete dom.reverseAnswerInput.dataset.questionSeq;
     }
   }
 
@@ -443,6 +558,7 @@ export function createHud({ dom, state }) {
   }
 
   function showSummaryModal() {
+    closeShortcutsModal();
     const pack = state.pack;
     const isExam = state.mode === 'exam';
     playSound('complete', state.soundEnabled);
@@ -503,12 +619,13 @@ export function createHud({ dom, state }) {
         const first = inRound.filter((f) => state.firstTryIds.has(f.id)).length;
         const pct = Math.round((first / inRound.length) * 100);
         const cat = pack.categories[cid];
+        const colors = getCategoryColors(pack, cid, null, state.colorblindMode);
         const scoreClass =
           pct === 100 ? 'breakdown-score breakdown-score--perfect' : 'breakdown-score';
         return `
           <div class="breakdown-row">
             <span class="breakdown-label">
-              <span class="cat-swatch" style="background:${cat.color}"></span>
+              <span class="cat-swatch" style="background:${colors.color}"></span>
               <span class="truncate">${escapeHtml(cat.label)}</span>
             </span>
             <span class="${scoreClass}">${first} / ${inRound.length} (${pct}%)</span>
@@ -536,11 +653,20 @@ export function createHud({ dom, state }) {
             const ans = answerByTarget.get(f.id);
             if (ans?.timedOut) {
               detailHtml = `<span class="missed-clicked-sub">${escapeHtml(t('exam.timedOutItem'))}</span>`;
+            } else if (ans?.questionType === 'identify-type') {
+              const typedText = ans.typedAnswer ? ans.typedAnswer : t('exam.emptyTyped');
+              detailHtml = `<span class="missed-clicked-sub">${escapeHtml(
+                t('exam.typedInstead', { text: typedText })
+              )}</span>`;
             } else if (ans?.clickedId) {
               const clickedFeat = byId.get(ans.clickedId);
               if (clickedFeat) {
+                const key =
+                  ans.questionType === 'identify-choice'
+                    ? 'exam.chosenInstead'
+                    : 'exam.clickedInstead';
                 detailHtml = `<span class="missed-clicked-sub">${escapeHtml(
-                  t('exam.clickedInstead', { name: clickedFeat.name })
+                  t(key, { name: clickedFeat.name })
                 )}</span>`;
               }
             }
@@ -571,6 +697,30 @@ export function createHud({ dom, state }) {
 
   function isSummaryModalOpen() {
     return !dom.summaryModal.classList.contains('is-hidden');
+  }
+
+  function isShortcutsModalOpen() {
+    return Boolean(dom.shortcutsModal && !dom.shortcutsModal.classList.contains('is-hidden'));
+  }
+
+  function openShortcutsModal() {
+    if (dom.shortcutsModal) {
+      dom.shortcutsModal.classList.remove('is-hidden');
+    }
+  }
+
+  function closeShortcutsModal() {
+    if (dom.shortcutsModal) {
+      dom.shortcutsModal.classList.add('is-hidden');
+    }
+  }
+
+  function toggleShortcutsModal() {
+    if (isShortcutsModalOpen()) {
+      closeShortcutsModal();
+    } else {
+      openShortcutsModal();
+    }
   }
 
   function setModeUI(mode) {
@@ -626,6 +776,10 @@ export function createHud({ dom, state }) {
     showSummaryModal,
     hideSummaryModal,
     isSummaryModalOpen,
+    openShortcutsModal,
+    closeShortcutsModal,
+    isShortcutsModalOpen,
+    toggleShortcutsModal,
     setModeUI,
   };
 }

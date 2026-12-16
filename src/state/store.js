@@ -17,6 +17,7 @@ export const DEFAULT_LIFETIME = {
 
 export const DEFAULT_SETTINGS = {
   mode: 'practice',
+  questionType: 'find',
   selectedCat: 'all',
   selectedSubcat: 'all',
   selectedContinent: 'all',
@@ -24,8 +25,11 @@ export const DEFAULT_SETTINGS = {
   practiceRules: { ...DEFAULT_PRACTICE_RULES },
   examTier: 'medium',
   examTimerEnabled: true,
+  smartOrder: false,
   focusMode: true,
   soundEnabled: true,
+  theme: 'light',
+  colorblindMode: false,
   baseOpacity: 0.34,
 };
 
@@ -81,6 +85,15 @@ export function isQuizLikeMode(state) {
   return state.mode === 'practice' || state.mode === 'exam';
 }
 
+export function isReverseMode(state) {
+  return state.questionType === 'identify-choice' || state.questionType === 'identify-type';
+}
+
+function resolveQuestionType(raw) {
+  if (raw === 'find' || raw === 'identify-choice' || raw === 'identify-type') return raw;
+  return DEFAULT_SETTINGS.questionType;
+}
+
 function resolveMode(rawMode) {
   if (rawMode === 'study' || rawMode === 'practice' || rawMode === 'exam') return rawMode;
   if (rawMode === 'quiz') return 'practice';
@@ -108,12 +121,15 @@ export function createState(pack, savedSettings = {}, savedProgress = null, init
   const practiceTier = detectPracticeTier(practiceRules);
   const examTier = EXAM_TIERS[cleanSettings.examTier] ? cleanSettings.examTier : DEFAULT_SETTINGS.examTier;
   const mode = resolveMode(cleanSettings.mode);
+  const questionType = resolveQuestionType(cleanSettings.questionType);
+  const theme = cleanSettings.theme === 'dark' ? 'dark' : 'light';
 
   return {
     pack,
     features: enrichFeatures(pack),
     activeDeck,
     practiceSubsetIds: null,
+    weakSubsetMode: false,
     practiceSnapshot: null,
     quizFiltersDirty: false,
 
@@ -121,6 +137,8 @@ export function createState(pack, savedSettings = {}, savedProgress = null, init
     ...cleanSettings,
     ...sharedFilterReset,
     mode,
+    questionType,
+    theme,
     practiceRules,
     practiceTier,
     examTier,
@@ -128,6 +146,9 @@ export function createState(pack, savedSettings = {}, savedProgress = null, init
     roundPool: [],
     queue: [],
     currentTarget: null,
+    questionSeq: 0,
+    currentChoices: [],
+    eliminatedChoiceIds: new Set(),
     foundIds: new Set(),
     missedIds: new Set(),
     skippedIds: new Set(),
@@ -170,6 +191,8 @@ export function resetExamRuntimeState(state) {
   state.examTimeLimitSec = 0;
   state.examRemainingSec = 0;
   state.examFinishedByTimeout = false;
+  state.currentChoices = [];
+  state.eliminatedChoiceIds.clear();
 }
 
 export function switchPackState(state, newPack, savedProgress = null, initialDeck = null) {
@@ -177,6 +200,7 @@ export function switchPackState(state, newPack, savedProgress = null, initialDec
   state.features = enrichFeatures(newPack);
   state.activeDeck = toActiveDeck(initialDeck);
   state.practiceSubsetIds = null;
+  state.weakSubsetMode = false;
   state.practiceSnapshot = null;
   state.quizFiltersDirty = false;
   state.selectedCat = 'all';
@@ -184,6 +208,21 @@ export function switchPackState(state, newPack, savedProgress = null, initialDec
   state.selectedContinent = 'all';
   state.selectedStudyId = null;
   state.hoveredId = null;
+  state.roundPool = [];
+  state.queue = [];
+  state.currentTarget = null;
+  state.questionSeq += 1;
+  state.foundIds.clear();
+  state.missedIds.clear();
+  state.skippedIds.clear();
+  state.firstTryIds.clear();
+  state.wrongForCurrent = 0;
+  state.hintActive = false;
+  state.totalClicks = 0;
+  state.correctClicks = 0;
+  state.streak = 0;
+  state.maxStreak = 0;
+  state.isAdvancing = false;
   resetExamRuntimeState(state);
   state.itemStats = cloneItemStats(savedProgress?.itemStats);
   state.lifetime = {

@@ -3,7 +3,7 @@
   position: absolute;
   inset: 0;
   z-index: var(--z-loading);
-  background-color: rgba(220, 233, 245, 0.95);
+  background-color: var(--loading-overlay-bg);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -131,7 +131,7 @@
 }
 
 .exam-missed-line {
-  stroke: var(--rose-600) !important;
+  stroke: var(--missed-fill) !important;
   stroke-opacity: 0.96 !important;
 }
 
@@ -243,14 +243,14 @@
 }
 
 .feature-region.exam-missed {
-  fill: var(--rose-500) !important;
-  stroke: var(--rose-800) !important;
+  fill: var(--missed-fill) !important;
+  stroke: var(--missed-stroke) !important;
   stroke-opacity: 0.92 !important;
   fill-opacity: 0.54 !important;
 }
 
 .feature-marker-shape.exam-missed {
-  fill: var(--rose-500) !important;
+  fill: var(--missed-fill) !important;
   stroke: #ffffff !important;
   stroke-opacity: 1 !important;
   fill-opacity: 0.96 !important;
@@ -299,4 +299,80 @@
 
 .wrong-flash {
   animation: flashWrong 0.36s ease-in-out 2;
+}
+
+/* ==================== REVERSE MODE ("MI EZ?") TARGET HIGHLIGHT ==================== */
+#map-svg.is-reverse-mode .feature-region,
+#map-svg.is-reverse-mode .feature-line-group,
+#map-svg.is-reverse-mode .feature-marker-group {
+  cursor: grab;
+}
+
+@keyframes pulseReverseTarget {
+  0%,
+  100% {
+    fill: var(--reverse-fill);
+    stroke: var(--reverse-stroke);
+    fill-opacity: 0.78;
+    stroke-opacity: 1;
+    filter: drop-shadow(0 0 8px var(--reverse-glow));
+  }
+  50% {
+    fill: var(--reverse-fill);
+    stroke: var(--reverse-stroke);
+    fill-opacity: 0.36;
+    stroke-opacity: 0.9;
+    filter: drop-shadow(0 0 15px var(--reverse-glow));
+  }
+}
+
+.feature-region.reverse-target {
+  fill: var(--reverse-fill);
+  stroke: var(--reverse-stroke);
+  stroke-opacity: 1;
+  fill-opacity: 0.78;
+  filter: drop-shadow(0 0 8px var(--reverse-glow));
+  animation: pulseReverseTarget 1.15s ease-in-out infinite;
+}
+
+@keyframes pulseReverseMarker {
+  0%,
+  100% {
+    transform: scale(1);
+    filter: drop-shadow(0 0 7px var(--reverse-glow));
+  }
+  50% {
+    transform: scale(1.22);
+    filter: drop-shadow(0 0 14px var(--reverse-glow));
+  }
+}
+
+.feature-marker-shape.reverse-target {
+  fill: var(--reverse-fill);
+  stroke: #ffffff;
+  stroke-opacity: 1;
+  fill-opacity: 1;
+  filter: drop-shadow(0 0 8px var(--reverse-glow));
+  animation: pulseReverseMarker 1.15s ease-in-out infinite;
+}
+
+@keyframes pulseReverseLine {
+  0%,
+  100% {
+    stroke: var(--reverse-fill);
+    stroke-opacity: 1;
+    filter: drop-shadow(0 0 8px var(--reverse-glow));
+  }
+  50% {
+    stroke: var(--reverse-stroke);
+    stroke-opacity: 0.6;
+    filter: drop-shadow(0 0 15px var(--reverse-glow));
+  }
+}
+
+.reverse-target-line {
+  stroke: var(--reverse-fill);
+  stroke-opacity: 1;
+  filter: drop-shadow(0 0 8px var(--reverse-glow));
+  animation: pulseReverseLine 1.15s ease-in-out infinite;
 }

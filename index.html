@@ -67,6 +67,16 @@
           <span id="stat-streak" class="stat-value stat-value--streak">0</span>
         </div>
       </div>
+
+      <!-- Quick Utility Icons (Theme + Shortcuts) -->
+      <div class="header-utils">
+        <button id="btn-toggle-theme" type="button" class="icon-btn icon-btn--util" data-i18n-title="header.themeToggleTitle" data-i18n-aria-label="header.themeToggleTitle" title="Világos / sötét mód váltása" aria-label="Világos / sötét mód váltása">
+          <span id="theme-icon" aria-hidden="true">🌙</span>
+        </button>
+        <button id="btn-shortcuts-help" type="button" class="icon-btn icon-btn--util" data-i18n-title="header.shortcutsTitle" data-i18n-aria-label="header.shortcutsTitle" title="Billentyűparancsok (?)" aria-label="Billentyűparancsok (?)">
+          <span aria-hidden="true">⌨️</span>
+        </button>
+      </div>
     </div>
 
     <!-- Progress Bar -->
@@ -76,44 +86,61 @@
 
     <!-- Row 2A: Active Practice / Exam Prompt Banner -->
     <div id="prompt-banner" class="prompt-banner">
-      <div class="prompt-info">
-        <span id="prompt-shape-icon" class="prompt-shape-icon" aria-hidden="true"></span>
-        <div class="prompt-text-wrap">
-          <div class="prompt-badges">
-            <span class="prompt-kicker" data-i18n="prompt.findLabel">Keresd meg:</span>
-            <span id="prompt-cat-badge" class="badge"></span>
-            <span id="prompt-continent-badge" class="badge badge--continent"></span>
-            <span id="prompt-tier-chip" class="tier-chip is-hidden"></span>
-            <span id="prompt-scope-chip" class="scope-chip is-hidden"></span>
+      <div class="prompt-top-row">
+        <div class="prompt-info">
+          <span id="prompt-shape-icon" class="prompt-shape-icon" aria-hidden="true"></span>
+          <div class="prompt-text-wrap">
+            <div class="prompt-badges">
+              <span id="prompt-kicker" class="prompt-kicker" data-i18n="prompt.findLabel">Keresd meg:</span>
+              <span id="prompt-cat-badge" class="badge"></span>
+              <span id="prompt-continent-badge" class="badge badge--continent"></span>
+              <span id="prompt-tier-chip" class="tier-chip is-hidden"></span>
+              <span id="prompt-scope-chip" class="scope-chip is-hidden"></span>
+            </div>
+            <div id="prompt-target-name" class="prompt-target-name" data-i18n="prompt.loading">
+              Betöltés...
+            </div>
           </div>
-          <div id="prompt-target-name" class="prompt-target-name" data-i18n="prompt.loading">
-            Betöltés...
-          </div>
+        </div>
+
+        <div class="prompt-actions">
+          <button id="btn-focus-target" type="button" class="btn btn--secondary is-hidden">
+            <span aria-hidden="true">🎯</span>
+            <span data-i18n="prompt.focusTargetBtn">Célra</span>
+          </button>
+          <button id="btn-reopen-summary" type="button" class="btn btn--primary is-hidden" data-i18n="prompt.reopenSummaryBtn">
+            Összegzés
+          </button>
+          <button id="btn-new-exam" type="button" class="btn btn--exam is-hidden" data-i18n="exam.newExamBtn">
+            Új vizsga
+          </button>
+          <button id="btn-clear-filters" type="button" class="btn btn--secondary is-hidden" data-i18n="prompt.clearFiltersBtn">
+            Szűrők törlése
+          </button>
+          <button id="btn-show-hint" type="button" class="btn btn--hint">
+            <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z" />
+            </svg>
+            <span data-i18n="prompt.hintBtn">Mutasd / Tipp</span>
+          </button>
+          <button id="btn-skip-item" type="button" class="btn btn--secondary" data-i18n="prompt.skipBtn">
+            Kihagyás
+          </button>
+          <button id="btn-abort-exam" type="button" class="btn btn--ghost-danger is-hidden" data-i18n="exam.abortBtn">
+            Megszakítás
+          </button>
         </div>
       </div>
 
-      <div class="prompt-actions">
-        <button id="btn-reopen-summary" type="button" class="btn btn--primary is-hidden" data-i18n="prompt.reopenSummaryBtn">
-          Összegzés
-        </button>
-        <button id="btn-new-exam" type="button" class="btn btn--exam is-hidden" data-i18n="exam.newExamBtn">
-          Új vizsga
-        </button>
-        <button id="btn-clear-filters" type="button" class="btn btn--secondary is-hidden" data-i18n="prompt.clearFiltersBtn">
-          Szűrők törlése
-        </button>
-        <button id="btn-show-hint" type="button" class="btn btn--hint">
-          <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z" />
-          </svg>
-          <span data-i18n="prompt.hintBtn">Mutasd / Tipp</span>
-        </button>
-        <button id="btn-skip-item" type="button" class="btn btn--secondary" data-i18n="prompt.skipBtn">
-          Kihagyás
-        </button>
-        <button id="btn-abort-exam" type="button" class="btn btn--ghost-danger is-hidden" data-i18n="exam.abortBtn">
-          Megszakítás
-        </button>
+      <!-- Reverse Mode Answer Dock ("Mi ez?") -->
+      <div id="reverse-answer-area" class="reverse-answer-area is-hidden">
+        <div id="reverse-choices" class="reverse-choices is-hidden"></div>
+        <form id="reverse-type-form" class="reverse-type-form is-hidden" autocomplete="off">
+          <input id="reverse-answer-input" type="text" class="text-input reverse-input" data-i18n-placeholder="prompt.typePlaceholder" placeholder="Írd be az elem nevét (pl. Ural, Kárpátok)..." />
+          <button id="btn-reverse-submit" type="submit" class="btn btn--primary" data-i18n="prompt.submitBtn">
+            Ellenőrzés
+          </button>
+        </form>
       </div>
     </div>
 
@@ -158,8 +185,20 @@
           <span data-i18n="sidebar.examLockedNotice">Vizsga folyamatban — a szűrők és szabályok zárolva vannak.</span>
         </div>
 
-        <!-- Difficulty / Tier Section (Practice & Exam) -->
+        <!-- Difficulty / Tier & Question Type Section (Practice & Exam) -->
         <section id="difficulty-section" class="sidebar-section">
+          <!-- Question Type (Find on Map vs Reverse "Mi ez?") -->
+          <div id="question-type-panel" class="tier-panel tier-panel--spaced" data-exam-lockable>
+            <div class="sidebar-section-header sidebar-section-header--compact">
+              <h2 class="section-label" data-i18n="questionType.label">Kérdezés módja</h2>
+            </div>
+            <div id="question-type-bar" class="tier-bar" role="group">
+              <button type="button" class="tier-pill is-active" data-question-type="find" aria-pressed="true" data-i18n="questionType.find">Térképen</button>
+              <button type="button" class="tier-pill" data-question-type="identify-choice" aria-pressed="false" data-i18n="questionType.choice">Mi ez? (4)</button>
+              <button type="button" class="tier-pill" data-question-type="identify-type" aria-pressed="false" data-i18n="questionType.type">Mi ez? (Írás)</button>
+            </div>
+          </div>
+
           <!-- Practice Presets -->
           <div id="practice-tier-panel" class="tier-panel">
             <div class="sidebar-section-header sidebar-section-header--compact">
@@ -291,6 +330,11 @@
             <input type="checkbox" id="toggle-auto-hint" class="toggle-checkbox" checked />
           </label>
 
+          <label class="toggle-row setting-practice-only">
+            <span data-i18n="sidebar.settingSmartOrder">Okos sorrend (gyengék előre)</span>
+            <input type="checkbox" id="toggle-smart-order" class="toggle-checkbox" />
+          </label>
+
           <label class="toggle-row" data-exam-lockable>
             <span data-i18n="sidebar.settingFocus">Fókusz nézet (egyéb elemek halványítása)</span>
             <input type="checkbox" id="toggle-focus-mode" class="toggle-checkbox" checked />
@@ -299,6 +343,16 @@
           <label class="toggle-row">
             <span data-i18n="sidebar.settingSound">Hangeffektek</span>
             <input type="checkbox" id="toggle-sound" class="toggle-checkbox" checked />
+          </label>
+
+          <label class="toggle-row">
+            <span data-i18n="sidebar.settingDarkMode">Sötét mód</span>
+            <input type="checkbox" id="toggle-dark-mode" class="toggle-checkbox" />
+          </label>
+
+          <label class="toggle-row">
+            <span data-i18n="sidebar.settingColorblind">Színvakbarát paletta</span>
+            <input type="checkbox" id="toggle-colorblind" class="toggle-checkbox" />
           </label>
         </section>
 
@@ -330,6 +384,9 @@
                 <strong id="lifetime-best-grade" class="lifetime-grade-val">—</strong>
               </span>
             </div>
+            <button id="btn-practice-weak" type="button" class="btn btn--weak btn--full is-hidden" data-exam-lockable>
+              Gyenge pontok gyakorlása (0)
+            </button>
             <button id="btn-reset-storage" type="button" class="btn btn--ghost-danger btn--full" data-i18n="sidebar.resetStorageBtn">
               Mentett adatok törlése
             </button>
@@ -533,6 +590,28 @@
         <button id="btn-deck-save" type="button" class="btn btn--primary" data-i18n="deck.saveBtn">
           Mentés és gyakorlás
         </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== KEYBOARD SHORTCUTS MODAL ==================== -->
+  <div id="shortcuts-modal" class="modal-overlay is-hidden" role="dialog" aria-modal="true" aria-labelledby="shortcuts-modal-title">
+    <div class="modal-card shortcuts-modal-card">
+      <div class="modal-header">
+        <button id="btn-shortcuts-close" type="button" class="modal-close-btn" data-i18n-aria-label="modal.close" aria-label="Bezárás">✕</button>
+        <h2 id="shortcuts-modal-title" class="modal-title" data-i18n="shortcuts.title">Billentyűparancsok</h2>
+        <p class="modal-subtitle" data-i18n="shortcuts.subtitle">Gyorsabb navigáció gyakorlás és tanulás közben</p>
+      </div>
+      <div class="modal-body">
+        <div class="shortcuts-list">
+          <div class="shortcut-row"><kbd>H</kbd><span data-i18n="shortcuts.hint">Tipp megjelenítése (Gyakorló mód)</span></div>
+          <div class="shortcut-row"><kbd>S</kbd><span data-i18n="shortcuts.skip">Aktuális elem kihagyása (Gyakorló mód)</span></div>
+          <div class="shortcut-row"><kbd>F</kbd><span data-i18n="shortcuts.focus">Visszaugrás a megjelölt elemre (Mi ez? mód)</span></div>
+          <div class="shortcut-row"><kbd>1</kbd>–<kbd>4</kbd><span data-i18n="shortcuts.choices">1–4. válasz kiválasztása (Feleletválasztós)</span></div>
+          <div class="shortcut-row"><kbd>+</kbd> / <kbd>-</kbd> / <kbd>0</kbd><span data-i18n="shortcuts.zoom">Nagyítás / kicsinyítés / alapnézet</span></div>
+          <div class="shortcut-row"><kbd>?</kbd><span data-i18n="shortcuts.help">Billentyűparancsok megnyitása / bezárása</span></div>
+          <div class="shortcut-row"><kbd>Esc</kbd><span data-i18n="shortcuts.escape">Ablakok, adatlap vagy oldalsáv bezárása</span></div>
+        </div>
       </div>
     </div>
   </div>

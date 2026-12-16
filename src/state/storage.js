@@ -59,6 +59,18 @@ export function loadSettings(pack) {
     out.mode = raw.mode;
   }
 
+  if (
+    raw.questionType === 'find' ||
+    raw.questionType === 'identify-choice' ||
+    raw.questionType === 'identify-type'
+  ) {
+    out.questionType = raw.questionType;
+  }
+
+  if (raw.theme === 'light' || raw.theme === 'dark') {
+    out.theme = raw.theme;
+  }
+
   if (samePack) {
     if (
       raw.selectedCat === 'all' ||
@@ -107,7 +119,7 @@ export function loadSettings(pack) {
     out.examTimerEnabled = raw.examTimerEnabled;
   }
 
-  for (const boolKey of ['focusMode', 'soundEnabled']) {
+  for (const boolKey of ['focusMode', 'soundEnabled', 'smartOrder', 'colorblindMode']) {
     if (typeof raw[boolKey] === 'boolean') {
       out[boolKey] = raw[boolKey];
     }
@@ -127,12 +139,16 @@ export function saveSettings(state) {
 
   const sharedCommon = {
     mode: state.mode,
+    questionType: state.questionType,
     practiceTier: state.practiceTier,
     practiceRules: { ...state.practiceRules },
     examTier: state.examTier,
     examTimerEnabled: state.examTimerEnabled,
+    smartOrder: state.smartOrder,
     focusMode: state.focusMode,
     soundEnabled: state.soundEnabled,
+    theme: state.theme,
+    colorblindMode: state.colorblindMode,
     baseOpacity: state.baseOpacity,
   };
 
@@ -244,6 +260,8 @@ export function saveProgress(packId, state) {
       ? {
           deckId: state.activeDeck ? state.activeDeck.id : null,
           isSharedDeck: false,
+          questionType: state.questionType,
+          weakSubsetMode: Boolean(state.weakSubsetMode),
           selectedCat: state.selectedCat,
           selectedSubcat: state.selectedSubcat,
           selectedContinent: state.selectedContinent,

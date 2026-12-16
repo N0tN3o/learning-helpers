@@ -4,6 +4,7 @@ import {
   computeExamTimeLimit,
   formatDuration,
 } from '../quiz/difficulty.js';
+import { getWeakFeatures } from '../quiz/spacedRepetition.js';
 import {
   featureMatchesContinent,
   getFeaturesForContinent,
@@ -12,6 +13,7 @@ import {
   isExamRunning,
 } from '../state/store.js';
 import { getShortContinent } from '../utils/geo.js';
+import { getCategoryColors } from '../utils/palette.js';
 import { escapeHtml, normalizeText } from '../utils/text.js';
 
 export const DESKTOP_BREAKPOINT = 1024;
@@ -56,6 +58,24 @@ export function createSidebar({ dom, state, onFilterChange, onStudySelect }) {
 
   function renderDifficultyControls() {
     const locked = isExamRunning(state);
+
+    // Question type pills (Find / Reverse 4-choice / Reverse type)
+    if (dom.questionTypeBar) {
+      dom.questionTypeBar.querySelectorAll('button[data-question-type]').forEach((btn) => {
+        const active = btn.dataset.questionType === state.questionType;
+        btn.classList.toggle('is-active', active);
+        btn.setAttribute('aria-pressed', String(active));
+        btn.disabled = locked;
+      });
+    }
+
+    // Weak spots practice button
+    if (dom.btnPracticeWeak) {
+      const weakCount = getWeakFeatures(getPackScopedFeatures(state), state.itemStats).length;
+      dom.btnPracticeWeak.classList.toggle('is-hidden', weakCount === 0);
+      dom.btnPracticeWeak.textContent = t('sidebar.practiceWeakBtn', { count: weakCount });
+      dom.btnPracticeWeak.disabled = locked || weakCount === 0;
+    }
 
     // Practice tier pills
     if (dom.practiceTierBar) {
@@ -205,24 +225,28 @@ export function createSidebar({ dom, state, onFilterChange, onStudySelect }) {
       },
       ...pack.categoryOrder.map((cid) => {
         const cat = pack.categories[cid];
+        const colors = getCategoryColors(pack, cid, null, state.colorblindMode);
         const count = scopedFeatures.filter((f) => f.cat === cid).length;
         return {
           id: cid,
           label: cat.label,
-          color: cat.color,
+          color: colors.color,
           count,
         };
       }),
     ];
 
+    const locked = isExamRunning(state);
     dom.categoryPills.innerHTML = pills
       .map((p) => {
         const active = state.selectedCat === p.id;
         const empty = p.count === 0;
-        const disabledAttr = empty && !active ? ' disabled' : '';
+        const naturallyDisabled = empty && !active;
+        const disabledAttr = locked || naturallyDisabled ? ' disabled' : '';
+        const preLockAttr = locked ? ` data-pre-lock-disabled="${String(naturallyDisabled)}"` : '';
         const classes = `cat-pill${active ? ' is-active' : ''}${empty ? ' is-empty' : ''}`;
         return `
-          <button type="button" data-cat="${escapeHtml(p.id)}" class="${classes}" aria-pressed="${String(active)}"${disabledAttr}>
+          <button type="button" data-cat="${escapeHtml(p.id)}" class="${classes}" aria-pressed="${String(active)}"${disabledAttr}${preLockAttr}>
             <span class="cat-pill-label">
               <span class="cat-swatch" style="background:${p.color}"></span>
               <span class="truncate">${escapeHtml(p.label)}</span>
@@ -274,15 +298,18 @@ export function createSidebar({ dom, state, onFilterChange, onStudySelect }) {
       }),
     ];
 
+    const locked = isExamRunning(state);
     dom.subcategoryPills.classList.remove('is-hidden');
     dom.subcategoryPills.innerHTML = subOptions
       .map((opt) => {
         const active = state.selectedSubcat === opt.id;
         const empty = opt.count === 0;
-        const disabledAttr = empty && !active ? ' disabled' : '';
+        const naturallyDisabled = empty && !active;
+        const disabledAttr = locked || naturallyDisabled ? ' disabled' : '';
+        const preLockAttr = locked ? ` data-pre-lock-disabled="${String(naturallyDisabled)}"` : '';
         const classes = `subcat-pill${active ? ' is-active' : ''}${empty ? ' is-empty' : ''}`;
         return `
-          <button type="button" data-subcat="${escapeHtml(opt.id)}" class="${classes}" aria-pressed="${String(active)}"${disabledAttr}>
+          <button type="button" data-subcat="${escapeHtml(opt.id)}" class="${classes}" aria-pressed="${String(active)}"${disabledAttr}${preLockAttr}>
             ${escapeHtml(opt.label)}
           </button>
         `;
@@ -338,10 +365,7 @@ export function createSidebar({ dom, state, onFilterChange, onStudySelect }) {
       html += group
         .map((f) => {
           const sel = state.selectedStudyId === f.id;
-          const dotColor =
-            f.subcat && pack.subcategories?.[f.subcat]?.color
-              ? pack.subcategories[f.subcat].color
-              : pack.categories[f.cat].color;
+          const dotColor = getCategoryColors(pack, f.cat, f.subcat, state.colorblindMode).color;
           const shortCont = getShortContinent(f.continent);
 
           return `

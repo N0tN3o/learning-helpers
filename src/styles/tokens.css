@@ -1,4 +1,6 @@
 :root {
+  color-scheme: light;
+
   /* Typography */
   --font-sans: 'Inter Variable', 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
 
@@ -54,6 +56,8 @@
   --rose-500: #f43f5e;
   --rose-600: #e11d48;
   --rose-800: #9f1239;
+  --missed-fill: #f43f5e;
+  --missed-stroke: #be123c;
   --error-red: #dc2626;
   --error-red-bright: #ef4444;
 
@@ -83,10 +87,17 @@
 
   /* Map Atlas Palette */
   --ocean-bg: #dce9f5;
+  --loading-overlay-bg: rgba(220, 233, 245, 0.95);
+  --prompt-bg: rgba(248, 250, 252, 0.94);
   --land-fill: #f7f5f0;
   --coast-stroke: #94a3b8;
   --country-stroke: #cbd5e1;
   --graticule-stroke: rgba(100, 116, 139, 0.14);
+
+  /* Reverse Target Highlight */
+  --reverse-fill: #f59e0b;
+  --reverse-stroke: #b45309;
+  --reverse-glow: rgba(245, 158, 11, 0.85);
 
   /* Radii */
   --radius-sm: 0.25rem;
@@ -112,4 +123,91 @@
   --z-tooltip: 40;
   --z-modal: 50;
   --z-toast: 60;
+}
+
+/* ==================== DARK MODE ==================== */
+html[data-theme='dark'] {
+  color-scheme: dark;
+  --ui-bg: #0b1120;
+  --panel-bg: #111827;
+  --surface-subtle: #1e293b;
+  --surface-muted: #1f2937;
+  --surface-glass: rgba(17, 24, 39, 0.94);
+  --border-subtle: #334155;
+  --border-strong: #475569;
+
+  --text-strong: #f8fafc;
+  --text-primary: #f1f5f9;
+  --text-body: #cbd5e1;
+  --text-secondary: #94a3b8;
+  --text-muted: #64748b;
+
+  --accent-sky: #38bdf8;
+  --accent-sky-hover: #7dd3fc;
+  --accent-sky-bg: rgba(14, 165, 233, 0.14);
+  --accent-sky-border: #0284c7;
+  --accent-sky-text: #bae6fd;
+  --accent-sky-light: rgba(56, 189, 248, 0.25);
+
+  --accent-teal: #2dd4bf;
+  --accent-teal-text: #5eead4;
+  --accent-teal-dark: #ccfbf1;
+  --accent-teal-bg: rgba(20, 184, 166, 0.14);
+  --accent-teal-border: #0f766e;
+
+  --accent-indigo: #6366f1;
+  --accent-indigo-hover: #818cf8;
+  --accent-indigo-bg: rgba(99, 102, 241, 0.16);
+  --accent-indigo-border: #4f46e5;
+  --accent-indigo-text: #c7d2fe;
+  --accent-indigo-light: rgba(99, 102, 241, 0.28);
+
+  --emerald-50: rgba(16, 185, 129, 0.15);
+  --emerald-200: #047857;
+  --emerald-700: #34d399;
+  --emerald-800: #a7f3d0;
+
+  --rose-50: rgba(244, 63, 94, 0.16);
+  --rose-200: #9f1239;
+  --rose-600: #fb7185;
+  --rose-800: #fecdd3;
+
+  --amber-50: rgba(245, 158, 11, 0.16);
+  --amber-200: #b45309;
+  --amber-700: #fbbf24;
+  --amber-800: #fde68a;
+  --amber-900: #fef3c7;
+
+  --orange-50: rgba(249, 115, 22, 0.16);
+  --orange-200: #9a3412;
+
+  --purple-50: rgba(168, 85, 247, 0.16);
+  --purple-200: #6b21a8;
+  --purple-800: #e9d5ff;
+
+  --fuchsia-50: rgba(217, 70, 239, 0.16);
+  --fuchsia-100: rgba(217, 70, 239, 0.25);
+  --fuchsia-200: #86198f;
+  --fuchsia-700: #f0abfc;
+
+  --ocean-bg: #0f1d30;
+  --loading-overlay-bg: rgba(15, 29, 48, 0.95);
+  --prompt-bg: rgba(17, 24, 39, 0.95);
+  --land-fill: #1e293b;
+  --coast-stroke: #475569;
+  --country-stroke: #334155;
+  --graticule-stroke: rgba(148, 163, 184, 0.12);
+}
+
+/* ==================== COLORBLIND-SAFE STATUS OVERRIDES ==================== */
+html[data-palette='colorblind'] {
+  --solved-fill: #009e73;
+  --solved-stroke: #00664a;
+  --missed-fill: #b2182b;
+  --missed-stroke: #67001f;
+  --error-red: #b2182b;
+  --error-red-bright: #d55e00;
+  --reverse-fill: #f0e442;
+  --reverse-stroke: #111827;
+  --reverse-glow: rgba(240, 228, 66, 0.92);
 }

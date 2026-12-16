@@ -1,12 +1,20 @@
 import { t } from '../i18n/index.js';
 import {
+  buildChoiceOptions,
+  buildFirstLetterHint,
+  matchFeatureAnswer,
+} from './answerMatcher.js';
+import {
   computeExamTimeLimit,
   computeHungarianGrade,
   getEffectiveRules,
 } from './difficulty.js';
+import { buildSmartQueue } from './spacedRepetition.js';
 import {
   getFilteredFeatures,
   isExamRunning,
+  isQuizLikeMode,
+  isReverseMode,
   matchesFilter,
   recordItemOutcome,
   resetExamRuntimeState,
@@ -31,6 +39,17 @@ export function createQuizEngine({
 }) {
   let advanceTimer = null;
   let examTimerInterval = null;
+  let examPreItemStats = null;
+
+  function snapshotStats(raw) {
+    const out = {};
+    if (raw) {
+      for (const [id, entry] of Object.entries(raw)) {
+        out[id] = { ...entry };
+      }
+    }
+    return out;
+  }
 
   function clearPendingAdvance() {
     if (advanceTimer !== null) {
@@ -52,6 +71,27 @@ export function createQuizEngine({
     clearExamTimer();
   }
 
+  function prepareCurrentTarget(autoZoom = true, { preserveChoices = false } = {}) {
+    state.questionSeq += 1;
+    if (!preserveChoices) {
+      state.eliminatedChoiceIds.clear();
+      if (state.currentTarget && state.questionType === 'identify-choice') {
+        state.currentChoices = buildChoiceOptions(state.currentTarget, state.features, 4);
+      } else {
+        state.currentChoices = [];
+      }
+    }
+    if (autoZoom && state.currentTarget && isReverseMode(state) && state.mode !== 'study') {
+      mapView.zoomToFeature(state.currentTarget, { maxScale: 7.5 });
+    }
+  }
+
+  function focusCurrentTarget() {
+    if (state.currentTarget) {
+      mapView.zoomToFeature(state.currentTarget, { maxScale: 7.5 });
+    }
+  }
+
   function flushPendingAdvance() {
     clearPendingAdvance();
     if (
@@ -60,6 +100,7 @@ export function createQuizEngine({
       state.foundIds.has(state.currentTarget.id)
     ) {
       state.currentTarget = state.queue.shift() || null;
+      prepareCurrentTarget(false);
       onStateChange();
     }
   }
@@ -73,6 +114,8 @@ export function createQuizEngine({
     state.practiceSnapshot = {
       packId: state.pack.id,
       deckId: state.activeDeck ? state.activeDeck.id : null,
+      questionType: state.questionType,
+      weakSubsetMode: state.weakSubsetMode,
       selectedCat: state.selectedCat,
       selectedSubcat: state.selectedSubcat,
       selectedContinent: state.selectedContinent,
@@ -80,6 +123,8 @@ export function createQuizEngine({
       roundPool: state.roundPool.slice(),
       queue: state.queue.slice(),
       currentTarget: state.currentTarget,
+      currentChoices: state.currentChoices.slice(),
+      eliminatedChoiceIds: new Set(state.eliminatedChoiceIds),
       foundIds: new Set(state.foundIds),
       missedIds: new Set(state.missedIds),
       skippedIds: new Set(state.skippedIds),
@@ -101,6 +146,7 @@ export function createQuizEngine({
     if (
       snap.packId !== state.pack.id ||
       snap.deckId !== currentDeckId ||
+      snap.questionType !== state.questionType ||
       snap.selectedCat !== state.selectedCat ||
       snap.selectedSubcat !== state.selectedSubcat ||
       snap.selectedContinent !== state.selectedContinent
@@ -111,6 +157,7 @@ export function createQuizEngine({
     clearTimers();
     resetExamRuntimeState(state);
     state.practiceSubsetIds = snap.practiceSubsetIds ? new Set(snap.practiceSubsetIds) : null;
+    state.weakSubsetMode = Boolean(snap.weakSubsetMode);
     state.roundPool = snap.roundPool.slice();
     state.queue = snap.queue.slice();
     state.currentTarget = snap.currentTarget;
@@ -126,9 +173,22 @@ export function createQuizEngine({
     state.maxStreak = snap.maxStreak;
     state.quizFiltersDirty = false;
 
+    const hasSavedChoices =
+      state.questionType === 'identify-choice' &&
+      Array.isArray(snap.currentChoices) &&
+      snap.currentChoices.length > 0 &&
+      state.currentTarget &&
+      snap.currentChoices.some((c) => c.id === state.currentTarget.id);
+    if (hasSavedChoices) {
+      state.currentChoices = snap.currentChoices.slice();
+      state.eliminatedChoiceIds = new Set(snap.eliminatedChoiceIds);
+    }
+
+    prepareCurrentTarget(true, { preserveChoices: hasSavedChoices });
     hud.updateHUD();
     mapView.updateFeatureVisuals();
     sidebar.updateStudyList();
+    sidebar.renderDifficultyControls();
     return true;
   }
 
@@ -146,15 +206,17 @@ export function createQuizEngine({
     }
   }
 
-  function startNewRound(customPool = null, { isPracticeMissed = false } = {}) {
+  function startNewRound(
+    customPool = null,
+    { isPracticeMissed = false, isWeakSpots = false } = {}
+  ) {
     clearTimers();
     resetExamRuntimeState(state);
     sidebar.setExamLocked(false);
 
-    state.practiceSubsetIds =
-      isPracticeMissed && Array.isArray(customPool) && customPool.length > 0
-        ? new Set(customPool.map((f) => f.id))
-        : null;
+    const isCustomSubset = (isPracticeMissed || isWeakSpots) && Array.isArray(customPool) && customPool.length > 0;
+    state.practiceSubsetIds = isCustomSubset ? new Set(customPool.map((f) => f.id)) : null;
+    state.weakSubsetMode = Boolean(isWeakSpots && isCustomSubset);
     state.practiceSnapshot = null;
     state.quizFiltersDirty = false;
 
@@ -162,7 +224,14 @@ export function createQuizEngine({
     hud.hideSummaryModal();
 
     state.roundPool = pool.slice();
-    state.queue = shuffle(pool);
+    if (isWeakSpots) {
+      state.queue = pool.slice();
+    } else if (state.smartOrder) {
+      state.queue = buildSmartQueue(pool, state.itemStats);
+    } else {
+      state.queue = shuffle(pool);
+    }
+
     state.foundIds.clear();
     state.missedIds.clear();
     state.skippedIds.clear();
@@ -175,9 +244,11 @@ export function createQuizEngine({
     state.maxStreak = 0;
     state.currentTarget = state.queue.shift() || null;
 
+    prepareCurrentTarget(true);
     hud.updateHUD();
     mapView.updateFeatureVisuals();
     sidebar.updateStudyList();
+    sidebar.renderDifficultyControls();
     onStateChange();
   }
 
@@ -187,6 +258,9 @@ export function createQuizEngine({
     }
 
     if (savedRound.isSharedDeck) return false;
+    if ((savedRound.questionType || 'find') !== state.questionType) {
+      return false;
+    }
     if ('deckId' in savedRound) {
       const currentDeckId = state.activeDeck ? state.activeDeck.id : null;
       if (
@@ -270,6 +344,7 @@ export function createQuizEngine({
 
     clearTimers();
     resetExamRuntimeState(state);
+    examPreItemStats = snapshotStats(state.itemStats);
     hud.hideSummaryModal();
 
     const totalClicks =
@@ -289,6 +364,7 @@ export function createQuizEngine({
         ? Math.floor(savedRound.maxStreak)
         : 0;
 
+    state.weakSubsetMode = Boolean(savedRound.weakSubsetMode && restoredPracticeSubset);
     state.roundPool = roundPool;
     state.queue = dedupedQueue;
     state.currentTarget = currentTarget;
@@ -307,9 +383,11 @@ export function createQuizEngine({
     state.maxStreak = Math.max(streak, rawMaxStreak);
     state.quizFiltersDirty = false;
 
+    prepareCurrentTarget(state.mode === 'practice');
     hud.updateHUD();
     mapView.updateFeatureVisuals();
     sidebar.updateStudyList();
+    sidebar.renderDifficultyControls();
     return true;
   }
 
@@ -334,6 +412,8 @@ export function createQuizEngine({
         state.examAnswers.push({
           targetId: f.id,
           clickedId: null,
+          typedAnswer: null,
+          questionType: state.questionType,
           correct: false,
           timedOut: true,
         });
@@ -346,6 +426,8 @@ export function createQuizEngine({
       state.currentTarget = null;
     }
 
+    state.currentChoices = [];
+    state.eliminatedChoiceIds.clear();
     state.examFinishedByTimeout = Boolean(timedOut && markedTimeoutCount > 0);
 
     const total = state.roundPool.length;
@@ -363,6 +445,7 @@ export function createQuizEngine({
       state.lifetime.bestStreak = state.maxStreak;
     }
 
+    examPreItemStats = null;
     sidebar.setExamLocked(false);
     hud.updateHUD();
     hud.updateTimerDisplay();
@@ -378,6 +461,7 @@ export function createQuizEngine({
     clearTimers();
     resetExamRuntimeState(state);
     state.practiceSubsetIds = null;
+    state.weakSubsetMode = false;
     state.roundPool = [];
     state.queue = [];
     state.currentTarget = null;
@@ -408,8 +492,10 @@ export function createQuizEngine({
 
     clearTimers();
     resetExamRuntimeState(state);
+    examPreItemStats = snapshotStats(state.itemStats);
     hud.hideSummaryModal();
     state.practiceSubsetIds = null;
+    state.weakSubsetMode = false;
     state.quizFiltersDirty = false;
     state.examStatus = 'running';
 
@@ -448,6 +534,7 @@ export function createQuizEngine({
       }
     }, 1000);
 
+    prepareCurrentTarget(true);
     sidebar.setExamLocked(true);
     sidebar.closeMobileSidebar();
     hud.updateHUD();
@@ -457,6 +544,10 @@ export function createQuizEngine({
   }
 
   function abortExam(silent = false) {
+    if (examPreItemStats) {
+      state.itemStats = snapshotStats(examPreItemStats);
+      examPreItemStats = null;
+    }
     prepareExamIdle();
     if (!silent) {
       hud.showToast('info', t('exam.abortedTitle'), t('exam.abortedSub'), 2200);
@@ -466,16 +557,71 @@ export function createQuizEngine({
   function activateHint(autoPan = true, recordStat = true) {
     if (!getEffectiveRules(state).allowHint) return;
     if (!state.currentTarget) return;
+
+    const target = state.currentTarget;
     const wasHintActive = state.hintActive;
     state.hintActive = true;
     state.streak = 0;
-    state.missedIds.add(state.currentTarget.id);
+    state.missedIds.add(target.id);
     if (recordStat && !wasHintActive) {
-      recordItemOutcome(state, state.currentTarget.id, 'hint');
+      recordItemOutcome(state, target.id, 'hint');
     }
+
+    if (state.questionType === 'identify-choice') {
+      const remainingWrong = state.currentChoices.filter(
+        (c) => c.id !== target.id && !state.eliminatedChoiceIds.has(c.id)
+      );
+      if (remainingWrong.length >= 2) {
+        const toRemove = Math.min(2, remainingWrong.length - 1);
+        for (let i = 0; i < toRemove; i++) {
+          state.eliminatedChoiceIds.add(remainingWrong[i].id);
+        }
+        hud.showToast(
+          'hint',
+          t('toast.reverseHintChoiceTitle'),
+          t('toast.reverseHintChoiceSub'),
+          2600
+        );
+      } else {
+        hud.showToast(
+          'hint',
+          t('toast.reverseHintRevealTitle', { name: target.name }),
+          t('toast.reverseHintRevealSub'),
+          3200
+        );
+      }
+      hud.updateHUD();
+      sidebar.renderDifficultyControls();
+      onStateChange();
+      return;
+    }
+
+    if (state.questionType === 'identify-type') {
+      if (!wasHintActive) {
+        hud.showToast(
+          'hint',
+          t('toast.reverseHintTypeTitle', { hint: buildFirstLetterHint(target) }),
+          t('toast.reverseHintTypeSub'),
+          3400
+        );
+      } else {
+        hud.showToast(
+          'hint',
+          t('toast.reverseHintRevealTitle', { name: target.name }),
+          t('toast.reverseHintRevealSub'),
+          3400
+        );
+      }
+      hud.updateHUD();
+      sidebar.renderDifficultyControls();
+      onStateChange();
+      return;
+    }
+
     hud.updateHUD();
     mapView.updateFeatureVisuals();
-    if (autoPan) mapView.zoomToFeature(state.currentTarget);
+    sidebar.renderDifficultyControls();
+    if (autoPan) mapView.zoomToFeature(target);
     onStateChange();
   }
 
@@ -487,6 +633,254 @@ export function createQuizEngine({
     if (autoZoom) {
       mapView.zoomToFeature(feature);
     }
+  }
+
+  function completePracticeCorrect(target, toastSub = null) {
+    state.correctClicks++;
+    state.foundIds.add(target.id);
+
+    const isFirstTry =
+      state.wrongForCurrent === 0 && !state.hintActive && !state.missedIds.has(target.id);
+    if (isFirstTry) {
+      state.firstTryIds.add(target.id);
+      state.streak++;
+      if (state.streak > state.maxStreak) state.maxStreak = state.streak;
+      if (state.maxStreak > state.lifetime.bestStreak) {
+        state.lifetime.bestStreak = state.maxStreak;
+      }
+    } else {
+      state.streak = 0;
+    }
+
+    recordItemOutcome(state, target.id, isFirstTry ? 'firstTry' : 'found');
+
+    state.wrongForCurrent = 0;
+    state.hintActive = false;
+    state.isAdvancing = true;
+    playSound('correct', state.soundEnabled);
+
+    const isFinalItem = state.queue.length === 0;
+    if (isFinalItem) {
+      state.currentTarget = null;
+      state.currentChoices = [];
+      finalizePracticeRound();
+    }
+
+    mapView.updateFeatureVisuals();
+    hud.updateHUD();
+    sidebar.renderDifficultyControls();
+    onStateChange();
+
+    hud.showToast(
+      'correct',
+      t('toast.correctTitle', { name: target.name }),
+      toastSub !== null ? toastSub : target.note,
+      1600
+    );
+
+    advanceTimer = setTimeout(() => {
+      advanceTimer = null;
+      state.isAdvancing = false;
+      if (isFinalItem) {
+        hud.updateHUD();
+        mapView.updateFeatureVisuals();
+        if (state.mode === 'practice') {
+          hud.showSummaryModal();
+        }
+        return;
+      }
+      state.currentTarget = state.queue.shift() || null;
+      prepareCurrentTarget(true);
+      hud.updateHUD();
+      mapView.updateFeatureVisuals();
+      onStateChange();
+    }, 550);
+  }
+
+  function resolveExamOutcome({ target, correct, clickedId = null, typedAnswer = null, flashFeature = null }) {
+    const isFinalItem = state.queue.length === 0;
+
+    if (correct) {
+      state.correctClicks += 1;
+      state.foundIds.add(target.id);
+      state.firstTryIds.add(target.id);
+      state.streak += 1;
+      if (state.streak > state.maxStreak) state.maxStreak = state.streak;
+      recordItemOutcome(state, target.id, 'firstTry');
+    } else {
+      state.streak = 0;
+      state.missedIds.add(target.id);
+      state.examWrongIds.add(target.id);
+      recordItemOutcome(state, target.id, 'wrong');
+    }
+
+    state.examAnswers.push({
+      targetId: target.id,
+      clickedId,
+      typedAnswer,
+      questionType: state.questionType,
+      correct,
+      timedOut: false,
+    });
+
+    state.isAdvancing = true;
+    if (isFinalItem) {
+      clearExamTimer();
+    }
+
+    playSound(correct ? 'correct' : 'wrong', state.soundEnabled);
+    if (!correct && flashFeature) {
+      mapView.flashWrongElement(flashFeature);
+    }
+    mapView.updateFeatureVisuals();
+    hud.updateHUD();
+
+    if (correct) {
+      hud.showToast('correct', t('exam.correctToastTitle', { name: target.name }), '', 1200);
+    } else {
+      hud.showToast('wrong', t('exam.wrongToastTitle'), t('exam.wrongToastSub'), 1600);
+    }
+
+    advanceTimer = setTimeout(() => {
+      advanceTimer = null;
+      state.isAdvancing = false;
+      if (state.mode !== 'exam' || state.examStatus !== 'running') return;
+      if (isFinalItem) {
+        finishExam(false);
+        return;
+      }
+      state.currentTarget = state.queue.shift() || null;
+      prepareCurrentTarget(true);
+      hud.updateHUD();
+      mapView.updateFeatureVisuals();
+    }, correct ? 450 : 650);
+  }
+
+  function submitReverseChoice(chosenFeatureId) {
+    if (!isQuizLikeMode(state) || state.questionType !== 'identify-choice') return;
+    if (state.mode === 'exam' && state.examStatus !== 'running') return;
+    if (!state.currentTarget || state.isAdvancing) return;
+    if (state.eliminatedChoiceIds.has(chosenFeatureId)) return;
+
+    const target = state.currentTarget;
+    state.totalClicks += 1;
+
+    if (state.mode === 'exam') {
+      resolveExamOutcome({
+        target,
+        correct: chosenFeatureId === target.id,
+        clickedId: chosenFeatureId,
+      });
+      return;
+    }
+
+    if (chosenFeatureId === target.id) {
+      completePracticeCorrect(target);
+      return;
+    }
+
+    state.eliminatedChoiceIds.add(chosenFeatureId);
+    state.wrongForCurrent += 1;
+    state.streak = 0;
+    state.missedIds.add(target.id);
+    recordItemOutcome(state, target.id, 'wrong');
+    playSound('wrong', state.soundEnabled);
+
+    const rules = getEffectiveRules(state);
+    if (rules.autoHintAfter !== null && state.wrongForCurrent >= rules.autoHintAfter) {
+      const remainingWrong = state.currentChoices.filter(
+        (c) => c.id !== target.id && !state.eliminatedChoiceIds.has(c.id)
+      );
+      if (remainingWrong.length > 0) {
+        state.eliminatedChoiceIds.add(remainingWrong[0].id);
+      }
+      hud.showToast(
+        'hint',
+        t('toast.reverseHintChoiceTitle'),
+        t('toast.reverseHintChoiceSub'),
+        2400
+      );
+    } else {
+      hud.showToast(
+        'wrong',
+        t('toast.reverseWrongTitle'),
+        t('toast.reverseWrongChoiceSub'),
+        1800
+      );
+    }
+
+    hud.updateHUD();
+    sidebar.renderDifficultyControls();
+    onStateChange();
+  }
+
+  function submitReverseTyped(rawText) {
+    if (!isQuizLikeMode(state) || state.questionType !== 'identify-type') return false;
+    if (state.mode === 'exam' && state.examStatus !== 'running') return false;
+    if (!state.currentTarget || state.isAdvancing) return false;
+
+    const trimmed = String(rawText || '').trim();
+    if (!trimmed) return false;
+
+    const target = state.currentTarget;
+    const match = matchFeatureAnswer(trimmed, target, state.features);
+    state.totalClicks += 1;
+
+    if (state.mode === 'exam') {
+      resolveExamOutcome({
+        target,
+        correct: match.matched,
+        typedAnswer: trimmed,
+      });
+      return true;
+    }
+
+    if (match.matched) {
+      const sub = match.exact
+        ? target.note
+        : t('toast.correctFuzzySub', { note: target.note || target.name });
+      completePracticeCorrect(target, sub);
+      return true;
+    }
+
+    state.wrongForCurrent += 1;
+    state.streak = 0;
+    state.missedIds.add(target.id);
+    recordItemOutcome(state, target.id, 'wrong');
+    playSound('wrong', state.soundEnabled);
+
+    const rules = getEffectiveRules(state);
+    if (rules.autoHintAfter !== null && state.wrongForCurrent >= rules.autoHintAfter) {
+      const shouldReveal = state.hintActive || state.wrongForCurrent > rules.autoHintAfter;
+      state.hintActive = true;
+      if (shouldReveal) {
+        hud.showToast(
+          'hint',
+          t('toast.reverseHintRevealTitle', { name: target.name }),
+          t('toast.reverseHintRevealSub'),
+          3200
+        );
+      } else {
+        hud.showToast(
+          'hint',
+          t('toast.reverseHintTypeTitle', { hint: buildFirstLetterHint(target) }),
+          t('toast.reverseHintTypeSub'),
+          3200
+        );
+      }
+    } else {
+      hud.showToast(
+        'wrong',
+        t('toast.reverseWrongTitle'),
+        t('toast.reverseWrongTypeSub'),
+        2000
+      );
+    }
+
+    hud.updateHUD();
+    sidebar.renderDifficultyControls();
+    onStateChange();
+    return false;
   }
 
   function handleExamClick(feature) {
@@ -503,86 +897,24 @@ export function createQuizEngine({
 
     const target = state.currentTarget;
     state.totalClicks += 1;
-    const isFinalItem = state.queue.length === 0;
-
-    if (feature.id === target.id) {
-      state.correctClicks += 1;
-      state.foundIds.add(feature.id);
-      state.firstTryIds.add(feature.id);
-      state.streak += 1;
-      if (state.streak > state.maxStreak) state.maxStreak = state.streak;
-
-      recordItemOutcome(state, feature.id, 'firstTry');
-      state.examAnswers.push({
-        targetId: target.id,
-        clickedId: feature.id,
-        correct: true,
-        timedOut: false,
-      });
-
-      state.isAdvancing = true;
-      if (isFinalItem) {
-        clearExamTimer();
-      }
-
-      playSound('correct', state.soundEnabled);
-      mapView.updateFeatureVisuals();
-      hud.updateHUD();
-      hud.showToast('correct', t('exam.correctToastTitle', { name: feature.name }), '', 1200);
-
-      advanceTimer = setTimeout(() => {
-        advanceTimer = null;
-        state.isAdvancing = false;
-        if (state.mode !== 'exam' || state.examStatus !== 'running') return;
-        if (isFinalItem) {
-          finishExam(false);
-          return;
-        }
-        state.currentTarget = state.queue.shift() || null;
-        hud.updateHUD();
-        mapView.updateFeatureVisuals();
-      }, 450);
-    } else {
-      state.streak = 0;
-      state.missedIds.add(target.id);
-      state.examWrongIds.add(target.id);
-      recordItemOutcome(state, target.id, 'wrong');
-      state.examAnswers.push({
-        targetId: target.id,
-        clickedId: feature.id,
-        correct: false,
-        timedOut: false,
-      });
-
-      state.isAdvancing = true;
-      if (isFinalItem) {
-        clearExamTimer();
-      }
-
-      playSound('wrong', state.soundEnabled);
-      mapView.flashWrongElement(feature);
-      hud.updateHUD();
-
-      hud.showToast('wrong', t('exam.wrongToastTitle'), t('exam.wrongToastSub'), 1600);
-
-      advanceTimer = setTimeout(() => {
-        advanceTimer = null;
-        state.isAdvancing = false;
-        if (state.mode !== 'exam' || state.examStatus !== 'running') return;
-        if (isFinalItem) {
-          finishExam(false);
-          return;
-        }
-        state.currentTarget = state.queue.shift() || null;
-        hud.updateHUD();
-        mapView.updateFeatureVisuals();
-      }, 650);
-    }
+    resolveExamOutcome({
+      target,
+      correct: feature.id === target.id,
+      clickedId: feature.id,
+      flashFeature: feature.id === target.id ? null : feature,
+    });
   }
 
   function handleFeatureClick(feature, event) {
     if (state.mode === 'study') {
       selectStudyFeature(feature, event, false);
+      return;
+    }
+
+    if (isReverseMode(state)) {
+      if (state.mode === 'exam' && state.examStatus === 'idle') {
+        hud.showToast('info', t('exam.clickStartToast'), t('exam.clickStartSub'), 2000);
+      }
       return;
     }
 
@@ -608,57 +940,7 @@ export function createQuizEngine({
     state.totalClicks++;
 
     if (feature.id === state.currentTarget.id) {
-      state.correctClicks++;
-      state.foundIds.add(feature.id);
-
-      const isFirstTry =
-        state.wrongForCurrent === 0 && !state.hintActive && !state.missedIds.has(feature.id);
-      if (isFirstTry) {
-        state.firstTryIds.add(feature.id);
-        state.streak++;
-        if (state.streak > state.maxStreak) state.maxStreak = state.streak;
-        if (state.maxStreak > state.lifetime.bestStreak) {
-          state.lifetime.bestStreak = state.maxStreak;
-        }
-      } else {
-        state.streak = 0;
-      }
-
-      recordItemOutcome(state, feature.id, isFirstTry ? 'firstTry' : 'found');
-
-      state.wrongForCurrent = 0;
-      state.hintActive = false;
-      state.isAdvancing = true;
-      playSound('correct', state.soundEnabled);
-
-      const isFinalItem = state.queue.length === 0;
-      if (isFinalItem) {
-        state.currentTarget = null;
-        finalizePracticeRound();
-      }
-
-      mapView.updateFeatureVisuals();
-      hud.updateHUD();
-      onStateChange();
-
-      hud.showToast('correct', t('toast.correctTitle', { name: feature.name }), feature.note, 1500);
-
-      advanceTimer = setTimeout(() => {
-        advanceTimer = null;
-        state.isAdvancing = false;
-        if (isFinalItem) {
-          hud.updateHUD();
-          mapView.updateFeatureVisuals();
-          if (state.mode === 'practice') {
-            hud.showSummaryModal();
-          }
-          return;
-        }
-        state.currentTarget = state.queue.shift() || null;
-        hud.updateHUD();
-        mapView.updateFeatureVisuals();
-        onStateChange();
-      }, 550);
+      completePracticeCorrect(state.currentTarget);
     } else {
       state.wrongForCurrent++;
       state.streak = 0;
@@ -667,6 +949,7 @@ export function createQuizEngine({
       playSound('wrong', state.soundEnabled);
       mapView.flashWrongElement(feature);
       hud.updateHUD();
+      sidebar.renderDifficultyControls();
 
       const clickedCat = hud.getCategoryLabel(feature);
       if (rules.autoHintAfter !== null && state.wrongForCurrent >= rules.autoHintAfter) {
@@ -706,21 +989,27 @@ export function createQuizEngine({
     if (state.queue.length > 0) {
       state.queue.push(skipped);
       state.currentTarget = state.queue.shift();
+      prepareCurrentTarget(true);
       hud.showToast(
         'info',
-        t('toast.skippedTitle', { name: skipped.name }),
+        isReverseMode(state)
+          ? t('toast.skippedReverseTitle')
+          : t('toast.skippedTitle', { name: skipped.name }),
         t('toast.skippedSub'),
         1800
       );
       hud.updateHUD();
       mapView.updateFeatureVisuals();
+      sidebar.renderDifficultyControls();
       onStateChange();
     } else {
       state.skippedIds.add(skipped.id);
       state.currentTarget = null;
+      state.currentChoices = [];
       finalizePracticeRound();
       hud.updateHUD();
       mapView.updateFeatureVisuals();
+      sidebar.renderDifficultyControls();
       onStateChange();
       if (state.mode === 'practice') {
         hud.showSummaryModal();
@@ -737,6 +1026,9 @@ export function createQuizEngine({
     startExam,
     abortExam,
     finishExam,
+    focusCurrentTarget,
+    submitReverseChoice,
+    submitReverseTyped,
     clearTimers,
     clearPendingAdvance,
     flushPendingAdvance,

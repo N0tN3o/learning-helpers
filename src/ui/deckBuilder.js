@@ -6,6 +6,7 @@ import {
 import { t } from '../i18n/index.js';
 import { isExamRunning } from '../state/store.js';
 import { getShortContinent } from '../utils/geo.js';
+import { getCategoryColors } from '../utils/palette.js';
 import { escapeHtml, normalizeText } from '../utils/text.js';
 
 function setsEqual(setA, arrOrSetB) {
@@ -105,6 +106,7 @@ export function createDeckBuilder({
       if (!visible || visible.length === 0) return;
 
       const cat = pack.categories[cid];
+      const catColors = getCategoryColors(pack, cid, null, state.colorblindMode);
       const selectedInVisible = visible.filter((f) => draftSelectedIds.has(f.id)).length;
       const allChecked = selectedInVisible === visible.length;
       const isCollapsed = collapsedCats.has(cid) && !isListFiltered();
@@ -114,7 +116,7 @@ export function createDeckBuilder({
           <div class="deck-group-header">
             <label class="deck-group-title">
               <input type="checkbox" class="toggle-checkbox" data-cat-toggle="${escapeHtml(cid)}" ${allChecked ? 'checked' : ''} />
-              <span class="cat-swatch" style="background:${cat.color}"></span>
+              <span class="cat-swatch" style="background:${catColors.color}"></span>
               <span class="truncate">${escapeHtml(cat.label)}</span>
             </label>
             <div class="deck-group-meta">
@@ -213,6 +215,9 @@ export function createDeckBuilder({
 
   function openModal(existingDeck = null) {
     if (isExamRunning(state)) return;
+    if (dom.shortcutsModal) {
+      dom.shortcutsModal.classList.add('is-hidden');
+    }
     collapsedCats.clear();
     if (existingDeck && existingDeck.isCustom) {
       editingDeckId = existingDeck.isShared ? null : existingDeck.id;
@@ -483,10 +488,17 @@ export function createDeckBuilder({
     });
   }
 
+  function refreshColors() {
+    if (isOpen()) {
+      renderChecklist();
+    }
+  }
+
   return {
     isOpen,
     openModal,
     closeModal,
+    refreshColors,
     renderSidebarDecks,
     bindModalEvents,
   };

@@ -2,7 +2,13 @@ import * as d3 from 'd3';
 import * as topojson from 'topojson-client';
 import { t } from '../i18n/index.js';
 import { getEffectiveRules } from '../quiz/difficulty.js';
-import { isQuizLikeMode, isSubsetFilterActive, matchesFilter } from '../state/store.js';
+import {
+  isQuizLikeMode,
+  isReverseMode,
+  isSubsetFilterActive,
+  matchesFilter,
+} from '../state/store.js';
+import { getCategoryColors, getStatusColors } from '../utils/palette.js';
 
 const MAP_WIDTH = 1000;
 const MAP_HEIGHT = 540;
@@ -46,6 +52,7 @@ export function createMapView({
     defs.selectAll('pattern.cat-hatch-pattern').remove();
     Object.values(activePack.categories || {}).forEach((cat) => {
       if (cat.pattern !== 'hatch') return;
+      const colors = getCategoryColors(activePack, cat.id, null, state.colorblindMode);
       const pat = defs
         .append('pattern')
         .attr('class', 'cat-hatch-pattern')
@@ -58,7 +65,7 @@ export function createMapView({
         .append('rect')
         .attr('width', 7)
         .attr('height', 7)
-        .attr('fill', cat.color)
+        .attr('fill', colors.color)
         .attr('fill-opacity', 0.35);
       pat
         .append('line')
@@ -66,7 +73,7 @@ export function createMapView({
         .attr('y1', 0)
         .attr('x2', 0)
         .attr('y2', 7)
-        .attr('stroke', cat.stroke || cat.color)
+        .attr('stroke', colors.stroke || colors.color)
         .attr('stroke-opacity', 0.75)
         .attr('stroke-width', 1.8);
     });
@@ -184,7 +191,7 @@ export function createMapView({
     zoomToLonLat(view.lon, view.lat, view.scale, 650);
   }
 
-  function zoomToFeature(feature) {
+  function zoomToFeature(feature, { maxScale = 15 } = {}) {
     setActiveZoomPill(null);
 
     if (feature.type === 'point') {
@@ -200,6 +207,7 @@ export function createMapView({
       if (nearest < 4.5) scale = 12;
       else if (nearest < 10) scale = 9.5;
       else if (nearest < 20) scale = 7;
+      scale = Math.min(maxScale, scale);
       zoomToProjected(px, py, scale, 650);
       return;
     }
@@ -221,7 +229,7 @@ export function createMapView({
     const w = Math.max(maxX - minX, 4);
     const h = Math.max(maxY - minY, 4);
     const fitScale = Math.min((0.62 * MAP_WIDTH) / w, (0.62 * MAP_HEIGHT) / h);
-    const scale = Math.min(15, Math.max(1.8, fitScale));
+    const scale = Math.min(maxScale, Math.max(1.8, fitScale));
 
     zoomToProjected(cx, cy, scale, 650);
   }
@@ -253,41 +261,62 @@ export function createMapView({
     );
   }
 
+  function isReverseTarget(f) {
+    return (
+      isQuizLikeMode(state) &&
+      isReverseMode(state) &&
+      (state.mode === 'practice' || state.examStatus === 'running') &&
+      Boolean(state.currentTarget) &&
+      state.currentTarget.id === f.id
+    );
+  }
+
   function getFeatureFill(f) {
-    if (isExamMissed(f)) return '#f43f5e';
-    if (isQuizLikeMode(state) && state.foundIds.has(f.id)) return '#2f9e66';
+    const status = getStatusColors(state.colorblindMode);
+    if (isReverseTarget(f)) return status.reverseFill;
+    if (isExamMissed(f)) return status.missedFill;
+    if (isQuizLikeMode(state) && state.foundIds.has(f.id)) return status.foundFill;
     const rules = getEffectiveRules(state);
     if (rules.uniformColor) {
+      if (state.theme === 'dark') {
+        return f.type === 'point' ? '#cbd5e1' : '#94a3b8';
+      }
       return f.type === 'point' ? '#475569' : '#64748b';
     }
     const cat = currentPack.categories[f.cat];
     if (cat?.pattern === 'hatch') return `url(#hatch-${cat.id})`;
-    if (f.subcat && currentPack.subcategories?.[f.subcat]?.color) {
-      return currentPack.subcategories[f.subcat].color;
-    }
-    return cat.color;
+    return getCategoryColors(currentPack, f.cat, f.subcat, state.colorblindMode).color;
   }
 
   function getFeatureStroke(f, isHovered = false) {
+    const status = getStatusColors(state.colorblindMode);
+    if (isReverseTarget(f)) {
+      return f.type === 'point' ? '#ffffff' : status.reverseStroke;
+    }
     if (isExamMissed(f)) {
-      return f.type === 'point' ? '#ffffff' : '#be123c';
+      return f.type === 'point' ? '#ffffff' : status.missedStroke;
     }
     if (isQuizLikeMode(state) && state.foundIds.has(f.id)) {
-      return f.type === 'point' ? '#ffffff' : '#1e784b';
+      return f.type === 'point' ? '#ffffff' : status.foundStroke;
     }
     if (f.type === 'point') return '#ffffff';
     const rules = getEffectiveRules(state);
     if (f.type === 'line') {
-      if (isHovered) return '#0f172a';
-      return rules.uniformColor ? '#475569' : currentPack.categories[f.cat].color;
+      if (isHovered) return state.theme === 'dark' ? '#f8fafc' : '#0f172a';
+      return rules.uniformColor
+        ? state.theme === 'dark'
+          ? '#cbd5e1'
+          : '#64748b'
+        : getCategoryColors(currentPack, f.cat, f.subcat, state.colorblindMode).color;
     }
-    if (isHovered) return '#1e293b';
-    if (rules.uniformColor) return '#334155';
-    return currentPack.categories[f.cat].stroke;
+    if (isHovered) return state.theme === 'dark' ? '#f8fafc' : '#1e293b';
+    if (rules.uniformColor) return state.theme === 'dark' ? '#cbd5e1' : '#334155';
+    return getCategoryColors(currentPack, f.cat, f.subcat, state.colorblindMode).stroke;
   }
 
   function getFeatureStrokeOpacity(f, isHovered = false) {
     if (f.type === 'point') return 1;
+    if (isReverseTarget(f)) return 1;
     if (f.type === 'line') {
       if (isHovered) return 1;
       return 0.48 + getNormalizedSliderT() * 0.52;
@@ -299,6 +328,9 @@ export function createMapView({
   }
 
   function getFeatureOpacity(f, isHovered = false) {
+    if (isReverseTarget(f)) {
+      return f.type === 'point' ? 1 : 0.72;
+    }
     if (isExamMissed(f)) {
       return f.type === 'point' ? 0.96 : isHovered ? 0.68 : 0.54;
     }
@@ -325,18 +357,22 @@ export function createMapView({
     const dimUnmatched = state.focusMode && isSubsetFilterActive(state);
     const rules = getEffectiveRules(state);
     const isQuiz = isQuizLikeMode(state);
+    const reverseActive = isQuiz && isReverseMode(state);
 
+    dom.svg.classed('is-reverse-mode', reverseActive);
     setBordersVisible(rules.showBorders);
 
     featuresRoot
       .selectAll('.feature-region')
       .classed('dimmed-feature', (d) => dimUnmatched && !matchesFilter(state, d))
-      .classed('correct-found', (d) => isQuiz && state.foundIds.has(d.id))
+      .classed('correct-found', (d) => isQuiz && state.foundIds.has(d.id) && !isReverseTarget(d))
       .classed('exam-missed', (d) => isExamMissed(d))
+      .classed('reverse-target', (d) => isReverseTarget(d))
       .classed(
         'hint-pulse',
         (d) =>
           isQuiz &&
+          !reverseActive &&
           rules.allowHint &&
           state.hintActive &&
           state.currentTarget &&
@@ -352,10 +388,12 @@ export function createMapView({
     featuresRoot.selectAll('.feature-line-group').each(function (d) {
       const g = d3.select(this);
       const isDim = dimUnmatched && !matchesFilter(state, d);
-      const isFound = isQuiz && state.foundIds.has(d.id);
+      const isRev = isReverseTarget(d);
+      const isFound = isQuiz && state.foundIds.has(d.id) && !isRev;
       const isMissed = isExamMissed(d);
       const isHint =
         isQuiz &&
+        !reverseActive &&
         rules.allowHint &&
         state.hintActive &&
         state.currentTarget &&
@@ -368,19 +406,25 @@ export function createMapView({
         .classed('is-hovered', isHovered)
         .classed('correct-found-line', isFound)
         .classed('exam-missed-line', isMissed)
+        .classed('reverse-target-line', isRev)
         .classed('hint-pulse-line', isHint)
         .classed('study-selected-line', isStudySel)
         .attr('stroke', getFeatureStroke(d, isHovered))
-        .attr('stroke-opacity', isFound || isMissed ? 0.96 : getFeatureStrokeOpacity(d, isHovered));
+        .attr(
+          'stroke-opacity',
+          isRev || isFound || isMissed ? 0.98 : getFeatureStrokeOpacity(d, isHovered)
+        );
     });
 
     featuresRoot.selectAll('.feature-marker-group').each(function (d) {
       const g = d3.select(this);
       const isDim = dimUnmatched && !matchesFilter(state, d);
-      const isFound = isQuiz && state.foundIds.has(d.id);
+      const isRev = isReverseTarget(d);
+      const isFound = isQuiz && state.foundIds.has(d.id) && !isRev;
       const isMissed = isExamMissed(d);
       const isHint =
         isQuiz &&
+        !reverseActive &&
         rules.allowHint &&
         state.hintActive &&
         state.currentTarget &&
@@ -392,12 +436,18 @@ export function createMapView({
       g.select('.feature-marker-shape')
         .classed('correct-found', isFound)
         .classed('exam-missed', isMissed)
+        .classed('reverse-target', isRev)
         .classed('hint-pulse', isHint)
         .classed('study-selected', isStudySel)
         .attr('fill', getFeatureFill(d))
-        .attr('fill-opacity', isFound ? 0.94 : getFeatureOpacity(d, isHovered))
+        .attr('fill-opacity', isRev ? 1 : isFound ? 0.94 : getFeatureOpacity(d, isHovered))
         .attr('stroke', isHint ? '#86198f' : '#ffffff');
     });
+  }
+
+  function refreshPalette() {
+    ensureHatchPatterns(currentPack);
+    updateFeatureVisuals();
   }
 
   function renderPolygonFeatures(layer, polygons) {
@@ -670,6 +720,7 @@ export function createMapView({
     init,
     setPack,
     updateFeatureVisuals,
+    refreshPalette,
     flashWrongElement,
     setBordersVisible,
     setActiveZoomPill,
