@@ -44,6 +44,7 @@ import { createSidebar } from './ui/sidebar.js';
 import { createDeckBuilder } from './ui/deckBuilder.js';
 import { createMapView } from './map/mapView.js';
 import { createQuizEngine } from './quiz/quizEngine.js';
+import { setIcon } from './utils/icons.js';
 
 // Resolve initial deck / pack (URL share hash takes priority)
 const initialHashToken = extractDeckTokenFromHash(window.location.hash);
@@ -195,7 +196,7 @@ function applyAppearance({ redrawMap = true } = {}) {
   document.documentElement.dataset.palette = state.colorblindMode ? 'colorblind' : 'default';
 
   if (dom.themeIcon) {
-    dom.themeIcon.textContent = isDark ? '☀️' : '🌙';
+    setIcon(dom.themeIcon, isDark ? 'sun' : 'moon');
   }
   if (dom.toggleDarkMode) {
     dom.toggleDarkMode.checked = isDark;

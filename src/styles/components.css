@@ -1,3 +1,26 @@
+/* ==================== SVG ICON SPRITESHEET SYSTEM ==================== */
+.icon-sprite {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.ui-icon {
+  width: 1em;
+  height: 1em;
+  display: inline-block;
+  flex-shrink: 0;
+  vertical-align: middle;
+}
+
+.icon-slot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
 /* ==================== HEADER CONTROLS ==================== */
 .icon-btn {
   padding: 0.5rem;
@@ -703,6 +726,16 @@
 
 .lifetime-stat-value--streak {
   color: var(--amber-700);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.2rem;
+}
+
+.lifetime-stat-value--streak .ui-icon {
+  width: 0.85rem;
+  height: 0.85rem;
+  color: var(--amber-600);
 }
 
 .lifetime-stat-value--acc {
@@ -902,8 +935,15 @@
 }
 
 .toast-icon {
-  font-size: 1rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   flex-shrink: 0;
+}
+
+.toast-icon .ui-icon {
+  width: 1.15rem;
+  height: 1.15rem;
 }
 
 .toast-content {
@@ -1164,8 +1204,20 @@
 }
 
 .modal-emoji {
-  font-size: 1.75rem;
-  margin-bottom: 0.2rem;
+  width: 2.75rem;
+  height: 2.75rem;
+  margin: 0 auto 0.4rem;
+  border-radius: var(--radius-full);
+  background-color: rgba(255, 255, 255, 0.18);
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.modal-emoji .ui-icon {
+  width: 1.45rem;
+  height: 1.45rem;
 }
 
 .modal-title {
@@ -2187,11 +2239,70 @@
 }
 
 .icon-btn--util {
-  padding: 0.35rem 0.45rem;
-  font-size: 0.95rem;
-  line-height: 1;
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   border: 1px solid var(--border-subtle);
   background-color: var(--surface-subtle);
+}
+
+.icon-btn--util .ui-icon {
+  width: 1.05rem;
+  height: 1.05rem;
+}
+
+.stat-pill .ui-icon {
+  width: 0.9rem;
+  height: 0.9rem;
+}
+
+.stat-pill--streak .ui-icon {
+  color: var(--amber-600);
+}
+
+.stat-pill--timer .ui-icon {
+  color: var(--accent-indigo-text);
+}
+
+.stat-pill--timer.is-warn .ui-icon {
+  color: var(--amber-800);
+}
+
+.stat-pill--timer.is-danger .ui-icon {
+  color: var(--rose-800);
+}
+
+.exam-lock-notice .ui-icon {
+  width: 0.95rem;
+  height: 0.95rem;
+}
+
+.modal-close-btn .ui-icon {
+  width: 1rem;
+  height: 1rem;
+}
+
+.search-clear-btn .ui-icon {
+  width: 0.8rem;
+  height: 0.8rem;
+}
+
+.deck-row-icon .ui-icon {
+  width: 0.875rem;
+  height: 0.875rem;
+}
+
+.deck-collapse-btn .ui-icon {
+  width: 0.9rem;
+  height: 0.9rem;
+}
+
+.btn .ui-icon {
+  width: 0.95rem;
+  height: 0.95rem;
 }
 
 .tier-panel--spaced {

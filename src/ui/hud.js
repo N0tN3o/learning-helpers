@@ -8,6 +8,7 @@ import {
 } from '../quiz/difficulty.js';
 import { getFilteredFeatures, isReverseMode, isSubsetFilterActive } from '../state/store.js';
 import { playSound } from '../utils/audio.js';
+import { setIcon } from '../utils/icons.js';
 import { getCategoryColors } from '../utils/palette.js';
 import { escapeHtml } from '../utils/text.js';
 
@@ -509,10 +510,15 @@ export function createHud({ dom, state }) {
   function showToast(type, title, sub = '', duration = 2200) {
     const validTypes = new Set(['correct', 'wrong', 'info', 'hint']);
     const variant = validTypes.has(type) ? type : 'info';
-    const icons = { correct: '✅', wrong: '❌', info: 'ℹ️', hint: '💡' };
+    const icons = {
+      correct: 'check-circle',
+      wrong: 'x-circle',
+      info: 'info',
+      hint: 'lightbulb',
+    };
 
     dom.feedbackToastInner.className = `toast-card toast-card--${variant}`;
-    dom.feedbackIcon.textContent = icons[variant];
+    setIcon(dom.feedbackIcon, icons[variant]);
     dom.feedbackTitle.textContent = title;
     dom.feedbackSub.textContent = sub;
     dom.feedbackSub.classList.toggle('is-hidden', !sub);
@@ -576,8 +582,10 @@ export function createHud({ dom, state }) {
       const dur = formatDuration(state.examElapsedSec);
 
       dom.summaryModalHeader.classList.add('modal-header--exam');
-      dom.summaryModalEmoji.textContent =
-        gradeInfo.grade >= 4 ? '🏆' : gradeInfo.grade >= 2 ? '📋' : '📘';
+      setIcon(
+        dom.summaryModalEmoji,
+        gradeInfo.grade >= 4 ? 'trophy' : gradeInfo.grade >= 2 ? 'clipboard' : 'book'
+      );
       dom.summaryModalTitle.textContent = t('exam.summaryTitle');
       dom.summaryModalSubtitle.textContent = t('exam.summarySubtitle', {
         tier: tierLabel,
@@ -599,7 +607,7 @@ export function createHud({ dom, state }) {
       dom.btnPlayAgain.classList.add('btn--exam');
     } else {
       dom.summaryModalHeader.classList.remove('modal-header--exam');
-      dom.summaryModalEmoji.textContent = '🎉';
+      setIcon(dom.summaryModalEmoji, 'award');
       dom.summaryModalTitle.textContent = t('summary.title');
       dom.summaryModalSubtitle.textContent = t('summary.subtitle');
       dom.summaryExamHero.classList.add('is-hidden');

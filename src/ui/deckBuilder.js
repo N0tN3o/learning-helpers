@@ -6,6 +6,7 @@ import {
 import { t } from '../i18n/index.js';
 import { isExamRunning } from '../state/store.js';
 import { getShortContinent } from '../utils/geo.js';
+import { iconSvg } from '../utils/icons.js';
 import { getCategoryColors } from '../utils/palette.js';
 import { escapeHtml, normalizeText } from '../utils/text.js';
 
@@ -122,7 +123,7 @@ export function createDeckBuilder({
             <div class="deck-group-meta">
               <span class="deck-group-count">${selectedInVisible} / ${visible.length}</span>
               <button type="button" class="deck-collapse-btn" data-collapse-cat="${escapeHtml(cid)}" aria-expanded="${String(!isCollapsed)}" aria-label="${escapeHtml(cat.label)}">
-                ▾
+                ${iconSvg('chevron-down')}
               </button>
             </div>
           </div>
@@ -365,13 +366,13 @@ export function createDeckBuilder({
               <span class="deck-row-count">${deck.featureIds.length}</span>
             </button>
             <button type="button" class="deck-row-icon" data-edit-deck="${escapeHtml(deck.id)}" title="${escapeHtml(t('deck.editTitle'))}" aria-label="${escapeHtml(t('deck.editTitle'))}">
-              ✏️
+              ${iconSvg('edit')}
             </button>
             <button type="button" class="deck-row-icon" data-share-deck="${escapeHtml(deck.id)}" title="${escapeHtml(t('deck.shareTitle'))}" aria-label="${escapeHtml(t('deck.shareTitle'))}">
-              🔗
+              ${iconSvg('share')}
             </button>
             <button type="button" class="deck-row-icon deck-row-icon--danger" data-delete-deck="${escapeHtml(deck.id)}" title="${escapeHtml(t('deck.deleteTitle'))}" aria-label="${escapeHtml(t('deck.deleteTitle'))}">
-              ✕
+              ${iconSvg('trash')}
             </button>
           </div>
         `;
