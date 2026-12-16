@@ -433,6 +433,13 @@ export function createQuizEngine({
     return true;
   }
 
+  function isSkipSessionActive() {
+    return (
+      (state.mode === 'practice' || (state.mode === 'exam' && state.examStatus === 'running')) &&
+      getEffectiveRules(state).allowSkip
+    );
+  }
+
   function finishExam(timedOut = false) {
     clearTimers();
     state.examStatus = 'finished';
@@ -442,11 +449,20 @@ export function createQuizEngine({
     for (const item of state.queue) {
       if (item) remaining.push(item);
     }
+    for (const item of state.skippedQueue) {
+      if (item) remaining.push(item);
+    }
 
     let markedTimeoutCount = 0;
     if (timedOut) {
       for (const f of remaining) {
-        if (state.foundIds.has(f.id) || state.examWrongIds.has(f.id)) continue;
+        if (
+          state.foundIds.has(f.id) ||
+          state.examWrongIds.has(f.id) ||
+          state.skippedIds.has(f.id)
+        ) {
+          continue;
+        }
         state.missedIds.add(f.id);
         state.examWrongIds.add(f.id);
         state.examTimedOutIds.add(f.id);
@@ -463,9 +479,11 @@ export function createQuizEngine({
       }
       state.currentTarget = null;
       state.queue = [];
+      state.skippedQueue = [];
       state.streak = 0;
     } else {
       state.currentTarget = null;
+      state.skippedQueue = [];
     }
 
     state.currentChoices = [];
@@ -490,6 +508,7 @@ export function createQuizEngine({
 
     examPreItemStats = null;
     sidebar.setExamLocked(false);
+    hud.renderLegend();
     hud.updateHUD();
     hud.updateTimerDisplay();
     mapView.updateFeatureVisuals();
@@ -523,6 +542,7 @@ export function createQuizEngine({
     state.maxStreak = 0;
     sidebar.setExamLocked(false);
     hud.hideSummaryModal();
+    hud.renderLegend();
     hud.updateHUD();
     hud.updateTimerDisplay();
     mapView.updateFeatureVisuals();
@@ -586,6 +606,7 @@ export function createQuizEngine({
     prepareCurrentTarget(true);
     sidebar.setExamLocked(true);
     sidebar.closeMobileSidebar();
+    hud.renderLegend();
     hud.updateHUD();
     hud.updateTimerDisplay();
     mapView.updateFeatureVisuals();
@@ -751,7 +772,7 @@ export function createQuizEngine({
   }
 
   function resolveExamOutcome({ target, correct, clickedId = null, typedAnswer = null, flashFeature = null }) {
-    const isFinalItem = state.queue.length === 0;
+    const isFinalItem = state.queue.length === 0 && state.skippedQueue.length === 0;
 
     if (correct) {
       state.correctClicks += 1;
@@ -802,7 +823,7 @@ export function createQuizEngine({
         finishExam(false);
         return;
       }
-      state.currentTarget = state.queue.shift() || null;
+      state.currentTarget = state.queue.shift() || state.skippedQueue.shift() || null;
       prepareCurrentTarget(true);
       hud.updateHUD();
       mapView.updateFeatureVisuals();
@@ -1056,96 +1077,69 @@ export function createQuizEngine({
   }
 
   function skipCurrentItem() {
-    if (!getEffectiveRules(state).allowSkip) return;
-    if (!state.currentTarget || state.isAdvancing) return;
+    if (!isSkipSessionActive() || !state.currentTarget || state.isAdvancing) return false;
+    if (state.queue.length === 0 && state.skippedQueue.length === 0) return false;
     clearPendingAdvance();
 
     const skipped = state.currentTarget;
     const wasEverSkipped = state.everSkippedIds.has(skipped.id);
+    const isPractice = state.mode === 'practice';
     state.everSkippedIds.add(skipped.id);
-    if (!wasEverSkipped) {
-      recordItemOutcome(state, skipped.id, 'skip');
+
+    if (isPractice) {
+      if (!wasEverSkipped) {
+        recordItemOutcome(state, skipped.id, 'skip');
+      }
+      state.streak = 0;
+      state.hintActive = false;
+      state.wrongForCurrent = 0;
     }
-    state.streak = 0;
-    state.hintActive = false;
-    state.wrongForCurrent = 0;
     state.pendingSpellcheck = null;
 
-    if (state.queue.length > 0) {
-      state.skippedQueue.push(skipped);
-      state.currentTarget = state.queue.shift();
-      prepareCurrentTarget(true);
+    const enteringReview = state.queue.length === 0 && !wasEverSkipped;
+    state.skippedQueue.push(skipped);
+    state.currentTarget =
+      state.queue.length > 0 ? state.queue.shift() : state.skippedQueue.shift();
+
+    prepareCurrentTarget(true);
+    if (enteringReview) {
       hud.showToast(
         'info',
-        isReverseMode(state)
-          ? t('toast.skippedReverseTitle')
-          : t('toast.skippedTitle', { name: skipped.name }),
-        t('toast.skippedSub'),
-        2200
+        t('toast.enteringSkippedReviewTitle'),
+        t('toast.enteringSkippedReviewSub'),
+        2800
       );
-      hud.updateHUD();
-      mapView.updateFeatureVisuals();
-      sidebar.renderDifficultyControls();
-      onStateChange();
-    } else if (!wasEverSkipped && state.skippedQueue.length > 0) {
-      state.skippedQueue.push(skipped);
-      state.currentTarget = state.skippedQueue.shift();
-      prepareCurrentTarget(true);
-      hud.showToast(
-        'info',
-        isReverseMode(state)
-          ? t('toast.skippedReverseTitle')
-          : t('toast.skippedTitle', { name: skipped.name }),
-        t('toast.skippedSub'),
-        2200
-      );
-      hud.updateHUD();
-      mapView.updateFeatureVisuals();
-      sidebar.renderDifficultyControls();
-      onStateChange();
     } else {
-      state.skippedIds.add(skipped.id);
-      if (state.skippedQueue.length > 0) {
-        state.currentTarget = state.skippedQueue.shift();
-        prepareCurrentTarget(true);
-        hud.showToast(
-          'info',
-          isReverseMode(state)
-            ? t('toast.skippedPermanentReverseTitle')
-            : t('toast.skippedPermanentTitle', { name: skipped.name }),
-          t('toast.skippedPermanentSub'),
-          2200
-        );
-        hud.updateHUD();
-        mapView.updateFeatureVisuals();
-        sidebar.renderDifficultyControls();
-        onStateChange();
-      } else {
-        state.currentTarget = null;
-        state.currentChoices = [];
-        finalizePracticeRound();
-        hud.renderLegend();
-        hud.updateHUD();
-        mapView.updateFeatureVisuals();
-        sidebar.renderDifficultyControls();
-        onStateChange();
-        if (state.mode === 'practice') {
-          hud.showSummaryModal();
-        }
-      }
+      hud.showToast(
+        'info',
+        isReverseMode(state)
+          ? t('toast.skippedReverseTitle')
+          : t('toast.skippedTitle', { name: skipped.name }),
+        t('toast.skippedSub'),
+        2000
+      );
     }
+    hud.updateHUD();
+    mapView.updateFeatureVisuals();
+    sidebar.renderDifficultyControls();
+    if (isPractice) onStateChange();
+    return true;
   }
 
   function revisitSkippedItem(featureId = null) {
-    if (state.mode !== 'practice' || !getEffectiveRules(state).allowSkip) return false;
-    if (state.isAdvancing || state.skippedQueue.length === 0) return false;
+    if (!isSkipSessionActive() || state.isAdvancing || state.skippedQueue.length === 0) {
+      return false;
+    }
     clearPendingAdvance();
 
-    let idx = state.skippedQueue.length - 1;
+    let idx;
     if (featureId) {
-      const foundIdx = state.skippedQueue.findIndex((f) => f.id === featureId);
-      if (foundIdx === -1) return false;
-      idx = foundIdx;
+      idx = state.skippedQueue.findIndex((f) => f.id === featureId);
+      if (idx === -1) return false;
+    } else if (state.currentTarget && state.everSkippedIds.has(state.currentTarget.id)) {
+      idx = 0;
+    } else {
+      idx = state.skippedQueue.length - 1;
     }
 
     const [chosen] = state.skippedQueue.splice(idx, 1);
@@ -1174,7 +1168,124 @@ export function createQuizEngine({
     hud.updateHUD();
     mapView.updateFeatureVisuals();
     sidebar.renderDifficultyControls();
-    onStateChange();
+    if (state.mode === 'practice') onStateChange();
+    return true;
+  }
+
+  function giveUpCurrentItem() {
+    if (!isSkipSessionActive() || !state.currentTarget || state.isAdvancing) return false;
+    clearPendingAdvance();
+
+    const target = state.currentTarget;
+    const wasEverSkipped = state.everSkippedIds.has(target.id);
+    const isExam = state.mode === 'exam';
+
+    state.everSkippedIds.add(target.id);
+    state.skippedIds.add(target.id);
+    state.streak = 0;
+    state.hintActive = false;
+    state.wrongForCurrent = 0;
+    state.pendingSpellcheck = null;
+
+    if (isExam) {
+      recordItemOutcome(state, target.id, 'skip');
+      state.examAnswers.push({
+        targetId: target.id,
+        clickedId: null,
+        typedAnswer: null,
+        questionType: state.questionType,
+        correct: false,
+        timedOut: false,
+        skipped: true,
+      });
+    } else if (!wasEverSkipped) {
+      recordItemOutcome(state, target.id, 'skip');
+    }
+
+    const next = state.queue.shift() || state.skippedQueue.shift() || null;
+    if (next) {
+      state.currentTarget = next;
+      prepareCurrentTarget(true);
+      hud.showToast(
+        'info',
+        isReverseMode(state)
+          ? t('toast.skippedPermanentReverseTitle')
+          : t('toast.skippedPermanentTitle', { name: target.name }),
+        t('toast.skippedPermanentSub'),
+        2200
+      );
+      hud.updateHUD();
+      mapView.updateFeatureVisuals();
+      sidebar.renderDifficultyControls();
+      if (!isExam) onStateChange();
+    } else {
+      state.currentTarget = null;
+      state.currentChoices = [];
+      if (isExam) {
+        finishExam(false);
+      } else {
+        finalizePracticeRound();
+        hud.renderLegend();
+        hud.updateHUD();
+        mapView.updateFeatureVisuals();
+        sidebar.renderDifficultyControls();
+        onStateChange();
+        if (state.mode === 'practice') {
+          hud.showSummaryModal();
+        }
+      }
+    }
+    return true;
+  }
+
+  function finishRemainingSkipped() {
+    if (!isSkipSessionActive() || !state.currentTarget || state.isAdvancing) return false;
+    if (state.queue.length > 0 || state.skippedQueue.length === 0) return false;
+    clearPendingAdvance();
+
+    const isExam = state.mode === 'exam';
+    const remaining = [state.currentTarget, ...state.skippedQueue];
+    for (const f of remaining) {
+      const wasEverSkipped = state.everSkippedIds.has(f.id);
+      state.everSkippedIds.add(f.id);
+      state.skippedIds.add(f.id);
+      if (isExam) {
+        recordItemOutcome(state, f.id, 'skip');
+        state.examAnswers.push({
+          targetId: f.id,
+          clickedId: null,
+          typedAnswer: null,
+          questionType: state.questionType,
+          correct: false,
+          timedOut: false,
+          skipped: true,
+        });
+      } else if (!wasEverSkipped) {
+        recordItemOutcome(state, f.id, 'skip');
+      }
+    }
+
+    state.currentTarget = null;
+    state.skippedQueue = [];
+    state.currentChoices = [];
+    state.streak = 0;
+    state.hintActive = false;
+    state.wrongForCurrent = 0;
+    state.pendingSpellcheck = null;
+
+    if (isExam) {
+      finishExam(false);
+    } else {
+      finalizePracticeRound();
+      hud.renderLegend();
+      hud.updateHUD();
+      mapView.updateFeatureVisuals();
+      sidebar.renderDifficultyControls();
+      onStateChange();
+      if (state.mode === 'practice') {
+        hud.showSummaryModal();
+      }
+    }
     return true;
   }
 
@@ -1198,5 +1309,7 @@ export function createQuizEngine({
     handleFeatureClick,
     skipCurrentItem,
     revisitSkippedItem,
+    giveUpCurrentItem,
+    finishRemainingSkipped,
   };
 }

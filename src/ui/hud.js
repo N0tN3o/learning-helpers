@@ -176,8 +176,9 @@ export function createHud({ dom, state }) {
 
   function openSkippedPopover() {
     if (!dom.skippedPopover || !dom.btnRevisitSkipped) return;
+    const isExamActive = state.mode === 'exam' && state.examStatus === 'running';
     if (
-      state.mode !== 'practice' ||
+      (state.mode !== 'practice' && !isExamActive) ||
       isReverseMode(state) ||
       state.skippedQueue.length === 0 ||
       state.isAdvancing
@@ -243,7 +244,7 @@ export function createHud({ dom, state }) {
 
   function computeAccuracy() {
     if (state.mode === 'exam') {
-      const answered = state.foundIds.size + state.examWrongIds.size;
+      const answered = state.foundIds.size + state.examWrongIds.size + state.skippedIds.size;
       if (answered === 0) return 100;
       return Math.round((state.foundIds.size / answered) * 100);
     }
@@ -348,6 +349,15 @@ export function createHud({ dom, state }) {
         ${hintItem}
       `;
     } else if (state.mode === 'exam') {
+      const showExamSkippedLegend = state.examStatus === 'finished' && state.skippedIds.size > 0;
+      const examSkippedItem = showExamSkippedLegend
+        ? `
+        <div class="legend-item">
+          <span class="legend-swatch legend-swatch--sm legend-swatch--skipped"></span>
+          <span class="legend-label--skipped">${escapeHtml(t('legend.skipped'))}</span>
+        </div>
+      `
+        : '';
       statusHtml = `
         <span class="legend-divider" aria-hidden="true">|</span>
         ${targetLegendItem}
@@ -359,6 +369,7 @@ export function createHud({ dom, state }) {
           <span class="legend-swatch legend-swatch--sm legend-swatch--missed"></span>
           <span class="legend-label--missed">${escapeHtml(t('legend.missed'))}</span>
         </div>
+        ${examSkippedItem}
       `;
     }
 
@@ -490,7 +501,9 @@ export function createHud({ dom, state }) {
 
     const total = isExamIdle ? filteredCount : state.roundPool.length;
     const found = state.foundIds.size;
-    const resolved = isExam ? found + state.examWrongIds.size : found + state.skippedIds.size;
+    const resolved = isExam
+      ? found + state.examWrongIds.size + state.skippedIds.size
+      : found + state.skippedIds.size;
     const remaining = Math.max(0, total - resolved);
     const acc = computeAccuracy();
     const pct = total === 0 ? 0 : Math.round((resolved / total) * 100);
@@ -584,11 +597,28 @@ export function createHud({ dom, state }) {
 
     const hasTarget = Boolean(state.currentTarget);
     const reverse = isReverseMode(state);
+    const skipSessionActive = rules.allowSkip && hasTarget && (!isExam || isExamRunning);
 
     if (dom.promptSkippedChip) {
       const showSkippedChip =
-        state.mode === 'practice' && hasTarget && state.everSkippedIds.has(state.currentTarget.id);
-      dom.promptSkippedChip.classList.toggle('is-hidden', !showSkippedChip);
+        skipSessionActive && state.everSkippedIds.has(state.currentTarget.id);
+      if (showSkippedChip) {
+        const isReviewPhase = state.queue.length === 0;
+        dom.promptSkippedChip.className = isReviewPhase
+          ? 'skipped-chip skipped-chip--review'
+          : 'skipped-chip';
+        if (isReviewPhase) {
+          dom.promptSkippedChip.textContent =
+            state.skippedQueue.length === 0
+              ? t('prompt.skippedLastChip')
+              : t('prompt.skippedReviewChip', { count: state.skippedQueue.length + 1 });
+        } else {
+          dom.promptSkippedChip.textContent = t('prompt.skippedChip');
+        }
+        dom.promptSkippedChip.classList.remove('is-hidden');
+      } else {
+        dom.promptSkippedChip.classList.add('is-hidden');
+      }
     }
 
     if (dom.promptKicker) {
@@ -605,18 +635,14 @@ export function createHud({ dom, state }) {
     dom.btnShowHint.classList.toggle('is-hidden', !rules.allowHint);
     dom.btnShowHint.disabled = !hasTarget || !rules.allowHint || state.isAdvancing;
 
-    const showRevisitSkipped =
-      state.mode === 'practice' &&
-      rules.allowSkip &&
-      hasTarget &&
-      state.skippedQueue.length > 0;
+    const showRevisitSkipped = skipSessionActive && state.skippedQueue.length > 0;
     if (dom.btnRevisitSkipped) {
       dom.btnRevisitSkipped.classList.toggle('is-hidden', !showRevisitSkipped);
       dom.btnRevisitSkipped.disabled = !showRevisitSkipped || state.isAdvancing;
-      dom.btnRevisitSkipped.setAttribute(
-        'aria-haspopup',
-        !reverse && state.skippedQueue.length > 1 ? 'menu' : 'false'
-      );
+      dom.btnRevisitSkipped.setAttribute('aria-haspopup', !reverse ? 'menu' : 'false');
+      dom.btnRevisitSkipped.title = reverse
+        ? t('prompt.revisitTooltipReverse')
+        : t('prompt.revisitTooltipFind');
     }
     if (dom.revisitSkippedLabel) {
       dom.revisitSkippedLabel.textContent = t('prompt.revisitSkippedBtn', {
@@ -627,9 +653,52 @@ export function createHud({ dom, state }) {
       closeSkippedPopover();
     }
 
-    dom.btnSkipItem.classList.toggle('is-hidden', !rules.allowSkip);
-    dom.btnSkipItem.disabled = !hasTarget || !rules.allowSkip || state.isAdvancing;
-    const isFinishingFinalExamItem = isExamRunning && state.isAdvancing && state.queue.length === 0;
+    const canDefer = state.queue.length > 0 || state.skippedQueue.length > 0;
+    dom.btnSkipItem.classList.toggle('is-hidden', !skipSessionActive);
+    dom.btnSkipItem.disabled = !skipSessionActive || !canDefer || state.isAdvancing;
+    dom.btnSkipItem.title = canDefer
+      ? t('prompt.deferBtnTitle')
+      : t('prompt.deferLastDisabledTitle');
+
+    const showGiveUp =
+      skipSessionActive &&
+      (state.everSkippedIds.has(state.currentTarget.id) ||
+        (state.queue.length === 0 && state.skippedQueue.length === 0));
+    if (dom.btnGiveUpItem) {
+      dom.btnGiveUpItem.classList.toggle('is-hidden', !showGiveUp);
+      dom.btnGiveUpItem.disabled = !showGiveUp || state.isAdvancing;
+      dom.btnGiveUpItem.title = isExam
+        ? t('prompt.giveUpExamTitle')
+        : t('prompt.giveUpPracticeTitle');
+    }
+    if (dom.giveUpLabel) {
+      dom.giveUpLabel.textContent = isExam
+        ? t('prompt.giveUpExamBtn')
+        : t('prompt.giveUpPracticeBtn');
+    }
+
+    const showFinishSkipped =
+      skipSessionActive && state.queue.length === 0 && state.skippedQueue.length > 0;
+    if (dom.btnFinishSkipped) {
+      const remainingSkippedCount = state.skippedQueue.length + 1;
+      dom.btnFinishSkipped.classList.toggle('is-hidden', !showFinishSkipped);
+      dom.btnFinishSkipped.classList.toggle('is-exam', isExam);
+      dom.btnFinishSkipped.disabled = !showFinishSkipped || state.isAdvancing;
+      dom.btnFinishSkipped.title = isExam
+        ? t('prompt.finishExamTitle', { count: remainingSkippedCount })
+        : t('prompt.finishPracticeTitle', { count: remainingSkippedCount });
+    }
+    if (dom.finishSkippedLabel) {
+      dom.finishSkippedLabel.textContent = isExam
+        ? t('prompt.finishExamBtn')
+        : t('prompt.finishPracticeBtn');
+    }
+
+    const isFinishingFinalExamItem =
+      isExamRunning &&
+      state.isAdvancing &&
+      state.queue.length === 0 &&
+      state.skippedQueue.length === 0;
     dom.btnAbortExam.classList.toggle('is-hidden', !isExamRunning || isFinishingFinalExamItem);
     dom.btnAbortExam.disabled = isFinishingFinalExamItem;
     dom.btnNewExam.classList.toggle('is-hidden', !isExamFinished);
@@ -932,7 +1001,9 @@ export function createHud({ dom, state }) {
       .join('');
 
     const missed = state.roundPool.filter((f) => state.missedIds.has(f.id));
-    const skipped = !isExam ? state.roundPool.filter((f) => state.everSkippedIds.has(f.id)) : [];
+    const skipped = isExam
+      ? state.roundPool.filter((f) => state.skippedIds.has(f.id))
+      : state.roundPool.filter((f) => state.everSkippedIds.has(f.id));
 
     if (missed.length > 0) {
       dom.summaryMissedSection.classList.remove('is-hidden');
@@ -991,11 +1062,13 @@ export function createHud({ dom, state }) {
         dom.summarySkippedCount.textContent = skipped.length;
         dom.summarySkippedList.innerHTML = skipped
           .map((f) => {
-            const unresolved = state.skippedIds.has(f.id);
+            const unresolved = isExam || state.skippedIds.has(f.id);
             const tagClass = unresolved ? 'is-unresolved' : 'is-resolved';
-            const tagLabel = unresolved
-              ? t('summary.skippedUnresolved')
-              : t('summary.skippedResolved');
+            const tagLabel = isExam
+              ? t('exam.skippedBlankTag')
+              : unresolved
+                ? t('summary.skippedUnresolved')
+                : t('summary.skippedResolved');
             return `
               <div class="skipped-row">
                 <div class="skipped-row-main">

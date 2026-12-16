@@ -128,7 +128,7 @@ export function getEffectiveRules(state) {
       uniformColor: tier.uniformColor,
       allowHint: false,
       autoHintAfter: null,
-      allowSkip: false,
+      allowSkip: true,
       maxAttempts: 1,
       showSolvedTooltip: false,
       secPerItem: tier.secPerItem,

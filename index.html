@@ -232,7 +232,15 @@
           </div>
           <button id="btn-skip-item" type="button" class="btn btn--secondary">
             <svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#icon-skip-forward"></use></svg>
-            <span data-i18n="prompt.skipBtn">Kihagyás</span>
+            <span data-i18n="prompt.deferBtn">Későbbre</span>
+          </button>
+          <button id="btn-give-up-item" type="button" class="btn btn--give-up is-hidden">
+            <svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#icon-x-circle"></use></svg>
+            <span id="give-up-label">Feladás</span>
+          </button>
+          <button id="btn-finish-skipped" type="button" class="btn btn--finish-skipped is-hidden">
+            <svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#icon-check-circle"></use></svg>
+            <span id="finish-skipped-label">Kör befejezése</span>
           </button>
           <button id="btn-abort-exam" type="button" class="btn btn--ghost-danger is-hidden" data-i18n="exam.abortBtn">
             Megszakítás
@@ -732,8 +740,8 @@
       <div class="modal-body">
         <div class="shortcuts-list">
           <div class="shortcut-row"><kbd>H</kbd><span data-i18n="shortcuts.hint">Tipp megjelenítése (Gyakorló mód)</span></div>
-          <div class="shortcut-row"><kbd>S</kbd><span data-i18n="shortcuts.skip">Aktuális elem kihagyása (Gyakorló mód)</span></div>
-          <div class="shortcut-row"><kbd>B</kbd><span data-i18n="shortcuts.revisit">Vissza az utolsó kihagyott elemre (Gyakorló mód)</span></div>
+          <div class="shortcut-row"><kbd>S</kbd><span data-i18n="shortcuts.skip">Aktuális elem félretétele későbbre</span></div>
+          <div class="shortcut-row"><kbd>B</kbd><span data-i18n="shortcuts.revisit">Visszaugrás / léptetés a kihagyott elemek között</span></div>
           <div class="shortcut-row"><kbd>F</kbd><span data-i18n="shortcuts.focus">Visszaugrás a megjelölt elemre (Mi ez? mód)</span></div>
           <div class="shortcut-row"><kbd>1</kbd>–<kbd>4</kbd><span data-i18n="shortcuts.choices">1–4. válasz kiválasztása (Feleletválasztós)</span></div>
           <div class="shortcut-row"><kbd>+</kbd> / <kbd>-</kbd> / <kbd>0</kbd><span data-i18n="shortcuts.zoom">Nagyítás / kicsinyítés / alapnézet</span></div>

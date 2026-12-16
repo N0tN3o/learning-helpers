@@ -268,12 +268,15 @@ export function createMapView({
     );
   }
 
-  function isPracticeSkipped(f) {
+  function isRoundSkipped(f) {
+    const roundFinished =
+      (state.mode === 'practice' && !state.currentTarget) ||
+      (state.mode === 'exam' && state.examStatus === 'finished');
     return (
-      state.mode === 'practice' &&
-      !state.currentTarget &&
+      roundFinished &&
       state.skippedIds.has(f.id) &&
-      !state.foundIds.has(f.id)
+      !state.foundIds.has(f.id) &&
+      !state.examWrongIds.has(f.id)
     );
   }
 
@@ -387,7 +390,7 @@ export function createMapView({
       .classed('dimmed-feature', (d) => dimUnmatched && !matchesFilter(state, d))
       .classed('correct-found', (d) => isQuiz && state.foundIds.has(d.id) && !isReverseTarget(d))
       .classed('exam-missed', (d) => isExamMissed(d))
-      .classed('practice-skipped', (d) => isPracticeSkipped(d))
+      .classed('practice-skipped', (d) => isRoundSkipped(d))
       .classed('reverse-target', (d) => isReverseTarget(d))
       .classed(
         'hint-pulse',
@@ -412,7 +415,7 @@ export function createMapView({
       const isRev = isReverseTarget(d);
       const isFound = isQuiz && state.foundIds.has(d.id) && !isRev;
       const isMissed = isExamMissed(d);
-      const isSkipped = isPracticeSkipped(d);
+      const isSkipped = isRoundSkipped(d);
       const isHint =
         isQuiz &&
         !reverseActive &&
@@ -445,7 +448,7 @@ export function createMapView({
       const isRev = isReverseTarget(d);
       const isFound = isQuiz && state.foundIds.has(d.id) && !isRev;
       const isMissed = isExamMissed(d);
-      const isSkipped = isPracticeSkipped(d);
+      const isSkipped = isRoundSkipped(d);
       const isHint =
         isQuiz &&
         !reverseActive &&

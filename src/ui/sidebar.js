@@ -104,6 +104,7 @@ export function createSidebar({ dom, state, onFilterChange, onStudySelect }) {
       const chips = [
         { text: t('exam.ruleOneTry'), strict: true },
         { text: t('exam.ruleNoHint'), strict: true },
+        { text: t('exam.ruleSkipAllowed'), strict: false },
         {
           text: tier.uniformColor ? t('exam.ruleMonochrome') : t('exam.ruleColored'),
           strict: tier.uniformColor,

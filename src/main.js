@@ -727,10 +727,11 @@ function bindEvents() {
     if (lower === 's') {
       if (e.repeat) return;
       if (
-        state.mode === 'practice' &&
+        (state.mode === 'practice' || isExamRunning(state)) &&
         getEffectiveRules(state).allowSkip &&
         state.currentTarget &&
-        !state.isAdvancing
+        !state.isAdvancing &&
+        (state.queue.length > 0 || state.skippedQueue.length > 0)
       ) {
         e.preventDefault();
         hud.closeSkippedPopover();
@@ -742,7 +743,7 @@ function bindEvents() {
     if (lower === 'b') {
       if (e.repeat) return;
       if (
-        state.mode === 'practice' &&
+        (state.mode === 'practice' || isExamRunning(state)) &&
         getEffectiveRules(state).allowSkip &&
         state.skippedQueue.length > 0 &&
         state.currentTarget &&
@@ -1099,9 +1100,11 @@ function bindEvents() {
   });
 
   dom.btnRevisitSkipped.addEventListener('click', () => {
-    if (state.mode !== 'practice' || !getEffectiveRules(state).allowSkip) return;
+    if ((state.mode !== 'practice' && !isExamRunning(state)) || !getEffectiveRules(state).allowSkip) {
+      return;
+    }
     if (state.skippedQueue.length === 0 || state.isAdvancing) return;
-    if (isReverseMode(state) || state.skippedQueue.length === 1) {
+    if (isReverseMode(state)) {
       hud.closeSkippedPopover();
       quizEngine.revisitSkippedItem();
     } else {
@@ -1119,6 +1122,27 @@ function bindEvents() {
   dom.btnSkipItem.addEventListener('click', () => {
     hud.closeSkippedPopover();
     quizEngine.skipCurrentItem();
+  });
+
+  dom.btnGiveUpItem.addEventListener('click', () => {
+    hud.closeSkippedPopover();
+    quizEngine.giveUpCurrentItem();
+  });
+
+  dom.btnFinishSkipped.addEventListener('click', () => {
+    if ((state.mode !== 'practice' && !isExamRunning(state)) || !getEffectiveRules(state).allowSkip) {
+      return;
+    }
+    if (!state.currentTarget || state.isAdvancing) return;
+    if (state.queue.length > 0 || state.skippedQueue.length === 0) return;
+
+    const count = state.skippedQueue.length + 1;
+    const confirmKey =
+      state.mode === 'exam' ? 'confirm.finishExamSkipped' : 'confirm.finishPracticeSkipped';
+    if (!window.confirm(t(confirmKey, { count }))) return;
+
+    hud.closeSkippedPopover();
+    quizEngine.finishRemainingSkipped();
   });
   dom.btnResetStorage.addEventListener('click', () => resetAllSavedData());
 
@@ -1154,8 +1178,19 @@ function bindEvents() {
   });
 
   dom.btnPracticeSkipped.addEventListener('click', () => {
-    const skipped = state.roundPool.filter((f) => state.everSkippedIds.has(f.id));
+    const isExam = state.mode === 'exam';
+    const skipped = state.roundPool.filter((f) =>
+      isExam ? state.skippedIds.has(f.id) : state.everSkippedIds.has(f.id)
+    );
     if (skipped.length === 0) return;
+
+    if (isExam) {
+      state.mode = 'practice';
+      hud.setModeUI('practice');
+      sidebar.renderDifficultyControls();
+      syncControlsFromState();
+      persistSettings();
+    }
     quizEngine.startNewRound(skipped, { isPracticeSkipped: true });
   });
 
