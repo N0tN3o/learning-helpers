@@ -27,7 +27,7 @@ export function createMapView({
     .line()
     .x((d) => d[0])
     .y((d) => d[1])
-    .curve(d3.curveCardinalClosed.tension(0.65));
+    .curve(d3.curveCatmullRomClosed.alpha(0.5));
 
   const openLine = d3
     .line()
