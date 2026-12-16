@@ -1,10 +1,18 @@
 import { t } from '../i18n/index.js';
-import { getFilteredFeatures } from '../state/store.js';
+import { getFilteredFeatures, isSubsetFilterActive } from '../state/store.js';
 import { playSound } from '../utils/audio.js';
 import { escapeHtml } from '../utils/text.js';
 
 export function createHud({ dom, state }) {
   let toastTimer = null;
+
+  function canHover() {
+    return (
+      typeof window === 'undefined' ||
+      typeof window.matchMedia !== 'function' ||
+      window.matchMedia('(hover: hover)').matches
+    );
+  }
 
   function getCategoryLabel(feature) {
     const pack = state.pack;
@@ -15,10 +23,9 @@ export function createHud({ dom, state }) {
   }
 
   function computeAccuracy() {
-    if (state.totalClicks === 0) {
-      return state.skippedIds.size > 0 ? 0 : 100;
-    }
-    return Math.round((state.correctClicks / state.totalClicks) * 100);
+    const denom = state.totalClicks + state.skippedIds.size;
+    if (denom === 0) return 100;
+    return Math.round((state.correctClicks / denom) * 100);
   }
 
   function renderCategoryLegendSwatch(cat) {
@@ -43,19 +50,16 @@ export function createHud({ dom, state }) {
     }
 
     if (cat.pattern === 'hatch') {
-      return '<span class="legend-swatch legend-swatch--osfold"></span>';
+      return `<span class="legend-swatch legend-swatch--hatch" style="border-color:${cat.stroke}99"></span>`;
     }
 
     return `<span class="legend-swatch" style="background:${cat.color}6b;border-color:${cat.stroke}b3"></span>`;
   }
 
-  function renderPackHeaderAndLegend() {
+  function renderLegend() {
     const pack = state.pack;
-    document.title = `${pack.title} — ${pack.subtitle}`;
-    if (dom.brandTitle) dom.brandTitle.textContent = pack.title;
-    if (dom.brandSubtitle) dom.brandSubtitle.textContent = pack.subtitle;
-
     if (!dom.legendList) return;
+
     const catHtml = pack.categoryOrder
       .map((cid) => {
         const cat = pack.categories[cid];
@@ -68,18 +72,42 @@ export function createHud({ dom, state }) {
       })
       .join('');
 
-    dom.legendList.innerHTML = `
-      ${catHtml}
-      <span class="legend-divider" aria-hidden="true">|</span>
-      <div class="legend-item">
-        <span class="legend-swatch legend-swatch--sm legend-swatch--found"></span>
-        <span class="legend-label--found">${escapeHtml(t('legend.found'))}</span>
-      </div>
-      <div class="legend-item">
-        <span class="legend-swatch legend-swatch--sm legend-swatch--hint"></span>
-        <span class="legend-label--hint">${escapeHtml(t('legend.hint'))}</span>
-      </div>
-    `;
+    const quizStatusHtml =
+      state.mode === 'quiz'
+        ? `
+          <span class="legend-divider" aria-hidden="true">|</span>
+          <div class="legend-item">
+            <span class="legend-swatch legend-swatch--sm legend-swatch--found"></span>
+            <span class="legend-label--found">${escapeHtml(t('legend.found'))}</span>
+          </div>
+          <div class="legend-item">
+            <span class="legend-swatch legend-swatch--sm legend-swatch--hint"></span>
+            <span class="legend-label--hint">${escapeHtml(t('legend.hint'))}</span>
+          </div>
+        `
+        : '';
+
+    dom.legendList.innerHTML = `${catHtml}${quizStatusHtml}`;
+  }
+
+  function renderZoomPills() {
+    if (!dom.zoomPillsBar) return;
+    const views = Array.isArray(state.pack.regionViews) ? state.pack.regionViews : [];
+    dom.zoomPillsBar.innerHTML = views
+      .map((v, idx) => {
+        const active = idx === 0;
+        return `<button type="button" data-region="${escapeHtml(v.id)}" class="zoom-pill${active ? ' is-active' : ''}" aria-pressed="${String(active)}">${escapeHtml(v.label)}</button>`;
+      })
+      .join('');
+  }
+
+  function renderPackHeaderAndLegend() {
+    const pack = state.pack;
+    document.title = `${pack.title} — ${pack.subtitle}`;
+    if (dom.brandTitle) dom.brandTitle.textContent = pack.title;
+    if (dom.brandSubtitle) dom.brandSubtitle.textContent = pack.subtitle;
+    renderLegend();
+    renderZoomPills();
   }
 
   function renderPromptShapeIcon(feature, cat) {
@@ -97,6 +125,24 @@ export function createHud({ dom, state }) {
     return `<svg style="color:${cat.color}" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7" /></svg>`;
   }
 
+  function getActiveScopeLabel() {
+    if (state.mode === 'quiz' && state.practiceSubsetIds) {
+      return t('scope.practiceMissed', { count: state.practiceSubsetIds.size });
+    }
+    const parts = [];
+    if (state.activeDeck) {
+      parts.push(t('scope.deck', { name: state.activeDeck.name }));
+    }
+    if (state.selectedCat !== 'all') {
+      const cat = state.pack.categories[state.selectedCat];
+      if (cat) parts.push(cat.short || cat.label);
+    }
+    if (state.selectedContinent !== 'all') {
+      parts.push(state.selectedContinent);
+    }
+    return parts.join(' • ');
+  }
+
   function updateHUD() {
     const pack = state.pack;
     const total = state.roundPool.length;
@@ -111,6 +157,7 @@ export function createHud({ dom, state }) {
     dom.statAccuracy.textContent = `${acc}%`;
     dom.statStreak.textContent = state.streak;
     dom.progressFill.style.width = `${pct}%`;
+    dom.progressTrack.setAttribute('aria-valuenow', String(pct));
     dom.filteredCountBadge.textContent = t('sidebar.filteredCount', {
       count: getFilteredFeatures(state).length,
     });
@@ -121,6 +168,26 @@ export function createHud({ dom, state }) {
     if (dom.lifetimeBestStreak) {
       dom.lifetimeBestStreak.textContent = state.lifetime.bestStreak;
     }
+    if (dom.lifetimeBestAccuracy) {
+      dom.lifetimeBestAccuracy.textContent = `${state.lifetime.bestAccuracy}%`;
+    }
+
+    const scopeLabel = getActiveScopeLabel();
+    if (scopeLabel) {
+      dom.promptScopeChip.textContent = scopeLabel;
+      dom.promptScopeChip.title = scopeLabel;
+      dom.promptScopeChip.classList.remove('is-hidden');
+    } else {
+      dom.promptScopeChip.classList.add('is-hidden');
+    }
+
+    const hasTarget = Boolean(state.currentTarget);
+    dom.btnShowHint.disabled = !hasTarget;
+    dom.btnSkipItem.disabled = !hasTarget;
+
+    const roundFinished = total > 0 && !hasTarget;
+    dom.btnReopenSummary.classList.toggle('is-hidden', !roundFinished);
+    dom.btnClearFilters.classList.toggle('is-hidden', !(total === 0 && isSubsetFilterActive(state)));
 
     if (!state.currentTarget) {
       dom.promptTargetName.textContent =
@@ -147,6 +214,23 @@ export function createHud({ dom, state }) {
     }
 
     dom.promptShapeIcon.innerHTML = renderPromptShapeIcon(target, cat);
+  }
+
+  function showStudyDetail(feature) {
+    if (!feature || !dom.studyDetailCard) return;
+    const cat = state.pack.categories[feature.cat];
+    dom.studyDetailCat.textContent = getCategoryLabel(feature);
+    dom.studyDetailCat.className = `badge ${cat.badgeClass}`;
+    dom.studyDetailContinent.textContent = feature.continent;
+    dom.studyDetailName.textContent = feature.name;
+    dom.studyDetailNote.textContent = feature.note || '';
+    dom.studyDetailCard.classList.remove('is-hidden');
+  }
+
+  function hideStudyDetail() {
+    if (dom.studyDetailCard) {
+      dom.studyDetailCard.classList.add('is-hidden');
+    }
   }
 
   function showToast(type, title, sub = '', duration = 2200) {
@@ -184,6 +268,7 @@ export function createHud({ dom, state }) {
     const allowTooltip =
       show &&
       f &&
+      canHover() &&
       (state.mode === 'study' || (state.mode === 'quiz' && state.foundIds.has(f.id)));
     if (!allowTooltip) {
       dom.mapTooltip.classList.add('is-hidden');
@@ -219,7 +304,7 @@ export function createHud({ dom, state }) {
           <div class="breakdown-row">
             <span class="breakdown-label">
               <span class="cat-swatch" style="background:${cat.color}"></span>
-              ${escapeHtml(cat.label)}
+              <span class="truncate">${escapeHtml(cat.label)}</span>
             </span>
             <span class="${scoreClass}">${first} / ${inRound.length} (${pct}%)</span>
           </div>
@@ -237,7 +322,7 @@ export function createHud({ dom, state }) {
         .map(
           (f) => `
           <div class="missed-row">
-            <span class="missed-name">${escapeHtml(f.name)}</span>
+            <span class="missed-name truncate" title="${escapeHtml(f.name)}">${escapeHtml(f.name)}</span>
             <span class="missed-cat">${escapeHtml(pack.categories[f.cat].short)}</span>
           </div>
         `
@@ -263,7 +348,9 @@ export function createHud({ dom, state }) {
   function setModeUI(mode) {
     const isQuiz = mode === 'quiz';
     dom.btnModeQuiz.classList.toggle('is-active', isQuiz);
+    dom.btnModeQuiz.setAttribute('aria-pressed', String(isQuiz));
     dom.btnModeStudy.classList.toggle('is-active', !isQuiz);
+    dom.btnModeStudy.setAttribute('aria-pressed', String(!isQuiz));
 
     dom.promptBanner.classList.toggle('is-hidden', !isQuiz);
     dom.statsBar.classList.toggle('is-hidden', !isQuiz);
@@ -271,12 +358,16 @@ export function createHud({ dom, state }) {
     dom.studyBanner.classList.toggle('is-hidden', isQuiz);
     dom.studyListSection.classList.toggle('is-hidden', isQuiz);
     dom.mapTooltip.classList.add('is-hidden');
+    if (isQuiz) hideStudyDetail();
+    renderLegend();
   }
 
   return {
     getCategoryLabel,
     renderPackHeaderAndLegend,
     updateHUD,
+    showStudyDetail,
+    hideStudyDetail,
     showToast,
     moveTooltip,
     handleFeatureHover,

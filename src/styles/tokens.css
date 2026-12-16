@@ -7,7 +7,7 @@
   --panel-bg: #ffffff;
   --surface-subtle: #f8fafc;
   --surface-muted: #f1f5f9;
-  --surface-glass: rgba(255, 255, 255, 0.95);
+  --surface-glass: rgba(255, 255, 255, 0.96);
   --border-subtle: #e2e8f0;
   --border-strong: #cbd5e1;
 
@@ -37,7 +37,6 @@
   --emerald-50: #ecfdf5;
   --emerald-200: #a7f3d0;
   --emerald-500: #10b981;
-  --emerald-600: #059669;
   --emerald-700: #047857;
   --emerald-800: #065f46;
   --solved-fill: #2f9e66;
@@ -82,17 +81,6 @@
   --country-stroke: #cbd5e1;
   --graticule-stroke: rgba(100, 116, 139, 0.14);
 
-  /* Feature Category Palette */
-  --cat-vulkan: #c2415c;
-  --cat-osfold: #7e649c;
-  --cat-osfold-stroke: #684f87;
-  --cat-rog: #b36a3c;
-  --cat-rog-stroke: #854924;
-  --cat-lanc: #3f7fa1;
-  --cat-lanc-stroke: #2c6280;
-  --cat-siksag: #d9b44a;
-  --cat-siksag-stroke: #b08d2a;
-
   /* Radii */
   --radius-sm: 0.25rem;
   --radius-md: 0.5rem;
@@ -108,10 +96,13 @@
   --shadow-xl: 0 20px 25px -5px rgba(15, 23, 42, 0.14), 0 8px 10px -6px rgba(15, 23, 42, 0.06);
   --shadow-2xl: 0 25px 50px -12px rgba(15, 23, 42, 0.28);
 
-  /* Z-index layers */
+  /* Strict Z-index Ladder */
   --z-overlay: 10;
+  --z-loading: 12;
+  --z-backdrop: 15;
   --z-sidebar: 20;
   --z-header: 30;
   --z-tooltip: 40;
   --z-modal: 50;
+  --z-toast: 60;
 }

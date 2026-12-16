@@ -1,7 +1,6 @@
 import * as d3 from 'd3';
 import * as topojson from 'topojson-client';
 import { t } from '../i18n/index.js';
-import { getFeatureCenter } from '../utils/geo.js';
 import { isSubsetFilterActive, matchesFilter } from '../state/store.js';
 
 const MAP_WIDTH = 1000;
@@ -40,30 +39,39 @@ export function createMapView({
     .attr('viewBox', `0 0 ${MAP_WIDTH} ${MAP_HEIGHT}`)
     .attr('preserveAspectRatio', 'xMidYMid meet');
 
-  // Diagonal hatch SVG pattern for categories with pattern: 'hatch'
   const defs = dom.svg.append('defs');
-  const hatch = defs
-    .append('pattern')
-    .attr('id', 'shield-hatch')
-    .attr('width', 7)
-    .attr('height', 7)
-    .attr('patternUnits', 'userSpaceOnUse')
-    .attr('patternTransform', 'rotate(45)');
-  hatch
-    .append('rect')
-    .attr('width', 7)
-    .attr('height', 7)
-    .attr('fill', '#7e649c')
-    .attr('fill-opacity', 0.35);
-  hatch
-    .append('line')
-    .attr('x1', 0)
-    .attr('y1', 0)
-    .attr('x2', 0)
-    .attr('y2', 7)
-    .attr('stroke', '#684f87')
-    .attr('stroke-opacity', 0.75)
-    .attr('stroke-width', 1.8);
+
+  function ensureHatchPatterns(activePack) {
+    defs.selectAll('pattern.cat-hatch-pattern').remove();
+    Object.values(activePack.categories || {}).forEach((cat) => {
+      if (cat.pattern !== 'hatch') return;
+      const pat = defs
+        .append('pattern')
+        .attr('class', 'cat-hatch-pattern')
+        .attr('id', `hatch-${cat.id}`)
+        .attr('width', 7)
+        .attr('height', 7)
+        .attr('patternUnits', 'userSpaceOnUse')
+        .attr('patternTransform', 'rotate(45)');
+      pat
+        .append('rect')
+        .attr('width', 7)
+        .attr('height', 7)
+        .attr('fill', cat.color)
+        .attr('fill-opacity', 0.35);
+      pat
+        .append('line')
+        .attr('x1', 0)
+        .attr('y1', 0)
+        .attr('x2', 0)
+        .attr('y2', 7)
+        .attr('stroke', cat.stroke || cat.color)
+        .attr('stroke-opacity', 0.75)
+        .attr('stroke-width', 1.8);
+    });
+  }
+
+  ensureHatchPatterns(currentPack);
 
   const mapGroup = dom.svg.append('g').attr('id', 'map-zoom-layer');
 
@@ -81,9 +89,19 @@ export function createMapView({
     .attr('class', 'graticule')
     .attr('d', geoPath);
 
+  function setActiveZoomPill(key) {
+    if (!dom.zoomPillsBar) return;
+    dom.zoomPillsBar.querySelectorAll('.zoom-pill').forEach((btn) => {
+      const active = btn.dataset.region === key;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-pressed', String(active));
+    });
+  }
+
   function updateZoomDependentStyles() {
     const k = state.currentZoomK;
-    const invScale = 1 / Math.pow(k, 0.72);
+    // Scale point markers close to constant screen size so hit circles don't swallow neighbors at high zoom
+    const invScale = 1 / Math.pow(k, 0.88);
 
     featuresRoot.selectAll('.feature-marker-group').each(function (d) {
       const [px, py] = projection(d.coords);
@@ -100,36 +118,40 @@ export function createMapView({
 
     featuresRoot
       .selectAll('.feature-line-hit')
-      .style('stroke-width', `${Math.max(3.5, 14 / Math.pow(k, 0.72))}px`);
+      .style('stroke-width', `${Math.max(3.5, 12 / Math.pow(k, 0.78))}px`);
   }
 
   const zoom = d3
     .zoom()
     .scaleExtent([1, 22])
     .translateExtent([
-      [-150, -90],
-      [MAP_WIDTH + 150, MAP_HEIGHT + 90],
+      [-150, -100],
+      [MAP_WIDTH + 150, MAP_HEIGHT + 150],
     ])
+    .on('start', () => {
+      onFeatureHover(null, null, false);
+    })
     .on('zoom', (event) => {
       mapGroup.attr('transform', event.transform);
       state.currentZoomK = event.transform.k;
+      if (event.sourceEvent) {
+        setActiveZoomPill(null);
+      }
       updateZoomDependentStyles();
     });
 
-  dom.svg.call(zoom);
+  // Disable double-click zoom so rapid quiz clicks don't jump the viewport
+  dom.svg.call(zoom).on('dblclick.zoom', null);
 
-  function setActiveZoomPill(key) {
-    dom.zoomPills.forEach((btn) => {
-      btn.classList.toggle('is-active', btn.dataset.region === key);
-    });
-  }
+  dom.svg.on('click', () => {
+    onFeatureHover(null, null, false);
+  });
 
-  function zoomToLonLat(lon, lat, scale = 1.05, duration = 600) {
+  function zoomToProjected(px, py, scale = 1.05, duration = 600) {
     if (scale <= 1.06) {
       dom.svg.transition().duration(duration).call(zoom.transform, d3.zoomIdentity);
       return;
     }
-    const [px, py] = projection([lon, lat]);
     const tx = MAP_WIDTH / 2 - px * scale;
     const ty = MAP_HEIGHT / 2 - py * scale;
     dom.svg
@@ -138,32 +160,63 @@ export function createMapView({
       .call(zoom.transform, d3.zoomIdentity.translate(tx, ty).scale(scale));
   }
 
+  function zoomToLonLat(lon, lat, scale = 1.05, duration = 600) {
+    if (scale <= 1.06) {
+      dom.svg.transition().duration(duration).call(zoom.transform, d3.zoomIdentity);
+      return;
+    }
+    const [px, py] = projection([lon, lat]);
+    zoomToProjected(px, py, scale, duration);
+  }
+
   function zoomToRegion(regionKey) {
-    const view = currentPack.regionViews[regionKey];
+    const views = Array.isArray(currentPack.regionViews) ? currentPack.regionViews : [];
+    const view = views.find((v) => v.id === regionKey);
     if (!view) return;
     setActiveZoomPill(regionKey);
     zoomToLonLat(view.lon, view.lat, view.scale, 650);
   }
 
   function zoomToFeature(feature) {
-    const [lon, lat] = getFeatureCenter(feature);
-    let scale = 3.2;
-    if (feature.type === 'point') {
-      scale = feature.id === 'v-mauna-loa' || feature.id === 'v-mauna-kea' ? 10 : 6.0;
-    } else if (feature.type === 'line') {
-      const len = feature._length || 0;
-      if (len < 6) scale = 7.5;
-      else if (len < 18) scale = 4.6;
-      else scale = 3.0;
-    } else if (feature._area < 2.0) {
-      scale = 11.5;
-    } else if (feature._area < 12) {
-      scale = 6.5;
-    } else if (feature._area > 140) {
-      scale = 2.1;
-    }
     setActiveZoomPill(null);
-    zoomToLonLat(lon, lat, scale, 650);
+
+    if (feature.type === 'point') {
+      const [px, py] = projection(feature.coords);
+      let nearest = Infinity;
+      for (const other of state.features) {
+        if (other.id === feature.id || other.type !== 'point') continue;
+        const [ox, oy] = projection(other.coords);
+        const dist = Math.hypot(px - ox, py - oy);
+        if (dist < nearest) nearest = dist;
+      }
+      let scale = 5.5;
+      if (nearest < 4.5) scale = 12;
+      else if (nearest < 10) scale = 9.5;
+      else if (nearest < 20) scale = 7;
+      zoomToProjected(px, py, scale, 650);
+      return;
+    }
+
+    const pts = feature.coords.map((c) => projection(c));
+    let minX = Infinity;
+    let maxX = -Infinity;
+    let minY = Infinity;
+    let maxY = -Infinity;
+    for (const [x, y] of pts) {
+      if (x < minX) minX = x;
+      if (x > maxX) maxX = x;
+      if (y < minY) minY = y;
+      if (y > maxY) maxY = y;
+    }
+
+    const cx = (minX + maxX) / 2;
+    const cy = (minY + maxY) / 2;
+    const w = Math.max(maxX - minX, 4);
+    const h = Math.max(maxY - minY, 4);
+    const fitScale = Math.min((0.62 * MAP_WIDTH) / w, (0.62 * MAP_HEIGHT) / h);
+    const scale = Math.min(15, Math.max(1.8, fitScale));
+
+    zoomToProjected(cx, cy, scale, 650);
   }
 
   function zoomIn() {
@@ -181,10 +234,14 @@ export function createMapView({
     dom.svg.transition().duration(500).call(zoom.transform, d3.zoomIdentity);
   }
 
+  function getNormalizedSliderT() {
+    return Math.min(1, Math.max(0, (state.baseOpacity - 0.15) / 0.6));
+  }
+
   function getFeatureFill(f) {
     if (state.mode === 'quiz' && state.foundIds.has(f.id)) return '#2f9e66';
     const cat = currentPack.categories[f.cat];
-    if (cat?.pattern === 'hatch') return 'url(#shield-hatch)';
+    if (cat?.pattern === 'hatch') return `url(#hatch-${cat.id})`;
     if (f.subcat && currentPack.subcategories?.[f.subcat]?.color) {
       return currentPack.subcategories[f.subcat].color;
     }
@@ -192,7 +249,9 @@ export function createMapView({
   }
 
   function getFeatureStroke(f, isHovered = false) {
-    if (state.mode === 'quiz' && state.foundIds.has(f.id)) return '#1e784b';
+    if (state.mode === 'quiz' && state.foundIds.has(f.id)) {
+      return f.type === 'point' ? '#ffffff' : '#1e784b';
+    }
     if (f.type === 'point') return '#ffffff';
     if (f.type === 'line') {
       if (isHovered) return '#0f172a';
@@ -204,23 +263,23 @@ export function createMapView({
 
   function getFeatureStrokeOpacity(f, isHovered = false) {
     if (f.type === 'point') return 1;
-    if (f.type === 'line') return isHovered ? 1 : 0.88;
+    if (f.type === 'line') {
+      if (isHovered) return 1;
+      return 0.48 + getNormalizedSliderT() * 0.52;
+    }
     if (isHovered) return 0.92;
-    if (currentPack.categories[f.cat]?.pattern === 'hatch') return 0.55;
-    if (f.cat === 'siksag') return 0.62;
-    return 0.65;
+    return currentPack.categories[f.cat]?.strokeOpacity ?? 0.65;
   }
 
   function getFeatureOpacity(f, isHovered = false) {
-    if (f.type === 'point') return isHovered ? 1.0 : 0.88;
+    if (f.type === 'point') {
+      if (isHovered) return 1.0;
+      return 0.54 + getNormalizedSliderT() * 0.46;
+    }
     if (state.mode === 'quiz' && state.foundIds.has(f.id)) return isHovered ? 0.68 : 0.52;
 
-    const ratio = state.baseOpacity / 0.34;
-    let base = 0.34;
-    if (currentPack.categories[f.cat]?.pattern === 'hatch') base = 0.25 * ratio;
-    else if (f.cat === 'siksag') base = 0.32 * ratio;
-    else base = 0.34 * ratio;
-
+    const catScale = currentPack.categories[f.cat]?.opacityScale ?? 1;
+    let base = state.baseOpacity * catScale;
     if (isHovered) base += 0.18;
     return Math.min(0.92, Math.max(0.1, base));
   }
@@ -256,16 +315,16 @@ export function createMapView({
         state.currentTarget &&
         state.currentTarget.id === d.id;
       const isStudySel = state.mode === 'study' && state.selectedStudyId === d.id;
-      const isHovered = state.hoveredId === d.id;
+      const isHovered = state.hoveredId === d.id && !isDim;
 
       g.classed('dimmed-feature', isDim);
       g.select('.feature-line')
-        .classed('is-hovered', isHovered && !isDim)
+        .classed('is-hovered', isHovered)
         .classed('correct-found-line', isFound)
         .classed('hint-pulse-line', isHint)
         .classed('study-selected-line', isStudySel)
-        .attr('stroke', getFeatureStroke(d, isHovered && !isDim))
-        .attr('stroke-opacity', isFound ? 0.95 : getFeatureStrokeOpacity(d, isHovered && !isDim));
+        .attr('stroke', getFeatureStroke(d, isHovered))
+        .attr('stroke-opacity', isFound ? 0.96 : getFeatureStrokeOpacity(d, isHovered));
     });
 
     featuresRoot.selectAll('.feature-marker-group').each(function (d) {
@@ -278,6 +337,7 @@ export function createMapView({
         state.currentTarget &&
         state.currentTarget.id === d.id;
       const isStudySel = state.mode === 'study' && state.selectedStudyId === d.id;
+      const isHovered = state.hoveredId === d.id && !isDim;
 
       g.classed('dimmed-feature', isDim);
       g.select('.feature-marker-shape')
@@ -285,7 +345,7 @@ export function createMapView({
         .classed('hint-pulse', isHint)
         .classed('study-selected', isStudySel)
         .attr('fill', getFeatureFill(d))
-        .attr('fill-opacity', isFound ? 0.94 : 0.88)
+        .attr('fill-opacity', isFound ? 0.94 : getFeatureOpacity(d, isHovered))
         .attr('stroke', isHint ? '#86198f' : '#ffffff');
     });
   }
@@ -331,9 +391,10 @@ export function createMapView({
   }
 
   function renderLineFeatures(layer, lines) {
+    const sorted = lines.slice().sort((a, b) => b._length - a._length);
     const groups = layer
       .selectAll('g.feature-line-group')
-      .data(lines, (d) => d.id)
+      .data(sorted, (d) => d.id)
       .enter()
       .append('g')
       .attr('class', 'feature-line-group')
@@ -388,25 +449,39 @@ export function createMapView({
         event.stopPropagation();
         onFeatureClick(d, event);
       })
-      .on('mouseenter', (event, d) => onFeatureHover(d, event, true))
+      .on('mouseenter', function (event, d) {
+        state.hoveredId = d.id;
+        d3.select(this)
+          .select('.feature-marker-shape')
+          .attr('fill-opacity', getFeatureOpacity(d, true));
+        onFeatureHover(d, event, true);
+      })
       .on('mousemove', (event) => onTooltipMove(event))
-      .on('mouseleave', () => onFeatureHover(null, null, false));
+      .on('mouseleave', function (_event, d) {
+        state.hoveredId = null;
+        const isFound = state.mode === 'quiz' && state.foundIds.has(d.id);
+        d3.select(this)
+          .select('.feature-marker-shape')
+          .attr('fill-opacity', isFound ? 0.94 : getFeatureOpacity(d, false));
+        onFeatureHover(null, null, false);
+      });
 
     groups
       .filter((d) => d.islandRing)
       .append('circle')
       .attr('class', 'island-ring')
-      .attr('r', 12);
+      .attr('r', 10.5);
 
-    groups.append('circle').attr('r', 15).attr('fill', 'transparent');
+    // Compact hit target (scaled near-constant in screen space so close volcanoes stay individually clickable)
+    groups.append('circle').attr('r', 9.5).attr('fill', 'transparent');
 
     if (markerShape === 'circle') {
       groups
         .append('circle')
         .attr('class', 'feature-marker-shape')
-        .attr('r', 6.5)
+        .attr('r', 6.2)
         .attr('fill', (d) => getFeatureFill(d))
-        .attr('fill-opacity', 0.88)
+        .attr('fill-opacity', (d) => getFeatureOpacity(d, false))
         .attr('stroke', '#ffffff')
         .attr('stroke-width', 1.8);
 
@@ -421,18 +496,18 @@ export function createMapView({
       groups
         .append('polygon')
         .attr('class', 'feature-marker-shape')
-        .attr('points', '0,-8.5 8,6 -8,6')
+        .attr('points', '0,-8 7.5,5.6 -7.5,5.6')
         .attr('fill', (d) => getFeatureFill(d))
-        .attr('fill-opacity', 0.85)
+        .attr('fill-opacity', (d) => getFeatureOpacity(d, false))
         .attr('stroke', '#ffffff')
-        .attr('stroke-width', 1.8)
+        .attr('stroke-width', 1.7)
         .attr('stroke-linejoin', 'round');
 
       groups
         .append('circle')
         .attr('cx', 0)
-        .attr('cy', 1.8)
-        .attr('r', 1.6)
+        .attr('cy', 1.6)
+        .attr('r', 1.5)
         .attr('fill', '#1e293b')
         .attr('pointer-events', 'none');
     }
@@ -440,6 +515,7 @@ export function createMapView({
 
   function renderAllFeatures() {
     state.hoveredId = null;
+    ensureHatchPatterns(currentPack);
     featuresRoot.selectAll('*').remove();
 
     const layerOrder = currentPack.layerOrder || currentPack.categoryOrder;

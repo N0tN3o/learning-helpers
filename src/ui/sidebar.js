@@ -1,10 +1,18 @@
 import { t } from '../i18n/index.js';
-import { getFeaturesForContinent, getFilteredFeatures } from '../state/store.js';
+import {
+  featureMatchesContinent,
+  getFeaturesForContinent,
+  getFilteredFeatures,
+  getPackScopedFeatures,
+} from '../state/store.js';
+import { getShortContinent } from '../utils/geo.js';
 import { escapeHtml, normalizeText } from '../utils/text.js';
+
+export const DESKTOP_BREAKPOINT = 1024;
 
 export function createSidebar({ dom, state, onFilterChange, onStudySelect }) {
   function updateAriaExpanded() {
-    const isDesktop = window.innerWidth >= 640;
+    const isDesktop = window.innerWidth >= DESKTOP_BREAKPOINT;
     const expanded = isDesktop
       ? !dom.sidebar.classList.contains('is-collapsed')
       : dom.sidebar.classList.contains('is-open');
@@ -12,7 +20,7 @@ export function createSidebar({ dom, state, onFilterChange, onStudySelect }) {
   }
 
   function closeMobileSidebar() {
-    if (window.innerWidth < 640) {
+    if (window.innerWidth < DESKTOP_BREAKPOINT) {
       dom.sidebar.classList.remove('is-open');
       dom.sidebarBackdrop.classList.add('is-hidden');
       updateAriaExpanded();
@@ -20,7 +28,7 @@ export function createSidebar({ dom, state, onFilterChange, onStudySelect }) {
   }
 
   function syncResponsiveState() {
-    if (window.innerWidth >= 640) {
+    if (window.innerWidth >= DESKTOP_BREAKPOINT) {
       dom.sidebar.classList.remove('is-open');
       dom.sidebarBackdrop.classList.add('is-hidden');
     } else if (!dom.sidebar.classList.contains('is-open')) {
@@ -30,7 +38,7 @@ export function createSidebar({ dom, state, onFilterChange, onStudySelect }) {
   }
 
   function toggleSidebar() {
-    if (window.innerWidth < 640) {
+    if (window.innerWidth < DESKTOP_BREAKPOINT) {
       const opening = !dom.sidebar.classList.contains('is-open');
       dom.sidebar.classList.toggle('is-open', opening);
       dom.sidebarBackdrop.classList.toggle('is-hidden', !opening);
@@ -52,11 +60,14 @@ export function createSidebar({ dom, state, onFilterChange, onStudySelect }) {
 
   function renderContinentOptions() {
     const pack = state.pack;
+    const scoped = getPackScopedFeatures(state);
     const options = [
-      `<option value="all">${escapeHtml(t('sidebar.allContinents'))}</option>`,
-      ...pack.continents.map(
-        (c) => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`
-      ),
+      `<option value="all">${escapeHtml(t('sidebar.allContinents'))} (${scoped.length})</option>`,
+      ...pack.continents.map((c) => {
+        const count = scoped.filter((f) => featureMatchesContinent(f, c)).length;
+        const disabledAttr = count === 0 && state.selectedContinent !== c ? ' disabled' : '';
+        return `<option value="${escapeHtml(c)}"${disabledAttr}>${escapeHtml(c)} (${count})</option>`;
+      }),
     ];
     dom.continentSelect.innerHTML = options.join('');
     dom.continentSelect.value = pack.continents.includes(state.selectedContinent)
@@ -90,9 +101,10 @@ export function createSidebar({ dom, state, onFilterChange, onStudySelect }) {
       .map((p) => {
         const active = state.selectedCat === p.id;
         const empty = p.count === 0;
+        const disabledAttr = empty && !active ? ' disabled' : '';
         const classes = `cat-pill${active ? ' is-active' : ''}${empty ? ' is-empty' : ''}`;
         return `
-          <button type="button" data-cat="${escapeHtml(p.id)}" class="${classes}">
+          <button type="button" data-cat="${escapeHtml(p.id)}" class="${classes}" aria-pressed="${String(active)}"${disabledAttr}>
             <span class="cat-pill-label">
               <span class="cat-swatch" style="background:${p.color}"></span>
               <span class="truncate">${escapeHtml(p.label)}</span>
@@ -105,7 +117,9 @@ export function createSidebar({ dom, state, onFilterChange, onStudySelect }) {
 
     dom.categoryPills.querySelectorAll('button[data-cat]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        state.selectedCat = btn.dataset.cat;
+        const nextCat = btn.dataset.cat;
+        if (nextCat === state.selectedCat && state.selectedSubcat === 'all') return;
+        state.selectedCat = nextCat;
         state.selectedSubcat = 'all';
         renderCategoryPills();
         renderSubcategoryPills();
@@ -128,12 +142,10 @@ export function createSidebar({ dom, state, onFilterChange, onStudySelect }) {
 
     const scopedFeatures = getFeaturesForContinent(state);
     const allInCatCount = scopedFeatures.filter((f) => f.cat === state.selectedCat).length;
-    const allLabel =
-      state.selectedCat === 'rog'
-        ? t('sidebar.allCatRog', { count: allInCatCount })
-        : state.selectedCat === 'lanc'
-          ? t('sidebar.allCatLanc', { count: allInCatCount })
-          : t('sidebar.allCatGeneric', { count: allInCatCount });
+    const catMeta = pack.categories[state.selectedCat];
+    const allLabel = catMeta?.allSubcatLabel
+      ? `${catMeta.allSubcatLabel} (${allInCatCount})`
+      : t('sidebar.allCatGeneric', { count: allInCatCount });
 
     const subOptions = [
       { id: 'all', label: allLabel, count: allInCatCount },
@@ -148,9 +160,10 @@ export function createSidebar({ dom, state, onFilterChange, onStudySelect }) {
       .map((opt) => {
         const active = state.selectedSubcat === opt.id;
         const empty = opt.count === 0;
+        const disabledAttr = empty && !active ? ' disabled' : '';
         const classes = `subcat-pill${active ? ' is-active' : ''}${empty ? ' is-empty' : ''}`;
         return `
-          <button type="button" data-subcat="${escapeHtml(opt.id)}" class="${classes}">
+          <button type="button" data-subcat="${escapeHtml(opt.id)}" class="${classes}" aria-pressed="${String(active)}"${disabledAttr}>
             ${escapeHtml(opt.label)}
           </button>
         `;
@@ -159,16 +172,33 @@ export function createSidebar({ dom, state, onFilterChange, onStudySelect }) {
 
     dom.subcategoryPills.querySelectorAll('button[data-subcat]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        state.selectedSubcat = btn.dataset.subcat;
+        const nextSub = btn.dataset.subcat;
+        if (nextSub === state.selectedSubcat) return;
+        state.selectedSubcat = nextSub;
         renderSubcategoryPills();
         onFilterChange();
       });
     });
   }
 
+  function syncStudySelection() {
+    let selectedEl = null;
+    dom.studyItemsList.querySelectorAll('button[data-study-id]').forEach((btn) => {
+      const isSelected = btn.dataset.studyId === state.selectedStudyId;
+      btn.classList.toggle('is-selected', isSelected);
+      if (isSelected) selectedEl = btn;
+    });
+    if (selectedEl && typeof selectedEl.scrollIntoView === 'function') {
+      selectedEl.scrollIntoView({ block: 'nearest' });
+    }
+  }
+
   function updateStudyList() {
     const pack = state.pack;
-    const q = normalizeText((dom.studySearchInput.value || '').trim());
+    const rawQuery = (dom.studySearchInput.value || '').trim();
+    dom.btnStudySearchClear.classList.toggle('is-hidden', !rawQuery);
+
+    const q = normalizeText(rawQuery);
     const items = getFilteredFeatures(state).filter((f) => {
       if (!q) return true;
       return (
@@ -192,14 +222,15 @@ export function createSidebar({ dom, state, onFilterChange, onStudySelect }) {
             f.subcat && pack.subcategories?.[f.subcat]?.color
               ? pack.subcategories[f.subcat].color
               : pack.categories[f.cat].color;
+          const shortCont = getShortContinent(f.continent);
 
           return `
-            <button type="button" data-study-id="${escapeHtml(f.id)}" class="study-item-btn${sel ? ' is-selected' : ''}">
+            <button type="button" data-study-id="${escapeHtml(f.id)}" title="${escapeHtml(f.name)}" class="study-item-btn${sel ? ' is-selected' : ''}">
               <span class="study-item-main">
                 <span class="study-item-dot" style="background:${dotColor}"></span>
                 <span class="truncate">${escapeHtml(f.name)}</span>
               </span>
-              <span class="study-item-continent">${escapeHtml(f.continent.split(' ')[0])}</span>
+              <span class="study-item-continent">${escapeHtml(shortCont)}</span>
             </button>
           `;
         })
@@ -227,6 +258,7 @@ export function createSidebar({ dom, state, onFilterChange, onStudySelect }) {
     renderContinentOptions,
     renderCategoryPills,
     renderSubcategoryPills,
+    syncStudySelection,
     updateStudyList,
   };
 }

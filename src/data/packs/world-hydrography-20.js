@@ -14,7 +14,7 @@ export const WORLD_HYDROGRAPHY_PACK = {
       short: 'I. Folyók',
       color: '#0284c7',
       stroke: '#0369a1',
-      badgeClass: 'badge--lanc',
+      badgeClass: 'badge--folyo',
       geometry: 'line',
     },
     to: {
@@ -39,16 +39,15 @@ export const WORLD_HYDROGRAPHY_PACK = {
     'Ausztrália és Óceánia',
   ],
 
-  regionViews: {
-    world: { lon: 15, lat: 18, scale: 1.05 },
-    europe: { lon: 15, lat: 51, scale: 3.8 },
-    'central-europe': { lon: 16.5, lat: 48.2, scale: 11.0 },
-    asia: { lon: 88, lat: 36, scale: 2.3 },
-    americas: { lon: -82, lat: 12, scale: 1.8 },
-    africa: { lon: 20, lat: 2, scale: 2.6 },
-    pacific: { lon: 132, lat: 18, scale: 2.4 },
-    oceania: { lon: 150, lat: -15, scale: 2.3 },
-  },
+  regionViews: [
+    { id: 'world', label: 'Világ', lon: 15, lat: 18, scale: 1.05 },
+    { id: 'europe', label: 'Európa', lon: 15, lat: 51, scale: 3.8 },
+    { id: 'central-europe', label: 'Közép-Európa', lon: 14, lat: 48.2, scale: 5.2 },
+    { id: 'asia', label: 'Ázsia', lon: 90, lat: 28, scale: 2.1 },
+    { id: 'americas', label: 'Amerika', lon: -78, lat: 12, scale: 1.75 },
+    { id: 'africa', label: 'Afrika', lon: 22, lat: 4, scale: 2.6 },
+    { id: 'oceania', label: 'Ausztrália', lon: 145, lat: -33, scale: 5.0 },
+  ],
 
   features: [
     // ================= I. FOLYÓK (14 line) =================
@@ -301,7 +300,8 @@ export const WORLD_HYDROGRAPHY_PACK = {
       name: 'Kaszpi-tenger',
       cat: 'to',
       type: 'point',
-      continent: 'Ázsia',
+      continent: 'Európa',
+      continents: ['Európa', 'Ázsia'],
       coords: [50.5, 41.5],
       note: 'A Föld legnagyobb területű lefolyástalan sós tava Európa és Ázsia határán.',
     },

@@ -76,3 +76,12 @@ export function getFeatureCenter(feature) {
     d3.mean(feature.coords, (c) => c[1]),
   ];
 }
+
+const SHORT_CONTINENT_LABELS = {
+  'Ausztrália és Óceánia': 'Óceánia',
+};
+
+export function getShortContinent(continent) {
+  if (!continent) return '';
+  return SHORT_CONTINENT_LABELS[continent] || continent;
+}

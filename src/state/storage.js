@@ -1,5 +1,3 @@
-import { clearSavedDecks } from '../deck/deckService.js';
-
 const SETTINGS_KEY = 'lh:v1:settings';
 
 function progressKey(packId) {
@@ -25,15 +23,6 @@ function writeJson(key, value) {
     return true;
   } catch (_) {
     return false;
-  }
-}
-
-function removeKey(key) {
-  try {
-    if (typeof localStorage === 'undefined') return;
-    localStorage.removeItem(key);
-  } catch (_) {
-    // Ignore storage removal errors
   }
 }
 
@@ -108,19 +97,39 @@ export function loadSettings(pack) {
 }
 
 export function saveSettings(state) {
-  return writeJson(SETTINGS_KEY, {
-    activePackId: state.pack.id,
-    activeDeckId: state.activeDeck && !state.activeDeck.isShared ? state.activeDeck.id : null,
-    mode: state.mode,
-    selectedCat: state.selectedCat,
-    selectedSubcat: state.selectedSubcat,
-    selectedContinent: state.selectedContinent,
-    focusMode: state.focusMode,
-    showContinentHint: state.showContinentHint,
-    showBorders: state.showBorders,
-    soundEnabled: state.soundEnabled,
-    baseOpacity: state.baseOpacity,
-  });
+  const isShared = Boolean(state.activeDeck?.isShared);
+  const prev = isShared ? readJson(SETTINGS_KEY) || {} : null;
+
+  const payload = isShared
+    ? {
+        activePackId: typeof prev.activePackId === 'string' ? prev.activePackId : state.pack.id,
+        activeDeckId: typeof prev.activeDeckId === 'string' ? prev.activeDeckId : null,
+        selectedCat: typeof prev.selectedCat === 'string' ? prev.selectedCat : 'all',
+        selectedSubcat: typeof prev.selectedSubcat === 'string' ? prev.selectedSubcat : 'all',
+        selectedContinent:
+          typeof prev.selectedContinent === 'string' ? prev.selectedContinent : 'all',
+        mode: state.mode,
+        focusMode: state.focusMode,
+        showContinentHint: state.showContinentHint,
+        showBorders: state.showBorders,
+        soundEnabled: state.soundEnabled,
+        baseOpacity: state.baseOpacity,
+      }
+    : {
+        activePackId: state.pack.id,
+        activeDeckId: state.activeDeck ? state.activeDeck.id : null,
+        mode: state.mode,
+        selectedCat: state.selectedCat,
+        selectedSubcat: state.selectedSubcat,
+        selectedContinent: state.selectedContinent,
+        focusMode: state.focusMode,
+        showContinentHint: state.showContinentHint,
+        showBorders: state.showBorders,
+        soundEnabled: state.soundEnabled,
+        baseOpacity: state.baseOpacity,
+      };
+
+  return writeJson(SETTINGS_KEY, payload);
 }
 
 function sanitizeLifetime(raw) {
@@ -139,11 +148,13 @@ function sanitizeLifetime(raw) {
   };
 }
 
-function sanitizeItemStats(raw) {
+function sanitizeItemStats(raw, pack = null) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const validIds = pack ? new Set(pack.features.map((f) => f.id)) : null;
   const clean = {};
   for (const [id, entry] of Object.entries(raw)) {
     if (!entry || typeof entry !== 'object') continue;
+    if (validIds && !validIds.has(id)) continue;
     clean[id] = {
       attempts:
         Number.isFinite(entry.attempts) && entry.attempts >= 0 ? Math.floor(entry.attempts) : 0,
@@ -158,7 +169,7 @@ function sanitizeItemStats(raw) {
   return clean;
 }
 
-export function loadProgress(packId) {
+export function loadProgress(packId, pack = null) {
   const raw = readJson(progressKey(packId));
   if (!raw) {
     return {
@@ -170,17 +181,18 @@ export function loadProgress(packId) {
 
   return {
     activeRound: raw.activeRound && typeof raw.activeRound === 'object' ? raw.activeRound : null,
-    itemStats: sanitizeItemStats(raw.itemStats),
+    itemStats: sanitizeItemStats(raw.itemStats, pack),
     lifetime: sanitizeLifetime(raw.lifetime),
   };
 }
 
 export function saveProgress(packId, state) {
-  const isShared = Boolean(state.activeDeck?.isShared);
-  const existing = isShared ? readJson(progressKey(packId)) : null;
+  const preserveExistingRound = Boolean(state.activeDeck?.isShared) || Boolean(state.quizFiltersDirty);
+  const existing = preserveExistingRound ? readJson(progressKey(packId)) : null;
 
-  const hasActiveRound = !isShared && state.roundPool.length > 0 && state.currentTarget !== null;
-  const activeRound = isShared
+  const hasActiveRound =
+    !preserveExistingRound && state.roundPool.length > 0 && state.currentTarget !== null;
+  const activeRound = preserveExistingRound
     ? existing?.activeRound && typeof existing.activeRound === 'object'
       ? existing.activeRound
       : null
@@ -191,6 +203,7 @@ export function saveProgress(packId, state) {
           selectedCat: state.selectedCat,
           selectedSubcat: state.selectedSubcat,
           selectedContinent: state.selectedContinent,
+          practiceSubsetIds: state.practiceSubsetIds ? [...state.practiceSubsetIds] : null,
           roundPoolIds: state.roundPool.map((f) => f.id),
           queueIds: state.queue.map((f) => f.id),
           currentTargetId: state.currentTarget.id,
@@ -214,12 +227,18 @@ export function saveProgress(packId, state) {
   });
 }
 
-export function clearAllStorage(packIdsOrId) {
-  removeKey(SETTINGS_KEY);
-  const ids = Array.isArray(packIdsOrId) ? packIdsOrId : [packIdsOrId];
-  ids.forEach((pid) => {
-    if (!pid) return;
-    removeKey(progressKey(pid));
-    clearSavedDecks(pid);
-  });
+export function clearAllStorage() {
+  try {
+    if (typeof localStorage === 'undefined') return;
+    const keysToRemove = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (typeof k === 'string' && k.startsWith('lh:')) {
+        keysToRemove.push(k);
+      }
+    }
+    keysToRemove.forEach((k) => localStorage.removeItem(k));
+  } catch (_) {
+    // Ignore storage removal errors
+  }
 }

@@ -56,9 +56,19 @@ function base64UrlToUtf8(b64url) {
   return new TextDecoder().decode(base64UrlToBytes(b64url));
 }
 
-function generateDeckId() {
-  const rand = Math.random().toString(36).slice(2, 8);
-  return `dk_${rand}`;
+function generateDeckId(existingDecks = []) {
+  const existingIds = new Set(existingDecks.map((d) => d.id));
+  for (let attempt = 0; attempt < 20; attempt++) {
+    let suffix = '';
+    if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+      suffix = crypto.randomUUID().replace(/-/g, '').slice(0, 8);
+    } else {
+      suffix = (Math.random().toString(36) + '00000000').slice(2, 10);
+    }
+    const candidate = `dk_${suffix}`;
+    if (!existingIds.has(candidate)) return candidate;
+  }
+  return `dk_${Date.now().toString(36)}`;
 }
 
 export function loadSavedDecks(packId, pack = null) {
@@ -100,7 +110,7 @@ export function saveCustomDeck(packId, { id = null, name = '', featureIds = [] }
 
   const existing = loadSavedDecks(packId, pack);
   const cleanName = (name || '').trim().slice(0, 60) || t('deck.defaultName');
-  const deckId = id && id !== 'shared' ? id : generateDeckId();
+  const deckId = id && id !== 'shared' ? id : generateDeckId(existing);
 
   const saved = {
     id: deckId,
@@ -113,15 +123,17 @@ export function saveCustomDeck(packId, { id = null, name = '', featureIds = [] }
   };
 
   const next = [saved, ...existing.filter((d) => d.id !== deckId)];
-  writeDecksRaw(packId, next);
+  if (!writeDecksRaw(packId, next)) {
+    return null;
+  }
   return saved;
 }
 
 export function deleteCustomDeck(packId, deckId) {
   const existing = loadSavedDecks(packId);
   const next = existing.filter((d) => d.id !== deckId);
-  writeDecksRaw(packId, next);
-  return next;
+  const ok = writeDecksRaw(packId, next);
+  return { ok, decks: ok ? next : existing };
 }
 
 export function clearSavedDecks(packId) {
@@ -133,7 +145,7 @@ export function clearSavedDecks(packId) {
   }
 }
 
-export function encodeDeckToken({ packId, name = '', featureIds = [] }, pack) {
+export function encodeDeckToken({ name = '', featureIds = [] }, pack) {
   if (!pack || !Array.isArray(pack.features) || pack.features.length === 0) {
     throw new Error('Pack is required to encode deck token');
   }
@@ -154,7 +166,7 @@ export function encodeDeckToken({ packId, name = '', featureIds = [] }, pack) {
 
   const payload = {
     v: 1,
-    p: packId || pack.id,
+    p: pack.id,
     n: (name || '').trim().slice(0, 60),
     b: bytesToBase64Url(bytes),
   };
@@ -239,6 +251,7 @@ export function loadDeck(ref, registry) {
   }
 
   if (ref.type === 'full') {
+    if (!registry?.hasPack(ref.packId)) return null;
     const pack = registry.getPackById(ref.packId);
     return {
       id: null,

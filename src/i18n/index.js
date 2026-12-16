@@ -10,6 +10,9 @@ export function getLocale() {
 export function setLocale(code) {
   if (LOCALES[code]) {
     currentLocale = code;
+    if (typeof document !== 'undefined' && document.documentElement) {
+      document.documentElement.lang = code;
+    }
     return true;
   }
   return false;
@@ -42,5 +45,10 @@ export function applyI18nToDom(root = document) {
   root.querySelectorAll('[data-i18n-title]').forEach((el) => {
     const key = el.getAttribute('data-i18n-title');
     if (key) el.setAttribute('title', t(key));
+  });
+
+  root.querySelectorAll('[data-i18n-aria-label]').forEach((el) => {
+    const key = el.getAttribute('data-i18n-aria-label');
+    if (key) el.setAttribute('aria-label', t(key));
   });
 }

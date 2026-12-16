@@ -14,6 +14,7 @@ import {
 import {
   DEFAULT_SETTINGS,
   createState,
+  matchesFilter,
   switchPackState,
   toActiveDeck,
 } from './state/store.js';
@@ -44,7 +45,7 @@ const initialPack = sharedDeckOnBoot
   : packRegistry.getPackById(loadActivePackId(packRegistry));
 
 const savedSettings = loadSettings(initialPack);
-const savedProgress = loadProgress(initialPack.id);
+const savedProgress = loadProgress(initialPack.id, initialPack);
 
 const restoredLocalDeck =
   !sharedDeckOnBoot && savedSettings.activeDeckId
@@ -96,13 +97,35 @@ async function copyShareUrl(deck) {
   }
 }
 
+function clearStaleStudySelection() {
+  if (!state.selectedStudyId) return;
+  const feat = state.features.find((f) => f.id === state.selectedStudyId);
+  if (!feat || !matchesFilter(state, feat)) {
+    state.selectedStudyId = null;
+    hud.hideStudyDetail();
+  }
+}
+
+function handleFilterChange() {
+  state.hoveredId = null;
+  hud.handleFeatureHover(null, null, false);
+  clearStaleStudySelection();
+  persistSettings();
+
+  if (state.mode === 'study') {
+    state.quizFiltersDirty = true;
+    hud.updateHUD();
+    mapView.updateFeatureVisuals();
+    sidebar.updateStudyList();
+  } else {
+    quizEngine.startNewRound();
+  }
+}
+
 const sidebar = createSidebar({
   dom,
   state,
-  onFilterChange: () => {
-    persistSettings();
-    quizEngine.startNewRound();
-  },
+  onFilterChange: handleFilterChange,
   onStudySelect: (feature) => quizEngine.selectStudyFeature(feature, null, true),
 });
 
@@ -148,10 +171,16 @@ function refreshPackUI() {
 
 function activateDeck(deck, reason = 'loaded') {
   state.activeDeck = toActiveDeck(deck);
+  state.practiceSubsetIds = null;
   state.selectedCat = 'all';
   state.selectedSubcat = 'all';
   state.selectedContinent = 'all';
+  state.selectedStudyId = null;
+  state.hoveredId = null;
+  dom.studySearchInput.value = '';
+  hud.hideStudyDetail();
   hud.handleFeatureHover(null, null, false);
+
   if (!deck.isShared) {
     clearDeckHash();
   }
@@ -185,11 +214,29 @@ function activateDeck(deck, reason = 'loaded') {
   sidebar.closeMobileSidebar();
 }
 
+function renameActiveDeck(deck) {
+  if (!state.activeDeck) return;
+  state.activeDeck.name = deck.name;
+  deckBuilder.renderSidebarDecks();
+  hud.updateHUD();
+  hud.showToast(
+    'correct',
+    t('toast.deckRenamedTitle', { name: deck.name }),
+    t('toast.deckRenamedSub'),
+    2400
+  );
+}
+
 function exitActiveDeck() {
   state.activeDeck = null;
+  state.practiceSubsetIds = null;
   state.selectedCat = 'all';
   state.selectedSubcat = 'all';
   state.selectedContinent = 'all';
+  state.selectedStudyId = null;
+  state.hoveredId = null;
+  dom.studySearchInput.value = '';
+  hud.hideStudyDetail();
   hud.handleFeatureHover(null, null, false);
   clearDeckHash();
   refreshPackUI();
@@ -198,18 +245,70 @@ function exitActiveDeck() {
   hud.showToast('info', t('toast.deckExitedTitle'), t('toast.deckExitedSub'), 2200);
 }
 
+function clearAllFilters() {
+  state.activeDeck = null;
+  state.practiceSubsetIds = null;
+  state.selectedCat = 'all';
+  state.selectedSubcat = 'all';
+  state.selectedContinent = 'all';
+  clearDeckHash();
+  refreshPackUI();
+  persistSettings();
+  quizEngine.startNewRound();
+}
+
 function switchPack(packId, { deck = null, reason = null, shouldClearHash = true } = {}) {
   const newPack = packRegistry.getPackById(packId);
   persistProgress();
   quizEngine.clearPendingAdvance();
   deckBuilder.closeModal();
+  hud.hideStudyDetail();
   hud.handleFeatureHover(null, null, false);
   dom.studySearchInput.value = '';
 
   if (shouldClearHash) clearDeckHash();
 
-  const nextProgress = loadProgress(newPack.id);
-  switchPackState(state, newPack, nextProgress, deck);
+  const nextProgress = loadProgress(newPack.id, newPack);
+
+  // When switching packs manually (no explicit deck), restore target pack's saved round scope if valid
+  let targetDeck = deck;
+  let restoredFilters = null;
+  if (!targetDeck && nextProgress.activeRound && !nextProgress.activeRound.isSharedDeck) {
+    const ar = nextProgress.activeRound;
+    const savedDeck = ar.deckId
+      ? loadDeck({ type: 'local', packId: newPack.id, deckId: ar.deckId }, packRegistry)
+      : null;
+
+    if (!ar.deckId || savedDeck) {
+      targetDeck = savedDeck;
+      const validCat =
+        ar.selectedCat === 'all' || Boolean(newPack.categories[ar.selectedCat])
+          ? ar.selectedCat
+          : 'all';
+      const validSubcat =
+        ar.selectedSubcat === 'all' ||
+        (newPack.subcategories?.[ar.selectedSubcat] &&
+          newPack.subcategories[ar.selectedSubcat].parentCat === validCat)
+          ? ar.selectedSubcat
+          : 'all';
+      const validCont =
+        ar.selectedContinent === 'all' || newPack.continents.includes(ar.selectedContinent)
+          ? ar.selectedContinent
+          : 'all';
+      restoredFilters = {
+        selectedCat: validCat,
+        selectedSubcat: validSubcat,
+        selectedContinent: validCont,
+      };
+    }
+  }
+
+  switchPackState(state, newPack, nextProgress, targetDeck);
+  if (restoredFilters) {
+    state.selectedCat = restoredFilters.selectedCat;
+    state.selectedSubcat = restoredFilters.selectedSubcat;
+    state.selectedContinent = restoredFilters.selectedContinent;
+  }
 
   mapView.setPack(newPack);
   mapView.zoomReset();
@@ -245,16 +344,35 @@ deckBuilder = createDeckBuilder({
   dom,
   state,
   onActivateDeck: (deck, reason) => activateDeck(deck, reason),
+  onRenameActiveDeck: (deck) => renameActiveDeck(deck),
   onExitDeck: () => exitActiveDeck(),
   onShareDeck: (deck) => copyShareUrl(deck),
   onNotify: (type, title, sub) => hud.showToast(type, title, sub, 2400),
 });
 
 function setMode(mode, shouldPersist = true) {
+  if (mode === state.mode && shouldPersist) return;
+  if (mode === 'study') {
+    quizEngine.flushPendingAdvance();
+  }
+
   state.mode = mode;
   hud.setModeUI(mode);
-  mapView.updateFeatureVisuals();
-  if (mode === 'study') sidebar.updateStudyList();
+
+  if (mode === 'quiz' && state.quizFiltersDirty) {
+    quizEngine.startNewRound();
+  } else {
+    mapView.updateFeatureVisuals();
+    hud.updateHUD();
+    if (mode === 'study') {
+      sidebar.updateStudyList();
+      if (state.selectedStudyId) {
+        const feat = state.features.find((f) => f.id === state.selectedStudyId);
+        if (feat && matchesFilter(state, feat)) hud.showStudyDetail(feat);
+      }
+    }
+  }
+
   if (shouldPersist) persistSettings();
 }
 
@@ -262,9 +380,10 @@ function resetAllSavedData() {
   const confirmed = window.confirm(t('confirm.resetStorage'));
   if (!confirmed) return;
 
-  clearAllStorage(packRegistry.getAllPacks().map((p) => p.id));
+  clearAllStorage();
   clearDeckHash();
   deckBuilder.closeModal();
+  hud.hideStudyDetail();
   hud.handleFeatureHover(null, null, false);
   dom.studySearchInput.value = '';
 
@@ -284,7 +403,12 @@ function resetAllSavedData() {
 
 function handleHashChange() {
   const token = extractDeckTokenFromHash(window.location.hash);
-  if (!token) return;
+  if (!token) {
+    if (state.activeDeck?.isShared) {
+      exitActiveDeck();
+    }
+    return;
+  }
   const decoded = loadDeck({ type: 'url', hash: window.location.hash }, packRegistry);
   if (!decoded) {
     clearDeckHash();
@@ -311,11 +435,17 @@ function bindEvents() {
       deckBuilder.closeModal();
     } else if (hud.isSummaryModalOpen()) {
       hud.hideSummaryModal();
+    } else if (!dom.studyDetailCard.classList.contains('is-hidden')) {
+      state.selectedStudyId = null;
+      hud.hideStudyDetail();
+      mapView.updateFeatureVisuals();
+      sidebar.syncStudySelection();
     } else {
       sidebar.closeMobileSidebar();
     }
   });
 
+  dom.btnSummaryClose.addEventListener('click', () => hud.hideSummaryModal());
   dom.summaryModal.addEventListener('click', (e) => {
     if (e.target === dom.summaryModal) {
       hud.hideSummaryModal();
@@ -333,11 +463,11 @@ function bindEvents() {
   dom.btnModeStudy.addEventListener('click', () => setMode('study'));
 
   dom.continentSelect.addEventListener('change', (e) => {
+    if (e.target.value === state.selectedContinent) return;
     state.selectedContinent = e.target.value;
-    persistSettings();
     sidebar.renderCategoryPills();
     sidebar.renderSubcategoryPills();
-    quizEngine.startNewRound();
+    handleFilterChange();
   });
 
   dom.toggleFocusMode.addEventListener('change', (e) => {
@@ -367,9 +497,15 @@ function bindEvents() {
     const val = parseInt(e.target.value, 10);
     state.baseOpacity = val / 100;
     dom.opacityValue.textContent = `${val}%`;
-    persistSettings();
     mapView.updateFeatureVisuals();
   });
+
+  dom.opacitySlider.addEventListener('change', () => {
+    persistSettings();
+  });
+
+  dom.btnReopenSummary.addEventListener('click', () => hud.showSummaryModal());
+  dom.btnClearFilters.addEventListener('click', () => clearAllFilters());
 
   dom.btnShowHint.addEventListener('click', () => {
     if (!state.currentTarget || state.isAdvancing) return;
@@ -394,13 +530,35 @@ function bindEvents() {
 
   dom.btnPracticeMissed.addEventListener('click', () => {
     const missed = state.roundPool.filter((f) => state.missedIds.has(f.id));
-    if (missed.length > 0) quizEngine.startNewRound(missed);
+    if (missed.length > 0) {
+      quizEngine.startNewRound(missed, { isPracticeMissed: true });
+    }
   });
 
   dom.studySearchInput.addEventListener('input', () => sidebar.updateStudyList());
+  dom.btnStudySearchClear.addEventListener('click', () => {
+    dom.studySearchInput.value = '';
+    sidebar.updateStudyList();
+    dom.studySearchInput.focus();
+  });
 
-  dom.zoomPills.forEach((btn) => {
-    btn.addEventListener('click', () => mapView.zoomToRegion(btn.dataset.region));
+  dom.btnStudyDetailZoom.addEventListener('click', () => {
+    if (!state.selectedStudyId) return;
+    const feat = state.features.find((f) => f.id === state.selectedStudyId);
+    if (feat) mapView.zoomToFeature(feat);
+  });
+
+  dom.btnStudyDetailClose.addEventListener('click', () => {
+    state.selectedStudyId = null;
+    hud.hideStudyDetail();
+    mapView.updateFeatureVisuals();
+    sidebar.syncStudySelection();
+  });
+
+  dom.zoomPillsBar.addEventListener('click', (e) => {
+    const btn = e.target.closest('button[data-region]');
+    if (!btn) return;
+    mapView.zoomToRegion(btn.dataset.region);
   });
 
   dom.btnZoomIn.addEventListener('click', () => mapView.zoomIn());
@@ -413,10 +571,12 @@ async function init() {
   refreshPackUI();
   sidebar.syncResponsiveState();
   hud.setModeUI(state.mode);
-  bindEvents();
 
   const ok = await mapView.init();
   if (!ok) return;
+
+  // Bind interactive controls only after the map atlas finishes loading
+  bindEvents();
 
   if (sharedDeckOnBoot) {
     quizEngine.startNewRound();
@@ -431,7 +591,9 @@ async function init() {
 
   if (invalidShareHashOnBoot) {
     clearDeckHash();
-    quizEngine.startNewRound();
+    if (!quizEngine.restoreRound(savedProgress.activeRound)) {
+      quizEngine.startNewRound();
+    }
     hud.showToast('wrong', t('toast.deckInvalidLinkTitle'), t('toast.deckInvalidLinkSub'), 3200);
     return;
   }

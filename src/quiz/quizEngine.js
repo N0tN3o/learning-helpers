@@ -1,5 +1,5 @@
 import { t } from '../i18n/index.js';
-import { getFilteredFeatures, recordItemOutcome } from '../state/store.js';
+import { getFilteredFeatures, matchesFilter, recordItemOutcome } from '../state/store.js';
 import { playSound } from '../utils/audio.js';
 
 function shuffle(arr) {
@@ -28,21 +28,36 @@ export function createQuizEngine({
     state.isAdvancing = false;
   }
 
+  function flushPendingAdvance() {
+    clearPendingAdvance();
+    if (state.currentTarget && state.foundIds.has(state.currentTarget.id)) {
+      state.currentTarget = state.queue.shift() || null;
+      onStateChange();
+    }
+  }
+
   function finalizeRound() {
     state.lifetime.completedRounds += 1;
     if (state.maxStreak > state.lifetime.bestStreak) {
       state.lifetime.bestStreak = state.maxStreak;
     }
-    if (state.totalClicks > 0) {
-      const acc = Math.round((state.correctClicks / state.totalClicks) * 100);
+    const denom = state.totalClicks + state.skippedIds.size;
+    if (denom > 0) {
+      const acc = Math.round((state.correctClicks / denom) * 100);
       if (acc > state.lifetime.bestAccuracy) {
         state.lifetime.bestAccuracy = acc;
       }
     }
   }
 
-  function startNewRound(customPool = null) {
+  function startNewRound(customPool = null, { isPracticeMissed = false } = {}) {
     clearPendingAdvance();
+    state.practiceSubsetIds =
+      isPracticeMissed && Array.isArray(customPool) && customPool.length > 0
+        ? new Set(customPool.map((f) => f.id))
+        : null;
+    state.quizFiltersDirty = false;
+
     const pool = customPool || getFilteredFeatures(state);
     hud.hideSummaryModal();
 
@@ -85,8 +100,23 @@ export function createQuizEngine({
     }
 
     const byId = new Map(state.features.map((f) => [f.id, f]));
-    const roundPool = savedRound.roundPoolIds.map((id) => byId.get(id)).filter(Boolean);
-    if (roundPool.length === 0) return false;
+    const uniquePoolIds = [...new Set(savedRound.roundPoolIds)];
+    const roundPool = uniquePoolIds.map((id) => byId.get(id)).filter(Boolean);
+    if (roundPool.length === 0 || roundPool.length !== uniquePoolIds.length) return false;
+
+    const restoredPracticeSubset =
+      Array.isArray(savedRound.practiceSubsetIds) && savedRound.practiceSubsetIds.length > 0
+        ? new Set(savedRound.practiceSubsetIds)
+        : null;
+
+    const prevPracticeSubset = state.practiceSubsetIds;
+    state.practiceSubsetIds = restoredPracticeSubset;
+
+    const allMatchScope = roundPool.every((f) => matchesFilter(state, f));
+    if (!allMatchScope) {
+      state.practiceSubsetIds = prevPracticeSubset;
+      return false;
+    }
 
     const poolIdSet = new Set(roundPool.map((f) => f.id));
     const foundIds = new Set(
@@ -96,16 +126,26 @@ export function createQuizEngine({
       (Array.isArray(savedRound.missedIds) ? savedRound.missedIds : []).filter((id) => poolIdSet.has(id))
     );
     const skippedIds = new Set(
-      (Array.isArray(savedRound.skippedIds) ? savedRound.skippedIds : []).filter((id) => poolIdSet.has(id))
+      (Array.isArray(savedRound.skippedIds) ? savedRound.skippedIds : []).filter(
+        (id) => poolIdSet.has(id) && !foundIds.has(id)
+      )
     );
     const firstTryIds = new Set(
-      (Array.isArray(savedRound.firstTryIds) ? savedRound.firstTryIds : []).filter((id) => poolIdSet.has(id))
+      (Array.isArray(savedRound.firstTryIds) ? savedRound.firstTryIds : []).filter(
+        (id) => foundIds.has(id) && !missedIds.has(id)
+      )
     );
 
-    const queue = (Array.isArray(savedRound.queueIds) ? savedRound.queueIds : [])
-      .filter((id) => poolIdSet.has(id) && !foundIds.has(id) && !skippedIds.has(id))
-      .map((id) => byId.get(id))
-      .filter(Boolean);
+    const seenInQueue = new Set();
+    const queue = [];
+    for (const id of Array.isArray(savedRound.queueIds) ? savedRound.queueIds : []) {
+      if (!poolIdSet.has(id) || foundIds.has(id) || skippedIds.has(id) || seenInQueue.has(id)) {
+        continue;
+      }
+      seenInQueue.add(id);
+      const feat = byId.get(id);
+      if (feat) queue.push(feat);
+    }
 
     let currentTarget =
       typeof savedRound.currentTargetId === 'string' && poolIdSet.has(savedRound.currentTargetId)
@@ -116,13 +156,42 @@ export function createQuizEngine({
       currentTarget = queue.shift() || null;
     }
 
-    if (!currentTarget) return false;
+    if (!currentTarget) {
+      state.practiceSubsetIds = prevPracticeSubset;
+      return false;
+    }
+
+    // Ensure currentTarget is not also duplicated in queue
+    const dedupedQueue = queue.filter((f) => f.id !== currentTarget.id);
+
+    // Ensure every item in roundPool is accounted for exactly once
+    if (foundIds.size + skippedIds.size + dedupedQueue.length + 1 !== roundPool.length) {
+      state.practiceSubsetIds = prevPracticeSubset;
+      return false;
+    }
 
     clearPendingAdvance();
     hud.hideSummaryModal();
 
+    const totalClicks =
+      Number.isFinite(savedRound.totalClicks) && savedRound.totalClicks >= 0
+        ? Math.floor(savedRound.totalClicks)
+        : 0;
+    const rawCorrect =
+      Number.isFinite(savedRound.correctClicks) && savedRound.correctClicks >= 0
+        ? Math.floor(savedRound.correctClicks)
+        : 0;
+    const streak =
+      Number.isFinite(savedRound.streak) && savedRound.streak >= 0
+        ? Math.floor(savedRound.streak)
+        : 0;
+    const rawMaxStreak =
+      Number.isFinite(savedRound.maxStreak) && savedRound.maxStreak >= 0
+        ? Math.floor(savedRound.maxStreak)
+        : 0;
+
     state.roundPool = roundPool;
-    state.queue = queue;
+    state.queue = dedupedQueue;
     state.currentTarget = currentTarget;
     state.foundIds = foundIds;
     state.missedIds = missedIds;
@@ -133,22 +202,11 @@ export function createQuizEngine({
         ? Math.floor(savedRound.wrongForCurrent)
         : 0;
     state.hintActive = Boolean(savedRound.hintActive);
-    state.totalClicks =
-      Number.isFinite(savedRound.totalClicks) && savedRound.totalClicks >= 0
-        ? Math.floor(savedRound.totalClicks)
-        : 0;
-    state.correctClicks =
-      Number.isFinite(savedRound.correctClicks) && savedRound.correctClicks >= 0
-        ? Math.floor(savedRound.correctClicks)
-        : 0;
-    state.streak =
-      Number.isFinite(savedRound.streak) && savedRound.streak >= 0
-        ? Math.floor(savedRound.streak)
-        : 0;
-    state.maxStreak =
-      Number.isFinite(savedRound.maxStreak) && savedRound.maxStreak >= 0
-        ? Math.floor(savedRound.maxStreak)
-        : 0;
+    state.totalClicks = totalClicks;
+    state.correctClicks = Math.min(totalClicks, rawCorrect);
+    state.streak = streak;
+    state.maxStreak = Math.max(streak, rawMaxStreak);
+    state.quizFiltersDirty = false;
 
     hud.updateHUD();
     mapView.updateFeatureVisuals();
@@ -158,32 +216,27 @@ export function createQuizEngine({
 
   function activateHint(autoPan = true, recordStat = true) {
     if (!state.currentTarget) return;
+    const wasHintActive = state.hintActive;
     state.hintActive = true;
+    state.streak = 0;
     state.missedIds.add(state.currentTarget.id);
-    if (recordStat) {
+    if (recordStat && !wasHintActive) {
       recordItemOutcome(state, state.currentTarget.id, 'hint');
     }
+    hud.updateHUD();
     mapView.updateFeatureVisuals();
     if (autoPan) mapView.zoomToFeature(state.currentTarget);
     onStateChange();
   }
 
-  function selectStudyFeature(feature, event = null, autoZoom = true) {
+  function selectStudyFeature(feature, _event = null, autoZoom = true) {
     state.selectedStudyId = feature.id;
     mapView.updateFeatureVisuals();
-    sidebar.updateStudyList();
+    sidebar.syncStudySelection();
+    hud.showStudyDetail(feature);
     if (autoZoom) {
       mapView.zoomToFeature(feature);
-    } else if (event) {
-      hud.handleFeatureHover(feature, event, true);
     }
-    const catStr = hud.getCategoryLabel(feature);
-    hud.showToast(
-      'info',
-      feature.name,
-      `${catStr} • ${feature.continent} — ${feature.note}`,
-      autoZoom ? 4500 : 4200
-    );
   }
 
   function handleFeatureClick(feature, event) {
@@ -211,7 +264,8 @@ export function createQuizEngine({
       state.correctClicks++;
       state.foundIds.add(feature.id);
 
-      const isFirstTry = state.wrongForCurrent === 0 && !state.hintActive;
+      const isFirstTry =
+        state.wrongForCurrent === 0 && !state.hintActive && !state.missedIds.has(feature.id);
       if (isFirstTry) {
         state.firstTryIds.add(feature.id);
         state.streak++;
@@ -225,9 +279,18 @@ export function createQuizEngine({
 
       recordItemOutcome(state, feature.id, isFirstTry ? 'firstTry' : 'found');
 
+      // Reset per-item counters immediately so mid-transition reload never poisons next item
+      state.wrongForCurrent = 0;
       state.hintActive = false;
       state.isAdvancing = true;
       playSound('correct', state.soundEnabled);
+
+      const isFinalItem = state.queue.length === 0;
+      if (isFinalItem) {
+        state.currentTarget = null;
+        finalizeRound();
+      }
+
       mapView.updateFeatureVisuals();
       hud.updateHUD();
       onStateChange();
@@ -236,16 +299,19 @@ export function createQuizEngine({
 
       advanceTimer = setTimeout(() => {
         advanceTimer = null;
-        state.wrongForCurrent = 0;
         state.isAdvancing = false;
-        state.currentTarget = state.queue.shift() || null;
-        if (!state.currentTarget) {
-          finalizeRound();
+        if (isFinalItem) {
+          hud.updateHUD();
+          mapView.updateFeatureVisuals();
+          if (state.mode === 'quiz') {
+            hud.showSummaryModal();
+          }
+          return;
         }
+        state.currentTarget = state.queue.shift() || null;
         hud.updateHUD();
         mapView.updateFeatureVisuals();
         onStateChange();
-        if (!state.currentTarget) hud.showSummaryModal();
       }, 550);
     } else {
       state.wrongForCurrent++;
@@ -297,21 +363,27 @@ export function createQuizEngine({
         t('toast.skippedSub'),
         1800
       );
+      hud.updateHUD();
+      mapView.updateFeatureVisuals();
+      onStateChange();
     } else {
       state.skippedIds.add(skipped.id);
       state.currentTarget = null;
       finalizeRound();
-      hud.showSummaryModal();
+      hud.updateHUD();
+      mapView.updateFeatureVisuals();
+      onStateChange();
+      if (state.mode === 'quiz') {
+        hud.showSummaryModal();
+      }
     }
-    hud.updateHUD();
-    mapView.updateFeatureVisuals();
-    onStateChange();
   }
 
   return {
     startNewRound,
     restoreRound,
     clearPendingAdvance,
+    flushPendingAdvance,
     activateHint,
     selectStudyFeature,
     handleFeatureClick,

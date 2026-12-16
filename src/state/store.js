@@ -44,6 +44,14 @@ export function toActiveDeck(deck) {
   };
 }
 
+export function featureMatchesContinent(feature, continent) {
+  if (!continent || continent === 'all') return true;
+  if (Array.isArray(feature.continents) && feature.continents.length > 0) {
+    return feature.continents.includes(continent);
+  }
+  return feature.continent === continent;
+}
+
 export function createState(pack, savedSettings = {}, savedProgress = null, initialDeck = null) {
   const { activeDeckId: _ignoredDeckId, ...cleanSettings } = savedSettings || {};
   const activeDeck = toActiveDeck(initialDeck);
@@ -55,6 +63,8 @@ export function createState(pack, savedSettings = {}, savedProgress = null, init
     pack,
     features: enrichFeatures(pack),
     activeDeck,
+    practiceSubsetIds: null,
+    quizFiltersDirty: false,
 
     ...DEFAULT_SETTINGS,
     ...cleanSettings,
@@ -93,6 +103,8 @@ export function switchPackState(state, newPack, savedProgress = null, initialDec
   state.pack = newPack;
   state.features = enrichFeatures(newPack);
   state.activeDeck = toActiveDeck(initialDeck);
+  state.practiceSubsetIds = null;
+  state.quizFiltersDirty = false;
   state.selectedCat = 'all';
   state.selectedSubcat = 'all';
   state.selectedContinent = 'all';
@@ -144,20 +156,24 @@ export function getPackScopedFeatures(state) {
 export function getFeaturesForContinent(state) {
   const scoped = getPackScopedFeatures(state);
   if (state.selectedContinent === 'all') return scoped;
-  return scoped.filter((f) => f.continent === state.selectedContinent);
+  return scoped.filter((f) => featureMatchesContinent(f, state.selectedContinent));
 }
 
 export function matchesFilter(state, feature) {
   if (state.activeDeck && !state.activeDeck.featureIds.has(feature.id)) return false;
+  if (state.mode === 'quiz' && state.practiceSubsetIds && !state.practiceSubsetIds.has(feature.id)) {
+    return false;
+  }
   if (state.selectedCat !== 'all' && feature.cat !== state.selectedCat) return false;
   if (state.selectedSubcat !== 'all' && feature.subcat !== state.selectedSubcat) return false;
-  if (state.selectedContinent !== 'all' && feature.continent !== state.selectedContinent) return false;
+  if (!featureMatchesContinent(feature, state.selectedContinent)) return false;
   return true;
 }
 
 export function isSubsetFilterActive(state) {
   return (
     Boolean(state.activeDeck) ||
+    Boolean(state.mode === 'quiz' && state.practiceSubsetIds) ||
     state.selectedCat !== 'all' ||
     state.selectedSubcat !== 'all' ||
     state.selectedContinent !== 'all'

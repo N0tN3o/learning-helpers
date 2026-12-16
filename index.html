@@ -17,8 +17,8 @@
     <!-- Row 1: Brand, Mode Switcher, Stats -->
     <div class="header-main">
       <div class="brand">
-        <button id="btn-toggle-sidebar" type="button" class="icon-btn" data-i18n-title="header.sidebarTitle" title="Szűrők és tanuló lista" aria-label="Szűrők és tanuló lista">
-          <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+        <button id="btn-toggle-sidebar" type="button" class="icon-btn" aria-controls="sidebar" aria-expanded="false" data-i18n-title="header.sidebarTitle" data-i18n-aria-label="header.sidebarTitle" title="Szűrők és tanuló lista" aria-label="Szűrők és tanuló lista">
+          <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
             <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16" />
           </svg>
         </button>
@@ -37,10 +37,10 @@
 
       <!-- Mode Switcher -->
       <div class="mode-switcher">
-        <button id="btn-mode-quiz" type="button" class="mode-btn mode-btn--quiz is-active" data-i18n="header.modeQuiz">
+        <button id="btn-mode-quiz" type="button" class="mode-btn mode-btn--quiz is-active" aria-pressed="true" data-i18n="header.modeQuiz">
           Kvíz mód
         </button>
-        <button id="btn-mode-study" type="button" class="mode-btn mode-btn--study" data-i18n="header.modeStudy">
+        <button id="btn-mode-study" type="button" class="mode-btn mode-btn--study" aria-pressed="false" data-i18n="header.modeStudy">
           Tanuló mód
         </button>
       </div>
@@ -67,29 +67,36 @@
     </div>
 
     <!-- Quiz Progress Bar -->
-    <div id="progress-track" class="progress-track">
+    <div id="progress-track" class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
       <div id="progress-fill" class="progress-fill"></div>
     </div>
 
     <!-- Row 2: Active Quiz Prompt Banner -->
     <div id="prompt-banner" class="prompt-banner">
       <div class="prompt-info">
-        <span id="prompt-shape-icon" class="prompt-shape-icon"></span>
+        <span id="prompt-shape-icon" class="prompt-shape-icon" aria-hidden="true"></span>
         <div class="prompt-text-wrap">
           <div class="prompt-badges">
             <span class="prompt-kicker" data-i18n="prompt.findLabel">Keresd meg:</span>
             <span id="prompt-cat-badge" class="badge"></span>
             <span id="prompt-continent-badge" class="badge badge--continent"></span>
+            <span id="prompt-scope-chip" class="scope-chip is-hidden"></span>
           </div>
-          <div id="prompt-target-name" class="prompt-target-name truncate" data-i18n="prompt.loading">
+          <div id="prompt-target-name" class="prompt-target-name" data-i18n="prompt.loading">
             Betöltés...
           </div>
         </div>
       </div>
 
       <div class="prompt-actions">
+        <button id="btn-reopen-summary" type="button" class="btn btn--primary is-hidden" data-i18n="prompt.reopenSummaryBtn">
+          Összegzés
+        </button>
+        <button id="btn-clear-filters" type="button" class="btn btn--secondary is-hidden" data-i18n="prompt.clearFiltersBtn">
+          Szűrők törlése
+        </button>
         <button id="btn-show-hint" type="button" class="btn btn--hint">
-          <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
             <path stroke-linecap="round" stroke-linejoin="round" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z" />
           </svg>
           <span data-i18n="prompt.hintBtn">Mutasd / Tipp</span>
@@ -106,7 +113,7 @@
         <span class="study-dot" aria-hidden="true"></span>
         <span>
           <strong data-i18n="study.bannerPrefix">Tanuló mód:</strong>
-          <span data-i18n="study.bannerBody">Kattints bármelyik elemre a bal oldali listában vagy a térképen az adatlapért és automatikus ráközelítésért.</span>
+          <span data-i18n="study.bannerBody">Kattints bármelyik elemre a bal oldali listában vagy a térképen az adatlap megtekintéséhez.</span>
         </span>
       </div>
     </div>
@@ -178,6 +185,7 @@
             <svg class="search-icon" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
               <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
             </svg>
+            <button id="btn-study-search-clear" type="button" class="search-clear-btn is-hidden" data-i18n-aria-label="search.clear" aria-label="Keresés törlése">✕</button>
           </div>
           <div id="study-items-list" class="study-list">
             <!-- Populated by JS -->
@@ -219,8 +227,12 @@
                 <span id="lifetime-rounds" class="lifetime-stat-value">0</span>
               </div>
               <div class="lifetime-stat">
-                <span class="lifetime-stat-label" data-i18n="sidebar.lifetimeBestStreak">Rekord sorozat</span>
-                <span class="lifetime-stat-value lifetime-stat-value--streak">🔥 <span id="lifetime-best-streak">0</span></span>
+                <span class="lifetime-stat-label" data-i18n="sidebar.lifetimeBestStreak">Rekord</span>
+                <span class="lifetime-stat-value lifetime-stat-value--streak">🔥<span id="lifetime-best-streak">0</span></span>
+              </div>
+              <div class="lifetime-stat">
+                <span class="lifetime-stat-label" data-i18n="sidebar.lifetimeBestAccuracy">Legjobb %</span>
+                <span id="lifetime-best-accuracy" class="lifetime-stat-value lifetime-stat-value--acc">0%</span>
               </div>
             </div>
             <button id="btn-reset-storage" type="button" class="btn btn--ghost-danger btn--full" data-i18n="sidebar.resetStorageBtn">
@@ -231,7 +243,7 @@
 
         <!-- Restart Button -->
         <button id="btn-restart-quiz" type="button" class="btn btn--primary btn--full">
-          <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
             <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
           </svg>
           <span data-i18n="sidebar.restartBtn">Új kör indítása</span>
@@ -239,7 +251,7 @@
       </div>
     </aside>
 
-    <!-- Mobile Sidebar Backdrop -->
+    <!-- Mobile / Tablet Sidebar Backdrop -->
     <div id="sidebar-backdrop" class="sidebar-backdrop is-hidden"></div>
 
     <!-- ==================== MAP CONTAINER ==================== -->
@@ -247,45 +259,48 @@
       <div class="map-stage">
 
         <!-- Loading Overlay -->
-        <div id="loading-overlay" class="loading-overlay">
+        <div id="loading-overlay" class="loading-overlay" role="status" aria-live="polite">
           <div class="loading-spinner" aria-hidden="true"></div>
           <p id="loading-text" class="loading-text" data-i18n="map.loading">Világtérkép betöltése...</p>
         </div>
 
         <!-- Interactive SVG Map -->
-        <svg id="map-svg" aria-label="Interaktív topográfiai vaktérkép"></svg>
+        <svg id="map-svg" data-i18n-aria-label="map.ariaLabel" aria-label="Interaktív topográfiai vaktérkép"></svg>
 
-        <!-- Quick-Zoom Pills Bar (Top Left) -->
+        <!-- Quick-Zoom Pills Bar (Top Left, Pack-Driven) -->
         <div id="zoom-pills-bar" class="zoom-pills-bar">
-          <button type="button" data-region="world" class="zoom-pill is-active">Világ</button>
-          <button type="button" data-region="europe" class="zoom-pill">Európa</button>
-          <button type="button" data-region="central-europe" class="zoom-pill">Közép-Európa</button>
-          <button type="button" data-region="asia" class="zoom-pill">Ázsia</button>
-          <button type="button" data-region="americas" class="zoom-pill">Amerika</button>
-          <button type="button" data-region="africa" class="zoom-pill">Afrika</button>
-          <button type="button" data-region="pacific" class="zoom-pill">Pacifikus-ív</button>
-          <button type="button" data-region="oceania" class="zoom-pill">Ausztrália</button>
+          <!-- Populated dynamically for active pack -->
         </div>
 
         <!-- Manual Zoom Controls (Bottom Right) -->
         <div class="zoom-controls">
-          <button id="btn-zoom-in" type="button" class="zoom-btn" data-i18n-title="map.zoomIn" title="Nagyítás" aria-label="Nagyítás">+</button>
-          <button id="btn-zoom-out" type="button" class="zoom-btn" data-i18n-title="map.zoomOut" title="Kicsinyítés" aria-label="Kicsinyítés">−</button>
-          <button id="btn-zoom-reset" type="button" class="zoom-btn" data-i18n-title="map.zoomReset" title="Alapnézet" aria-label="Alapnézet">
-            <svg fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <button id="btn-zoom-in" type="button" class="zoom-btn" data-i18n-title="map.zoomIn" data-i18n-aria-label="map.zoomIn" title="Nagyítás" aria-label="Nagyítás">+</button>
+          <button id="btn-zoom-out" type="button" class="zoom-btn" data-i18n-title="map.zoomOut" data-i18n-aria-label="map.zoomOut" title="Kicsinyítés" aria-label="Kicsinyítés">−</button>
+          <button id="btn-zoom-reset" type="button" class="zoom-btn" data-i18n-title="map.zoomReset" data-i18n-aria-label="map.zoomReset" title="Alapnézet" aria-label="Alapnézet">
+            <svg fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24" aria-hidden="true">
               <path stroke-linecap="round" stroke-linejoin="round" d="M3 12a9 9 0 109-9 9.75 9.75 0 00-6.74 2.74L3 8m0 0V3m0 5h5" />
             </svg>
           </button>
         </div>
 
-        <!-- Floating Tooltip (Study Mode & Solved Items) -->
-        <div id="map-tooltip" class="map-tooltip is-hidden">
-          <div class="tooltip-meta">
-            <span id="tooltip-cat" class="tooltip-cat"></span>
-            <span id="tooltip-continent" class="tooltip-continent"></span>
+        <!-- Persistent Study Mode Detail Card (Bottom Left) -->
+        <div id="study-detail-card" class="study-detail-card is-hidden" role="region" aria-live="polite">
+          <div class="study-detail-top">
+            <div>
+              <div class="study-detail-meta">
+                <span id="study-detail-cat" class="badge"></span>
+                <span id="study-detail-continent" class="badge badge--continent"></span>
+              </div>
+              <div id="study-detail-name" class="study-detail-name"></div>
+            </div>
+            <button id="btn-study-detail-close" type="button" class="modal-close-btn modal-close-btn--subtle" data-i18n-aria-label="study.closeBtn" aria-label="Adatlap bezárása">✕</button>
           </div>
-          <div id="tooltip-name" class="tooltip-name"></div>
-          <div id="tooltip-note" class="tooltip-note"></div>
+          <div id="study-detail-note" class="study-detail-note"></div>
+          <div class="study-detail-actions">
+            <button id="btn-study-detail-zoom" type="button" class="btn btn--secondary btn--xs" data-i18n="study.zoomBtn">
+              Ráközelítés
+            </button>
+          </div>
         </div>
       </div>
 
@@ -295,7 +310,7 @@
           <!-- Populated dynamically for active pack -->
         </div>
 
-        <!-- Live Fill Opacity Slider -->
+        <!-- Live Opacity Slider -->
         <div class="opacity-control">
           <label for="opacity-slider" class="opacity-label" data-i18n="map.opacityLabel">Átlátszóság:</label>
           <input id="opacity-slider" class="opacity-slider" type="range" min="15" max="75" value="34" step="1" />
@@ -309,6 +324,7 @@
   <div id="summary-modal" class="modal-overlay is-hidden" role="dialog" aria-modal="true" aria-labelledby="summary-modal-title">
     <div class="modal-card">
       <div class="modal-header">
+        <button id="btn-summary-close" type="button" class="modal-close-btn" data-i18n-aria-label="modal.close" aria-label="Bezárás">✕</button>
         <div class="modal-emoji" aria-hidden="true">🎉</div>
         <h2 id="summary-modal-title" class="modal-title" data-i18n="summary.title">Kör teljesítve!</h2>
         <p class="modal-subtitle" data-i18n="summary.subtitle">Íme a részletes eredményed kategóriánként:</p>
@@ -364,6 +380,7 @@
   <div id="deck-builder-modal" class="modal-overlay is-hidden" role="dialog" aria-modal="true" aria-labelledby="deck-modal-title">
     <div class="modal-card deck-modal-card">
       <div class="modal-header">
+        <button id="btn-deck-close" type="button" class="modal-close-btn" data-i18n-aria-label="modal.close" aria-label="Bezárás">✕</button>
         <h2 id="deck-modal-title" class="modal-title" data-i18n="deck.modalTitle">Saját válogatás készítése</h2>
         <p class="modal-subtitle" data-i18n="deck.modalSubtitle">Pipáld ki a gyakorolni kívánt elemeket, majd mentsd el vagy oszd meg linkkel.</p>
       </div>
@@ -380,9 +397,14 @@
             <svg class="search-icon" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
               <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
             </svg>
+            <button id="btn-deck-search-clear" type="button" class="search-clear-btn is-hidden" data-i18n-aria-label="search.clear" aria-label="Keresés törlése">✕</button>
           </div>
           <div class="deck-toolbar-actions">
             <span id="deck-selected-count" class="deck-selected-badge">0 / 101 kiválasztva</span>
+            <label class="deck-only-selected">
+              <input id="toggle-deck-only-selected" type="checkbox" class="toggle-checkbox" />
+              <span data-i18n="deck.onlySelected">Csak kijelöltek</span>
+            </label>
             <button id="btn-deck-select-all" type="button" class="btn btn--secondary btn--xs" data-i18n="deck.selectAll">Mind kijelölése</button>
             <button id="btn-deck-clear-all" type="button" class="btn btn--secondary btn--xs" data-i18n="deck.clearAll">Kijelölés törlése</button>
           </div>
@@ -407,10 +429,20 @@
     </div>
   </div>
 
+  <!-- Global Floating Tooltip (Study Mode & Solved Items on hover-capable pointers) -->
+  <div id="map-tooltip" class="map-tooltip is-hidden">
+    <div class="tooltip-meta">
+      <span id="tooltip-cat" class="tooltip-cat"></span>
+      <span id="tooltip-continent" class="tooltip-continent"></span>
+    </div>
+    <div id="tooltip-name" class="tooltip-name"></div>
+    <div id="tooltip-note" class="tooltip-note"></div>
+  </div>
+
   <!-- Global Feedback Toast (renders above modals too) -->
   <div id="feedback-toast" class="feedback-toast" role="status" aria-live="polite">
     <div id="feedback-toast-inner" class="toast-card toast-card--info">
-      <span id="feedback-icon" class="toast-icon"></span>
+      <span id="feedback-icon" class="toast-icon" aria-hidden="true"></span>
       <div class="toast-content">
         <div id="feedback-title" class="toast-title"></div>
         <div id="feedback-sub" class="toast-sub"></div>
