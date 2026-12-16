@@ -1,4 +1,11 @@
 import { t } from '../i18n/index.js';
+import {
+  EXAM_TIERS,
+  computeExamTimeLimit,
+  computeHungarianGrade,
+  formatDuration,
+  getEffectiveRules,
+} from '../quiz/difficulty.js';
 import { getFilteredFeatures, isSubsetFilterActive } from '../state/store.js';
 import { playSound } from '../utils/audio.js';
 import { escapeHtml } from '../utils/text.js';
@@ -23,6 +30,11 @@ export function createHud({ dom, state }) {
   }
 
   function computeAccuracy() {
+    if (state.mode === 'exam') {
+      const answered = state.foundIds.size + state.examWrongIds.size;
+      if (answered === 0) return 100;
+      return Math.round((state.foundIds.size / answered) * 100);
+    }
     const denom = state.totalClicks + state.skippedIds.size;
     if (denom === 0) return 100;
     return Math.round((state.correctClicks / denom) * 100);
@@ -60,34 +72,54 @@ export function createHud({ dom, state }) {
     const pack = state.pack;
     if (!dom.legendList) return;
 
-    const catHtml = pack.categoryOrder
-      .map((cid) => {
-        const cat = pack.categories[cid];
-        return `
+    const rules = getEffectiveRules(state);
+    const catHtml = rules.uniformColor
+      ? `
           <div class="legend-item">
-            ${renderCategoryLegendSwatch(cat)}
-            <span>${escapeHtml(cat.label)}</span>
-          </div>
-        `;
-      })
-      .join('');
-
-    const quizStatusHtml =
-      state.mode === 'quiz'
-        ? `
-          <span class="legend-divider" aria-hidden="true">|</span>
-          <div class="legend-item">
-            <span class="legend-swatch legend-swatch--sm legend-swatch--found"></span>
-            <span class="legend-label--found">${escapeHtml(t('legend.found'))}</span>
-          </div>
-          <div class="legend-item">
-            <span class="legend-swatch legend-swatch--sm legend-swatch--hint"></span>
-            <span class="legend-label--hint">${escapeHtml(t('legend.hint'))}</span>
+            <span class="legend-swatch legend-swatch--monochrome"></span>
+            <span>${escapeHtml(t('legend.monochrome'))}</span>
           </div>
         `
-        : '';
+      : pack.categoryOrder
+          .map((cid) => {
+            const cat = pack.categories[cid];
+            return `
+              <div class="legend-item">
+                ${renderCategoryLegendSwatch(cat)}
+                <span>${escapeHtml(cat.label)}</span>
+              </div>
+            `;
+          })
+          .join('');
 
-    dom.legendList.innerHTML = `${catHtml}${quizStatusHtml}`;
+    let statusHtml = '';
+    if (state.mode === 'practice') {
+      statusHtml = `
+        <span class="legend-divider" aria-hidden="true">|</span>
+        <div class="legend-item">
+          <span class="legend-swatch legend-swatch--sm legend-swatch--found"></span>
+          <span class="legend-label--found">${escapeHtml(t('legend.found'))}</span>
+        </div>
+        <div class="legend-item">
+          <span class="legend-swatch legend-swatch--sm legend-swatch--hint"></span>
+          <span class="legend-label--hint">${escapeHtml(t('legend.hint'))}</span>
+        </div>
+      `;
+    } else if (state.mode === 'exam') {
+      statusHtml = `
+        <span class="legend-divider" aria-hidden="true">|</span>
+        <div class="legend-item">
+          <span class="legend-swatch legend-swatch--sm legend-swatch--found"></span>
+          <span class="legend-label--found">${escapeHtml(t('legend.found'))}</span>
+        </div>
+        <div class="legend-item">
+          <span class="legend-swatch legend-swatch--sm legend-swatch--missed"></span>
+          <span class="legend-label--missed">${escapeHtml(t('legend.missed'))}</span>
+        </div>
+      `;
+    }
+
+    dom.legendList.innerHTML = `${catHtml}${statusHtml}`;
   }
 
   function renderZoomPills() {
@@ -126,7 +158,7 @@ export function createHud({ dom, state }) {
   }
 
   function getActiveScopeLabel() {
-    if (state.mode === 'quiz' && state.practiceSubsetIds) {
+    if (state.mode === 'practice' && state.practiceSubsetIds) {
       return t('scope.practiceMissed', { count: state.practiceSubsetIds.size });
     }
     const parts = [];
@@ -143,11 +175,58 @@ export function createHud({ dom, state }) {
     return parts.join(' • ');
   }
 
+  function updateTimerDisplay() {
+    if (!dom.statTimerPill || !dom.statTimer) return;
+    const showTimer =
+      state.mode === 'exam' &&
+      (state.examStatus === 'running' || state.examStatus === 'finished');
+    dom.statTimerPill.classList.toggle('is-hidden', !showTimer);
+    if (!showTimer) return;
+
+    const isCountdown = state.examTimeLimitSec > 0;
+    const displaySec = isCountdown ? state.examRemainingSec : state.examElapsedSec;
+    dom.statTimer.textContent = formatDuration(displaySec);
+
+    const isRunning = state.examStatus === 'running';
+    const isDanger = isRunning && isCountdown && state.examRemainingSec <= 15;
+    const isWarn =
+      isRunning &&
+      isCountdown &&
+      !isDanger &&
+      state.examRemainingSec <= Math.max(20, Math.round(state.examTimeLimitSec * 0.2));
+
+    dom.statTimerPill.classList.toggle('is-danger', isDanger);
+    dom.statTimerPill.classList.toggle('is-warn', isWarn);
+  }
+
+  function buildExamSetupRulesText(poolCount) {
+    const tier = EXAM_TIERS[state.examTier] || EXAM_TIERS.medium;
+    const items = [
+      tier.uniformColor ? t('exam.ruleMonochrome') : t('exam.ruleColored'),
+      tier.showBorders ? t('exam.ruleBorders') : t('exam.ruleNoBorders'),
+      t('exam.ruleOneTry'),
+    ];
+    if (state.examTimerEnabled && poolCount > 0) {
+      const limit = computeExamTimeLimit(poolCount, state.examTier);
+      items.push(formatDuration(limit));
+    } else {
+      items.push(t('exam.ruleUntimed'));
+    }
+    return items.join(' • ');
+  }
+
   function updateHUD() {
     const pack = state.pack;
-    const total = state.roundPool.length;
+    const rules = getEffectiveRules(state);
+    const filteredCount = getFilteredFeatures(state).length;
+    const isExam = state.mode === 'exam';
+    const isExamIdle = isExam && state.examStatus === 'idle';
+    const isExamRunning = isExam && state.examStatus === 'running';
+    const isExamFinished = isExam && state.examStatus === 'finished';
+
+    const total = isExamIdle ? filteredCount : state.roundPool.length;
     const found = state.foundIds.size;
-    const resolved = found + state.skippedIds.size;
+    const resolved = isExam ? found + state.examWrongIds.size : found + state.skippedIds.size;
     const remaining = Math.max(0, total - resolved);
     const acc = computeAccuracy();
     const pct = total === 0 ? 0 : Math.round((resolved / total) * 100);
@@ -158,9 +237,7 @@ export function createHud({ dom, state }) {
     dom.statStreak.textContent = state.streak;
     dom.progressFill.style.width = `${pct}%`;
     dom.progressTrack.setAttribute('aria-valuenow', String(pct));
-    dom.filteredCountBadge.textContent = t('sidebar.filteredCount', {
-      count: getFilteredFeatures(state).length,
-    });
+    dom.filteredCountBadge.textContent = t('sidebar.filteredCount', { count: filteredCount });
 
     if (dom.lifetimeRounds) {
       dom.lifetimeRounds.textContent = state.lifetime.completedRounds;
@@ -171,7 +248,58 @@ export function createHud({ dom, state }) {
     if (dom.lifetimeBestAccuracy) {
       dom.lifetimeBestAccuracy.textContent = `${state.lifetime.bestAccuracy}%`;
     }
+    if (dom.lifetimeExamRow) {
+      const hasExams = state.lifetime.completedExams > 0;
+      dom.lifetimeExamRow.classList.toggle('is-hidden', !hasExams);
+      if (hasExams) {
+        dom.lifetimeExams.textContent = state.lifetime.completedExams;
+        const g = state.lifetime.bestExamGrade;
+        dom.lifetimeBestGrade.textContent = g > 0 ? `${g} (${t(`grade.grade${g}`)})` : '—';
+      }
+    }
 
+    updateTimerDisplay();
+
+    if (state.mode === 'study') {
+      return;
+    }
+
+    // Exam idle banner
+    if (isExamIdle) {
+      dom.examSetupBanner.classList.remove('is-hidden');
+      dom.promptBanner.classList.add('is-hidden');
+      dom.examSetupTitle.textContent = t('exam.setupPrefix', {
+        tier: t(`tier.${state.examTier}`),
+      });
+      dom.examSetupMeta.textContent =
+        filteredCount > 0
+          ? t('exam.setupSummary', {
+              count: filteredCount,
+              rules: buildExamSetupRulesText(filteredCount),
+            })
+          : t('exam.setupEmpty');
+      dom.btnStartExam.disabled = filteredCount === 0;
+      return;
+    }
+
+    dom.examSetupBanner.classList.add('is-hidden');
+    dom.promptBanner.classList.remove('is-hidden');
+    dom.promptBanner.classList.toggle('prompt-banner--exam', isExam);
+
+    // Tier chip
+    if (isExam) {
+      dom.promptTierChip.textContent = t(`tier.${state.examTier}`);
+      dom.promptTierChip.className = 'tier-chip';
+      dom.promptTierChip.classList.remove('is-hidden');
+    } else if (state.practiceTier !== 'easy') {
+      dom.promptTierChip.textContent = t(`tier.${state.practiceTier}`);
+      dom.promptTierChip.className = 'tier-chip tier-chip--practice';
+      dom.promptTierChip.classList.remove('is-hidden');
+    } else {
+      dom.promptTierChip.classList.add('is-hidden');
+    }
+
+    // Scope chip
     const scopeLabel = getActiveScopeLabel();
     if (scopeLabel) {
       dom.promptScopeChip.textContent = scopeLabel;
@@ -182,18 +310,42 @@ export function createHud({ dom, state }) {
     }
 
     const hasTarget = Boolean(state.currentTarget);
-    dom.btnShowHint.disabled = !hasTarget;
-    dom.btnSkipItem.disabled = !hasTarget;
+    dom.btnShowHint.classList.toggle('is-hidden', !rules.allowHint);
+    dom.btnShowHint.disabled = !hasTarget || !rules.allowHint;
+    dom.btnSkipItem.classList.toggle('is-hidden', !rules.allowSkip);
+    dom.btnSkipItem.disabled = !hasTarget || !rules.allowSkip;
+    const isFinishingFinalExamItem = isExamRunning && state.isAdvancing && state.queue.length === 0;
+    dom.btnAbortExam.classList.toggle('is-hidden', !isExamRunning || isFinishingFinalExamItem);
+    dom.btnAbortExam.disabled = isFinishingFinalExamItem;
+    dom.btnNewExam.classList.toggle('is-hidden', !isExamFinished);
 
-    const roundFinished = total > 0 && !hasTarget;
-    dom.btnReopenSummary.classList.toggle('is-hidden', !roundFinished);
-    dom.btnClearFilters.classList.toggle('is-hidden', !(total === 0 && isSubsetFilterActive(state)));
+    const practiceFinished = state.mode === 'practice' && total > 0 && !hasTarget;
+    dom.btnReopenSummary.classList.toggle('is-hidden', !(practiceFinished || isExamFinished));
+    dom.btnClearFilters.classList.toggle(
+      'is-hidden',
+      !(state.mode === 'practice' && total === 0 && isSubsetFilterActive(state))
+    );
+
+    if (isExamFinished) {
+      const finalPct = total > 0 ? Math.round((found / total) * 100) : 0;
+      const gradeInfo = computeHungarianGrade(finalPct);
+      dom.promptTargetName.textContent = t('exam.finishedTitle', {
+        grade: gradeInfo.grade,
+        gradeLabel: t(`grade.${gradeInfo.key}`),
+      });
+      dom.promptCatBadge.classList.add('is-hidden');
+      dom.promptContinentBadge.classList.add('is-hidden');
+      dom.promptShapeIcon.classList.add('is-hidden');
+      dom.promptShapeIcon.innerHTML = '';
+      return;
+    }
 
     if (!state.currentTarget) {
       dom.promptTargetName.textContent =
         total === 0 ? t('prompt.noMatch') : t('prompt.roundComplete');
       dom.promptCatBadge.classList.add('is-hidden');
       dom.promptContinentBadge.classList.add('is-hidden');
+      dom.promptShapeIcon.classList.add('is-hidden');
       dom.promptShapeIcon.innerHTML = '';
       return;
     }
@@ -202,18 +354,24 @@ export function createHud({ dom, state }) {
     const cat = pack.categories[target.cat];
     dom.promptTargetName.textContent = target.name;
 
-    dom.promptCatBadge.textContent = getCategoryLabel(target);
-    dom.promptCatBadge.className = `badge ${cat.badgeClass}`;
-    dom.promptCatBadge.classList.remove('is-hidden');
+    if (rules.showCategoryBadge) {
+      dom.promptCatBadge.textContent = getCategoryLabel(target);
+      dom.promptCatBadge.className = `badge ${cat.badgeClass}`;
+      dom.promptCatBadge.classList.remove('is-hidden');
+      dom.promptShapeIcon.innerHTML = renderPromptShapeIcon(target, cat);
+      dom.promptShapeIcon.classList.remove('is-hidden');
+    } else {
+      dom.promptCatBadge.classList.add('is-hidden');
+      dom.promptShapeIcon.innerHTML = '';
+      dom.promptShapeIcon.classList.add('is-hidden');
+    }
 
-    if (state.showContinentHint) {
+    if (rules.showContinentHint) {
       dom.promptContinentBadge.textContent = target.continent;
       dom.promptContinentBadge.classList.remove('is-hidden');
     } else {
       dom.promptContinentBadge.classList.add('is-hidden');
     }
-
-    dom.promptShapeIcon.innerHTML = renderPromptShapeIcon(target, cat);
   }
 
   function showStudyDetail(feature) {
@@ -265,11 +423,13 @@ export function createHud({ dom, state }) {
   }
 
   function handleFeatureHover(f, event, show) {
-    const allowTooltip =
-      show &&
-      f &&
-      canHover() &&
-      (state.mode === 'study' || (state.mode === 'quiz' && state.foundIds.has(f.id)));
+    const rules = getEffectiveRules(state);
+    const allowInMode =
+      state.mode === 'study' ||
+      (state.mode === 'practice' && rules.showSolvedTooltip && state.foundIds.has(f?.id)) ||
+      (state.mode === 'exam' && state.examStatus === 'finished');
+
+    const allowTooltip = show && f && canHover() && allowInMode;
     if (!allowTooltip) {
       dom.mapTooltip.classList.add('is-hidden');
       return;
@@ -284,12 +444,57 @@ export function createHud({ dom, state }) {
 
   function showSummaryModal() {
     const pack = state.pack;
+    const isExam = state.mode === 'exam';
     playSound('complete', state.soundEnabled);
+
     const total = state.roundPool.length;
     const acc = computeAccuracy();
     dom.summaryAccuracy.textContent = `${acc}%`;
     dom.summaryFirstTry.textContent = `${state.firstTryIds.size} / ${total}`;
     dom.summaryMaxStreak.textContent = state.maxStreak;
+
+    if (isExam) {
+      const pct = total > 0 ? Math.round((state.foundIds.size / total) * 100) : 0;
+      const gradeInfo = computeHungarianGrade(pct);
+      const tierLabel = t(`tier.${state.examTier}`);
+      const dur = formatDuration(state.examElapsedSec);
+
+      dom.summaryModalHeader.classList.add('modal-header--exam');
+      dom.summaryModalEmoji.textContent =
+        gradeInfo.grade >= 4 ? '🏆' : gradeInfo.grade >= 2 ? '📋' : '📘';
+      dom.summaryModalTitle.textContent = t('exam.summaryTitle');
+      dom.summaryModalSubtitle.textContent = t('exam.summarySubtitle', {
+        tier: tierLabel,
+        duration: dur,
+      });
+
+      dom.summaryExamHero.classList.remove('is-hidden');
+      dom.summaryGradeBadge.className = `exam-grade-badge ${gradeInfo.cssClass}`;
+      dom.summaryGradeNum.textContent = String(gradeInfo.grade);
+      dom.summaryGradeLabel.textContent = t(`grade.${gradeInfo.key}`);
+      dom.summaryExamMeta.textContent = `${state.foundIds.size} / ${total} (${pct}%) • ${tierLabel}`;
+      dom.summaryTimeoutBadge.classList.toggle('is-hidden', !state.examFinishedByTimeout);
+
+      dom.summaryStatFirstLabel.textContent = t('exam.correctCountLabel');
+      dom.summaryBreakdownHeading.textContent = t('exam.catBreakdown');
+      dom.summaryPerfectMsg.textContent = t('exam.perfectMsg');
+      dom.btnPlayAgain.textContent = t('exam.newExamBtn');
+      dom.btnPlayAgain.classList.remove('btn--primary');
+      dom.btnPlayAgain.classList.add('btn--exam');
+    } else {
+      dom.summaryModalHeader.classList.remove('modal-header--exam');
+      dom.summaryModalEmoji.textContent = '🎉';
+      dom.summaryModalTitle.textContent = t('summary.title');
+      dom.summaryModalSubtitle.textContent = t('summary.subtitle');
+      dom.summaryExamHero.classList.add('is-hidden');
+
+      dom.summaryStatFirstLabel.textContent = t('summary.firstTry');
+      dom.summaryBreakdownHeading.textContent = t('summary.catBreakdown');
+      dom.summaryPerfectMsg.textContent = t('summary.perfectMsg');
+      dom.btnPlayAgain.textContent = t('summary.playAgainBtn');
+      dom.btnPlayAgain.classList.remove('btn--exam');
+      dom.btnPlayAgain.classList.add('btn--primary');
+    }
 
     dom.summaryCatBreakdown.innerHTML = pack.categoryOrder
       .map((cid) => {
@@ -318,15 +523,38 @@ export function createHud({ dom, state }) {
       dom.summaryPerfectMsg.classList.add('is-hidden');
       dom.btnPracticeMissed.classList.remove('is-hidden');
       dom.summaryMissedCount.textContent = missed.length;
+
+      const byId = isExam ? new Map(state.features.map((f) => [f.id, f])) : null;
+      const answerByTarget = isExam
+        ? new Map(state.examAnswers.map((a) => [a.targetId, a]))
+        : null;
+
       dom.summaryMissedList.innerHTML = missed
-        .map(
-          (f) => `
-          <div class="missed-row">
-            <span class="missed-name truncate" title="${escapeHtml(f.name)}">${escapeHtml(f.name)}</span>
-            <span class="missed-cat">${escapeHtml(pack.categories[f.cat].short)}</span>
-          </div>
-        `
-        )
+        .map((f) => {
+          let detailHtml = '';
+          if (isExam && answerByTarget) {
+            const ans = answerByTarget.get(f.id);
+            if (ans?.timedOut) {
+              detailHtml = `<span class="missed-clicked-sub">${escapeHtml(t('exam.timedOutItem'))}</span>`;
+            } else if (ans?.clickedId) {
+              const clickedFeat = byId.get(ans.clickedId);
+              if (clickedFeat) {
+                detailHtml = `<span class="missed-clicked-sub">${escapeHtml(
+                  t('exam.clickedInstead', { name: clickedFeat.name })
+                )}</span>`;
+              }
+            }
+          }
+          return `
+            <div class="missed-row">
+              <div class="missed-row-main">
+                <span class="missed-name truncate" title="${escapeHtml(f.name)}">${escapeHtml(f.name)}</span>
+                ${detailHtml}
+              </div>
+              <span class="missed-cat">${escapeHtml(pack.categories[f.cat].short)}</span>
+            </div>
+          `;
+        })
         .join('');
     } else {
       dom.summaryMissedSection.classList.add('is-hidden');
@@ -346,26 +574,50 @@ export function createHud({ dom, state }) {
   }
 
   function setModeUI(mode) {
-    const isQuiz = mode === 'quiz';
-    dom.btnModeQuiz.classList.toggle('is-active', isQuiz);
-    dom.btnModeQuiz.setAttribute('aria-pressed', String(isQuiz));
-    dom.btnModeStudy.classList.toggle('is-active', !isQuiz);
-    dom.btnModeStudy.setAttribute('aria-pressed', String(!isQuiz));
+    const isStudy = mode === 'study';
+    const isPractice = mode === 'practice';
+    const isExam = mode === 'exam';
 
-    dom.promptBanner.classList.toggle('is-hidden', !isQuiz);
-    dom.statsBar.classList.toggle('is-hidden', !isQuiz);
-    dom.progressTrack.classList.toggle('is-hidden', !isQuiz);
-    dom.studyBanner.classList.toggle('is-hidden', isQuiz);
-    dom.studyListSection.classList.toggle('is-hidden', isQuiz);
+    dom.btnModeStudy.classList.toggle('is-active', isStudy);
+    dom.btnModeStudy.setAttribute('aria-pressed', String(isStudy));
+    dom.btnModePractice.classList.toggle('is-active', isPractice);
+    dom.btnModePractice.setAttribute('aria-pressed', String(isPractice));
+    dom.btnModeExam.classList.toggle('is-active', isExam);
+    dom.btnModeExam.setAttribute('aria-pressed', String(isExam));
+
+    dom.studyBanner.classList.toggle('is-hidden', !isStudy);
+    dom.studyListSection.classList.toggle('is-hidden', !isStudy);
+    dom.statsBar.classList.toggle('is-hidden', isStudy);
+    dom.progressTrack.classList.toggle('is-hidden', isStudy);
+    dom.difficultySection.classList.toggle('is-hidden', isStudy);
+    dom.practiceTierPanel.classList.toggle('is-hidden', !isPractice);
+    dom.examTierPanel.classList.toggle('is-hidden', !isExam);
+
+    if (isStudy) {
+      dom.promptBanner.classList.add('is-hidden');
+      dom.examSetupBanner.classList.add('is-hidden');
+    }
+
+    if (dom.settingsSection) {
+      dom.settingsSection.querySelectorAll('.setting-practice-only').forEach((el) => {
+        el.classList.toggle('is-hidden', !isPractice);
+      });
+      dom.settingsSection.querySelectorAll('.setting-borders-row').forEach((el) => {
+        el.classList.toggle('is-hidden', isExam);
+      });
+    }
+
     dom.mapTooltip.classList.add('is-hidden');
-    if (isQuiz) hideStudyDetail();
+    if (!isStudy) hideStudyDetail();
     renderLegend();
   }
 
   return {
     getCategoryLabel,
     renderPackHeaderAndLegend,
+    renderLegend,
     updateHUD,
+    updateTimerDisplay,
     showStudyDetail,
     hideStudyDetail,
     showToast,

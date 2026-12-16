@@ -1,3 +1,9 @@
+import {
+  EXAM_TIERS,
+  detectPracticeTier,
+  sanitizePracticeRules,
+} from '../quiz/difficulty.js';
+
 const SETTINGS_KEY = 'lh:v1:settings';
 
 function progressKey(packId) {
@@ -47,7 +53,9 @@ export function loadSettings(pack) {
   const out = {};
   const samePack = !raw.activePackId || raw.activePackId === pack.id;
 
-  if (raw.mode === 'quiz' || raw.mode === 'study') {
+  if (raw.mode === 'quiz') {
+    out.mode = 'practice';
+  } else if (raw.mode === 'study' || raw.mode === 'practice' || raw.mode === 'exam') {
     out.mode = raw.mode;
   }
 
@@ -82,7 +90,24 @@ export function loadSettings(pack) {
     }
   }
 
-  for (const boolKey of ['focusMode', 'showContinentHint', 'showBorders', 'soundEnabled']) {
+  if (
+    raw.practiceRules ||
+    typeof raw.showContinentHint === 'boolean' ||
+    typeof raw.showBorders === 'boolean'
+  ) {
+    out.practiceRules = sanitizePracticeRules(raw.practiceRules, raw);
+    out.practiceTier = detectPracticeTier(out.practiceRules);
+  }
+
+  if (typeof raw.examTier === 'string' && EXAM_TIERS[raw.examTier]) {
+    out.examTier = raw.examTier;
+  }
+
+  if (typeof raw.examTimerEnabled === 'boolean') {
+    out.examTimerEnabled = raw.examTimerEnabled;
+  }
+
+  for (const boolKey of ['focusMode', 'soundEnabled']) {
     if (typeof raw[boolKey] === 'boolean') {
       out[boolKey] = raw[boolKey];
     }
@@ -100,6 +125,17 @@ export function saveSettings(state) {
   const isShared = Boolean(state.activeDeck?.isShared);
   const prev = isShared ? readJson(SETTINGS_KEY) || {} : null;
 
+  const sharedCommon = {
+    mode: state.mode,
+    practiceTier: state.practiceTier,
+    practiceRules: { ...state.practiceRules },
+    examTier: state.examTier,
+    examTimerEnabled: state.examTimerEnabled,
+    focusMode: state.focusMode,
+    soundEnabled: state.soundEnabled,
+    baseOpacity: state.baseOpacity,
+  };
+
   const payload = isShared
     ? {
         activePackId: typeof prev.activePackId === 'string' ? prev.activePackId : state.pack.id,
@@ -108,25 +144,15 @@ export function saveSettings(state) {
         selectedSubcat: typeof prev.selectedSubcat === 'string' ? prev.selectedSubcat : 'all',
         selectedContinent:
           typeof prev.selectedContinent === 'string' ? prev.selectedContinent : 'all',
-        mode: state.mode,
-        focusMode: state.focusMode,
-        showContinentHint: state.showContinentHint,
-        showBorders: state.showBorders,
-        soundEnabled: state.soundEnabled,
-        baseOpacity: state.baseOpacity,
+        ...sharedCommon,
       }
     : {
         activePackId: state.pack.id,
         activeDeckId: state.activeDeck ? state.activeDeck.id : null,
-        mode: state.mode,
         selectedCat: state.selectedCat,
         selectedSubcat: state.selectedSubcat,
         selectedContinent: state.selectedContinent,
-        focusMode: state.focusMode,
-        showContinentHint: state.showContinentHint,
-        showBorders: state.showBorders,
-        soundEnabled: state.soundEnabled,
-        baseOpacity: state.baseOpacity,
+        ...sharedCommon,
       };
 
   return writeJson(SETTINGS_KEY, payload);
@@ -134,6 +160,7 @@ export function saveSettings(state) {
 
 function sanitizeLifetime(raw) {
   const src = raw && typeof raw === 'object' ? raw : {};
+  const rawGrade = Number(src.bestExamGrade);
   return {
     completedRounds:
       Number.isFinite(src.completedRounds) && src.completedRounds >= 0
@@ -144,6 +171,16 @@ function sanitizeLifetime(raw) {
     bestAccuracy:
       Number.isFinite(src.bestAccuracy) && src.bestAccuracy >= 0
         ? Math.min(100, Math.round(src.bestAccuracy))
+        : 0,
+    completedExams:
+      Number.isFinite(src.completedExams) && src.completedExams >= 0
+        ? Math.floor(src.completedExams)
+        : 0,
+    bestExamGrade:
+      Number.isFinite(rawGrade) && rawGrade >= 0 ? Math.min(5, Math.floor(rawGrade)) : 0,
+    bestExamAccuracy:
+      Number.isFinite(src.bestExamAccuracy) && src.bestExamAccuracy >= 0
+        ? Math.min(100, Math.round(src.bestExamAccuracy))
         : 0,
   };
 }
@@ -175,7 +212,7 @@ export function loadProgress(packId, pack = null) {
     return {
       activeRound: null,
       itemStats: {},
-      lifetime: { completedRounds: 0, bestStreak: 0, bestAccuracy: 0 },
+      lifetime: sanitizeLifetime(null),
     };
   }
 
@@ -187,7 +224,14 @@ export function loadProgress(packId, pack = null) {
 }
 
 export function saveProgress(packId, state) {
-  const preserveExistingRound = Boolean(state.activeDeck?.isShared) || Boolean(state.quizFiltersDirty);
+  const studyWithoutLoadedRound =
+    state.mode === 'study' && state.roundPool.length === 0 && state.currentTarget === null;
+  const preserveExistingRound =
+    Boolean(state.activeDeck?.isShared) ||
+    Boolean(state.quizFiltersDirty) ||
+    state.mode === 'exam' ||
+    Boolean(state.practiceSnapshot) ||
+    studyWithoutLoadedRound;
   const existing = preserveExistingRound ? readJson(progressKey(packId)) : null;
 
   const hasActiveRound =

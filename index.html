@@ -31,18 +31,25 @@
         </div>
       </div>
 
-      <!-- Mode Switcher -->
-      <div class="mode-switcher">
-        <button id="btn-mode-quiz" type="button" class="mode-btn mode-btn--quiz is-active" aria-pressed="true" data-i18n="header.modeQuiz">
-          Kvíz mód
-        </button>
+      <!-- 3-Way Mode Switcher -->
+      <div class="mode-switcher" role="group" aria-label="Módválasztó">
         <button id="btn-mode-study" type="button" class="mode-btn mode-btn--study" aria-pressed="false" data-i18n="header.modeStudy">
-          Tanuló mód
+          Tanuló
+        </button>
+        <button id="btn-mode-practice" type="button" class="mode-btn mode-btn--practice is-active" aria-pressed="true" data-i18n="header.modePractice">
+          Gyakorló
+        </button>
+        <button id="btn-mode-exam" type="button" class="mode-btn mode-btn--exam" aria-pressed="false" data-i18n="header.modeExam">
+          Vizsga
         </button>
       </div>
 
-      <!-- Live Quiz Stats -->
+      <!-- Live Quiz / Exam Stats -->
       <div id="stats-bar" class="stats-bar">
+        <div id="stat-timer-pill" class="stat-pill stat-pill--timer is-hidden">
+          <span aria-hidden="true">⏱</span>
+          <span id="stat-timer" class="stat-value stat-value--timer">00:00</span>
+        </div>
         <div class="stat-pill">
           <span class="stat-label" data-i18n="header.statScore">Találat:</span>
           <span id="stat-score" class="stat-value stat-value--score">0 / 101</span>
@@ -55,19 +62,19 @@
           <span class="stat-label" data-i18n="header.statAccuracy">Pontosság:</span>
           <span id="stat-accuracy" class="stat-value stat-value--accuracy">100%</span>
         </div>
-        <div class="stat-pill stat-pill--streak" data-i18n-title="header.streakTitle" title="Sorozat">
+        <div id="stat-streak-pill" class="stat-pill stat-pill--streak" data-i18n-title="header.streakTitle" title="Sorozat">
           <span aria-hidden="true">🔥</span>
           <span id="stat-streak" class="stat-value stat-value--streak">0</span>
         </div>
       </div>
     </div>
 
-    <!-- Quiz Progress Bar -->
+    <!-- Progress Bar -->
     <div id="progress-track" class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
       <div id="progress-fill" class="progress-fill"></div>
     </div>
 
-    <!-- Row 2: Active Quiz Prompt Banner -->
+    <!-- Row 2A: Active Practice / Exam Prompt Banner -->
     <div id="prompt-banner" class="prompt-banner">
       <div class="prompt-info">
         <span id="prompt-shape-icon" class="prompt-shape-icon" aria-hidden="true"></span>
@@ -76,6 +83,7 @@
             <span class="prompt-kicker" data-i18n="prompt.findLabel">Keresd meg:</span>
             <span id="prompt-cat-badge" class="badge"></span>
             <span id="prompt-continent-badge" class="badge badge--continent"></span>
+            <span id="prompt-tier-chip" class="tier-chip is-hidden"></span>
             <span id="prompt-scope-chip" class="scope-chip is-hidden"></span>
           </div>
           <div id="prompt-target-name" class="prompt-target-name" data-i18n="prompt.loading">
@@ -87,6 +95,9 @@
       <div class="prompt-actions">
         <button id="btn-reopen-summary" type="button" class="btn btn--primary is-hidden" data-i18n="prompt.reopenSummaryBtn">
           Összegzés
+        </button>
+        <button id="btn-new-exam" type="button" class="btn btn--exam is-hidden" data-i18n="exam.newExamBtn">
+          Új vizsga
         </button>
         <button id="btn-clear-filters" type="button" class="btn btn--secondary is-hidden" data-i18n="prompt.clearFiltersBtn">
           Szűrők törlése
@@ -100,10 +111,29 @@
         <button id="btn-skip-item" type="button" class="btn btn--secondary" data-i18n="prompt.skipBtn">
           Kihagyás
         </button>
+        <button id="btn-abort-exam" type="button" class="btn btn--ghost-danger is-hidden" data-i18n="exam.abortBtn">
+          Megszakítás
+        </button>
       </div>
     </div>
 
-    <!-- Study Mode Banner -->
+    <!-- Row 2B: Exam Setup Banner (when Exam is idle) -->
+    <div id="exam-setup-banner" class="exam-setup-banner is-hidden">
+      <div class="exam-setup-info">
+        <span class="exam-dot" aria-hidden="true"></span>
+        <div class="exam-setup-text">
+          <strong id="exam-setup-title">Vizsga mód (Közepes):</strong>
+          <span id="exam-setup-meta">101 elem • Egyszínű térkép • 1 próba / elem</span>
+        </div>
+      </div>
+      <div class="exam-setup-actions">
+        <button id="btn-start-exam" type="button" class="btn btn--exam" data-i18n="exam.startBtn">
+          Vizsga indítása
+        </button>
+      </div>
+    </div>
+
+    <!-- Row 2C: Study Mode Banner -->
     <div id="study-banner" class="study-banner is-hidden">
       <div class="study-banner-inner">
         <span class="study-dot" aria-hidden="true"></span>
@@ -122,8 +152,52 @@
     <aside id="sidebar" class="sidebar">
       <div class="sidebar-scroll">
 
+        <!-- Exam Active Lock Notice -->
+        <div id="exam-lock-notice" class="exam-lock-notice is-hidden" role="status">
+          <span aria-hidden="true">🔒</span>
+          <span data-i18n="sidebar.examLockedNotice">Vizsga folyamatban — a szűrők és szabályok zárolva vannak.</span>
+        </div>
+
+        <!-- Difficulty / Tier Section (Practice & Exam) -->
+        <section id="difficulty-section" class="sidebar-section">
+          <!-- Practice Presets -->
+          <div id="practice-tier-panel" class="tier-panel">
+            <div class="sidebar-section-header sidebar-section-header--compact">
+              <h2 class="section-label" data-i18n="sidebar.practiceDifficultyLabel">Gyakorló nehézség</h2>
+              <span id="practice-custom-badge" class="tier-custom-badge is-hidden" data-i18n="tier.custom">Egyéni</span>
+            </div>
+            <div id="practice-tier-bar" class="tier-bar" role="group">
+              <button type="button" class="tier-pill is-active" data-practice-tier="easy" aria-pressed="true" data-i18n="tier.easy">Könnyű</button>
+              <button type="button" class="tier-pill" data-practice-tier="medium" aria-pressed="false" data-i18n="tier.medium">Közepes</button>
+              <button type="button" class="tier-pill" data-practice-tier="hard" aria-pressed="false" data-i18n="tier.hard">Nehéz</button>
+            </div>
+          </div>
+
+          <!-- Exam Tiers -->
+          <div id="exam-tier-panel" class="tier-panel is-hidden">
+            <div class="sidebar-section-header sidebar-section-header--compact">
+              <h2 class="section-label section-label--indigo" data-i18n="sidebar.examDifficultyLabel">Vizsga szint</h2>
+            </div>
+            <div id="exam-tier-bar" class="tier-bar tier-bar--exam" role="group">
+              <button type="button" class="tier-pill" data-exam-tier="easy" aria-pressed="false" data-i18n="tier.easy">Könnyű</button>
+              <button type="button" class="tier-pill is-active" data-exam-tier="medium" aria-pressed="true" data-i18n="tier.medium">Közepes</button>
+              <button type="button" class="tier-pill" data-exam-tier="hard" aria-pressed="false" data-i18n="tier.hard">Nehéz</button>
+            </div>
+            <div id="exam-rules-summary" class="exam-rule-chips">
+              <!-- Populated by JS -->
+            </div>
+            <label class="toggle-row toggle-row--exam-timer">
+              <span>
+                <span data-i18n="sidebar.settingExamTimer">Időkorlát bekapcsolása</span>
+                <span id="exam-timer-budget" class="exam-timer-budget"></span>
+              </span>
+              <input type="checkbox" id="toggle-exam-timer" class="toggle-checkbox" checked />
+            </label>
+          </div>
+        </section>
+
         <!-- Pack Selector -->
-        <section class="sidebar-section">
+        <section class="sidebar-section sidebar-section--divided" data-exam-lockable>
           <label for="pack-select" class="section-label section-label--spaced" data-i18n="sidebar.packLabel">
             Térképcsomag
           </label>
@@ -133,7 +207,7 @@
         </section>
 
         <!-- Custom Decks & Sharing -->
-        <section class="sidebar-section sidebar-section--divided">
+        <section class="sidebar-section sidebar-section--divided" data-exam-lockable>
           <div class="sidebar-section-header sidebar-section-header--compact">
             <h2 class="section-label" data-i18n="sidebar.decksLabel">Saját válogatások</h2>
             <button id="btn-open-deck-builder" type="button" class="btn btn--secondary btn--xs" data-i18n="sidebar.deckBuilderBtn">
@@ -147,7 +221,7 @@
         </section>
 
         <!-- Category Filter Pills -->
-        <section class="sidebar-section sidebar-section--divided">
+        <section class="sidebar-section sidebar-section--divided" data-exam-lockable>
           <div class="sidebar-section-header">
             <h2 class="section-label" data-i18n="sidebar.categoriesLabel">Kategóriák</h2>
             <span id="filtered-count-badge" class="section-count">101 elem</span>
@@ -161,7 +235,7 @@
         </section>
 
         <!-- Continent Filter -->
-        <section class="sidebar-section">
+        <section class="sidebar-section" data-exam-lockable>
           <label for="continent-select" class="section-label section-label--spaced" data-i18n="sidebar.continentLabel">
             Kontinens szűrő
           </label>
@@ -189,22 +263,37 @@
         </section>
 
         <!-- Settings Toggles -->
-        <section class="sidebar-section sidebar-section--divided">
+        <section id="settings-section" class="sidebar-section sidebar-section--divided">
           <h2 class="section-label" data-i18n="sidebar.settingsLabel">Beállítások</h2>
 
-          <label class="toggle-row">
-            <span data-i18n="sidebar.settingFocus">Fókusz nézet (egyéb elemek halványítása)</span>
-            <input type="checkbox" id="toggle-focus-mode" class="toggle-checkbox" checked />
+          <label class="toggle-row setting-practice-only">
+            <span data-i18n="sidebar.settingCategoryBadge">Kategória jelzés a kérdésnél</span>
+            <input type="checkbox" id="toggle-category-badge" class="toggle-checkbox" checked />
           </label>
 
-          <label class="toggle-row">
+          <label class="toggle-row setting-practice-only">
             <span data-i18n="sidebar.settingContinentHint">Kontinens segédlet a kérdésnél</span>
             <input type="checkbox" id="toggle-continent-hint" class="toggle-checkbox" checked />
           </label>
 
-          <label class="toggle-row">
+          <label class="toggle-row setting-borders-row">
             <span data-i18n="sidebar.settingBorders">Országhatárok mutatása</span>
             <input type="checkbox" id="toggle-borders" class="toggle-checkbox" checked />
+          </label>
+
+          <label class="toggle-row setting-practice-only">
+            <span data-i18n="sidebar.settingUniformColor">Egyszínű vaktérkép (színek nélkül)</span>
+            <input type="checkbox" id="toggle-uniform-color" class="toggle-checkbox" />
+          </label>
+
+          <label class="toggle-row setting-practice-only">
+            <span data-i18n="sidebar.settingAutoHint">Automatikus tipp (2 rontás után)</span>
+            <input type="checkbox" id="toggle-auto-hint" class="toggle-checkbox" checked />
+          </label>
+
+          <label class="toggle-row" data-exam-lockable>
+            <span data-i18n="sidebar.settingFocus">Fókusz nézet (egyéb elemek halványítása)</span>
+            <input type="checkbox" id="toggle-focus-mode" class="toggle-checkbox" checked />
           </label>
 
           <label class="toggle-row">
@@ -231,18 +320,28 @@
                 <span id="lifetime-best-accuracy" class="lifetime-stat-value lifetime-stat-value--acc">0%</span>
               </div>
             </div>
+            <div id="lifetime-exam-row" class="lifetime-exam-row is-hidden">
+              <span>
+                <span data-i18n="sidebar.lifetimeExams">Vizsgák</span>:
+                <strong id="lifetime-exams">0</strong>
+              </span>
+              <span>
+                <span data-i18n="sidebar.lifetimeBestGrade">Legjobb jegy</span>:
+                <strong id="lifetime-best-grade" class="lifetime-grade-val">—</strong>
+              </span>
+            </div>
             <button id="btn-reset-storage" type="button" class="btn btn--ghost-danger btn--full" data-i18n="sidebar.resetStorageBtn">
               Mentett adatok törlése
             </button>
           </div>
         </section>
 
-        <!-- Restart Button -->
+        <!-- Restart / Start Action Button -->
         <button id="btn-restart-quiz" type="button" class="btn btn--primary btn--full">
           <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
             <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
           </svg>
-          <span data-i18n="sidebar.restartBtn">Új kör indítása</span>
+          <span id="btn-restart-label" data-i18n="sidebar.restartBtn">Új kör indítása</span>
         </button>
       </div>
     </aside>
@@ -316,24 +415,37 @@
     </main>
   </div>
 
-  <!-- ==================== END-OF-ROUND SUMMARY MODAL ==================== -->
+  <!-- ==================== END-OF-ROUND / EXAM SUMMARY MODAL ==================== -->
   <div id="summary-modal" class="modal-overlay is-hidden" role="dialog" aria-modal="true" aria-labelledby="summary-modal-title">
     <div class="modal-card">
-      <div class="modal-header">
+      <div id="summary-modal-header" class="modal-header">
         <button id="btn-summary-close" type="button" class="modal-close-btn" data-i18n-aria-label="modal.close" aria-label="Bezárás">✕</button>
-        <div class="modal-emoji" aria-hidden="true">🎉</div>
+        <div id="summary-modal-emoji" class="modal-emoji" aria-hidden="true">🎉</div>
         <h2 id="summary-modal-title" class="modal-title" data-i18n="summary.title">Kör teljesítve!</h2>
-        <p class="modal-subtitle" data-i18n="summary.subtitle">Íme a részletes eredményed kategóriánként:</p>
+        <p id="summary-modal-subtitle" class="modal-subtitle" data-i18n="summary.subtitle">Íme a részletes eredményed kategóriánként:</p>
       </div>
 
       <div class="modal-body">
+        <!-- Exam Grade Hero Card (hidden in Practice) -->
+        <div id="summary-exam-hero" class="exam-grade-hero is-hidden">
+          <div id="summary-grade-badge" class="exam-grade-badge grade--5">
+            <span id="summary-grade-num" class="exam-grade-num">5</span>
+          </div>
+          <div class="exam-grade-info">
+            <div class="exam-grade-kicker" data-i18n="exam.gradeLabel">Osztályzat</div>
+            <div id="summary-grade-label" class="exam-grade-label">Jeles</div>
+            <div id="summary-exam-meta" class="exam-grade-meta"></div>
+          </div>
+          <span id="summary-timeout-badge" class="exam-timeout-badge is-hidden" data-i18n="exam.timedOutBadge">Lejárt az idő!</span>
+        </div>
+
         <div class="summary-grid">
           <div class="summary-stat-card">
             <div class="summary-stat-label" data-i18n="summary.accuracy">Pontosság</div>
             <div id="summary-accuracy" class="summary-stat-value summary-stat-value--accuracy">100%</div>
           </div>
           <div class="summary-stat-card">
-            <div class="summary-stat-label" data-i18n="summary.firstTry">Elsőre jó</div>
+            <div id="summary-stat-first-label" class="summary-stat-label" data-i18n="summary.firstTry">Elsőre jó</div>
             <div id="summary-first-try" class="summary-stat-value summary-stat-value--first">0 / 0</div>
           </div>
           <div class="summary-stat-card">
@@ -344,7 +456,7 @@
 
         <!-- Category Breakdown -->
         <div>
-          <h3 class="summary-heading" data-i18n="summary.catBreakdown">Kategória bontás (elsőre jó)</h3>
+          <h3 id="summary-breakdown-heading" class="summary-heading" data-i18n="summary.catBreakdown">Kategória bontás (elsőre jó)</h3>
           <div id="summary-cat-breakdown" class="breakdown-list"></div>
         </div>
 

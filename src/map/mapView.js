@@ -1,7 +1,8 @@
 import * as d3 from 'd3';
 import * as topojson from 'topojson-client';
 import { t } from '../i18n/index.js';
-import { isSubsetFilterActive, matchesFilter } from '../state/store.js';
+import { getEffectiveRules } from '../quiz/difficulty.js';
+import { isQuizLikeMode, isSubsetFilterActive, matchesFilter } from '../state/store.js';
 
 const MAP_WIDTH = 1000;
 const MAP_HEIGHT = 540;
@@ -244,8 +245,21 @@ export function createMapView({
     return Math.min(1, Math.max(0, (state.baseOpacity - 0.15) / 0.6));
   }
 
+  function isExamMissed(f) {
+    return (
+      state.mode === 'exam' &&
+      state.examStatus === 'finished' &&
+      state.examWrongIds.has(f.id)
+    );
+  }
+
   function getFeatureFill(f) {
-    if (state.mode === 'quiz' && state.foundIds.has(f.id)) return '#2f9e66';
+    if (isExamMissed(f)) return '#f43f5e';
+    if (isQuizLikeMode(state) && state.foundIds.has(f.id)) return '#2f9e66';
+    const rules = getEffectiveRules(state);
+    if (rules.uniformColor) {
+      return f.type === 'point' ? '#475569' : '#64748b';
+    }
     const cat = currentPack.categories[f.cat];
     if (cat?.pattern === 'hatch') return `url(#hatch-${cat.id})`;
     if (f.subcat && currentPack.subcategories?.[f.subcat]?.color) {
@@ -255,15 +269,20 @@ export function createMapView({
   }
 
   function getFeatureStroke(f, isHovered = false) {
-    if (state.mode === 'quiz' && state.foundIds.has(f.id)) {
+    if (isExamMissed(f)) {
+      return f.type === 'point' ? '#ffffff' : '#be123c';
+    }
+    if (isQuizLikeMode(state) && state.foundIds.has(f.id)) {
       return f.type === 'point' ? '#ffffff' : '#1e784b';
     }
     if (f.type === 'point') return '#ffffff';
+    const rules = getEffectiveRules(state);
     if (f.type === 'line') {
       if (isHovered) return '#0f172a';
-      return currentPack.categories[f.cat].color;
+      return rules.uniformColor ? '#475569' : currentPack.categories[f.cat].color;
     }
     if (isHovered) return '#1e293b';
+    if (rules.uniformColor) return '#334155';
     return currentPack.categories[f.cat].stroke;
   }
 
@@ -274,33 +293,51 @@ export function createMapView({
       return 0.48 + getNormalizedSliderT() * 0.52;
     }
     if (isHovered) return 0.92;
+    const rules = getEffectiveRules(state);
+    if (rules.uniformColor) return 0.68;
     return currentPack.categories[f.cat]?.strokeOpacity ?? 0.65;
   }
 
   function getFeatureOpacity(f, isHovered = false) {
+    if (isExamMissed(f)) {
+      return f.type === 'point' ? 0.96 : isHovered ? 0.68 : 0.54;
+    }
     if (f.type === 'point') {
+      if (isQuizLikeMode(state) && state.foundIds.has(f.id)) return 0.94;
       if (isHovered) return 1.0;
       return 0.54 + getNormalizedSliderT() * 0.46;
     }
-    if (state.mode === 'quiz' && state.foundIds.has(f.id)) return isHovered ? 0.68 : 0.52;
+    if (isQuizLikeMode(state) && state.foundIds.has(f.id)) return isHovered ? 0.68 : 0.52;
 
-    const catScale = currentPack.categories[f.cat]?.opacityScale ?? 1;
+    const rules = getEffectiveRules(state);
+    const catScale = rules.uniformColor ? 1 : (currentPack.categories[f.cat]?.opacityScale ?? 1);
     let base = state.baseOpacity * catScale;
     if (isHovered) base += 0.18;
     return Math.min(0.92, Math.max(0.1, base));
   }
 
+  function getRegionDashArray(f, rules) {
+    if (rules.uniformColor) return null;
+    return f.subcat && currentPack.subcategories?.[f.subcat]?.dashed ? '3.5,2' : null;
+  }
+
   function updateFeatureVisuals() {
     const dimUnmatched = state.focusMode && isSubsetFilterActive(state);
+    const rules = getEffectiveRules(state);
+    const isQuiz = isQuizLikeMode(state);
+
+    setBordersVisible(rules.showBorders);
 
     featuresRoot
       .selectAll('.feature-region')
       .classed('dimmed-feature', (d) => dimUnmatched && !matchesFilter(state, d))
-      .classed('correct-found', (d) => state.mode === 'quiz' && state.foundIds.has(d.id))
+      .classed('correct-found', (d) => isQuiz && state.foundIds.has(d.id))
+      .classed('exam-missed', (d) => isExamMissed(d))
       .classed(
         'hint-pulse',
         (d) =>
-          state.mode === 'quiz' &&
+          isQuiz &&
+          rules.allowHint &&
           state.hintActive &&
           state.currentTarget &&
           state.currentTarget.id === d.id
@@ -309,14 +346,17 @@ export function createMapView({
       .attr('fill', (d) => getFeatureFill(d))
       .attr('fill-opacity', (d) => getFeatureOpacity(d, state.hoveredId === d.id))
       .attr('stroke', (d) => getFeatureStroke(d, state.hoveredId === d.id))
-      .attr('stroke-opacity', (d) => getFeatureStrokeOpacity(d, state.hoveredId === d.id));
+      .attr('stroke-opacity', (d) => getFeatureStrokeOpacity(d, state.hoveredId === d.id))
+      .attr('stroke-dasharray', (d) => getRegionDashArray(d, rules));
 
     featuresRoot.selectAll('.feature-line-group').each(function (d) {
       const g = d3.select(this);
       const isDim = dimUnmatched && !matchesFilter(state, d);
-      const isFound = state.mode === 'quiz' && state.foundIds.has(d.id);
+      const isFound = isQuiz && state.foundIds.has(d.id);
+      const isMissed = isExamMissed(d);
       const isHint =
-        state.mode === 'quiz' &&
+        isQuiz &&
+        rules.allowHint &&
         state.hintActive &&
         state.currentTarget &&
         state.currentTarget.id === d.id;
@@ -327,18 +367,21 @@ export function createMapView({
       g.select('.feature-line')
         .classed('is-hovered', isHovered)
         .classed('correct-found-line', isFound)
+        .classed('exam-missed-line', isMissed)
         .classed('hint-pulse-line', isHint)
         .classed('study-selected-line', isStudySel)
         .attr('stroke', getFeatureStroke(d, isHovered))
-        .attr('stroke-opacity', isFound ? 0.96 : getFeatureStrokeOpacity(d, isHovered));
+        .attr('stroke-opacity', isFound || isMissed ? 0.96 : getFeatureStrokeOpacity(d, isHovered));
     });
 
     featuresRoot.selectAll('.feature-marker-group').each(function (d) {
       const g = d3.select(this);
       const isDim = dimUnmatched && !matchesFilter(state, d);
-      const isFound = state.mode === 'quiz' && state.foundIds.has(d.id);
+      const isFound = isQuiz && state.foundIds.has(d.id);
+      const isMissed = isExamMissed(d);
       const isHint =
-        state.mode === 'quiz' &&
+        isQuiz &&
+        rules.allowHint &&
         state.hintActive &&
         state.currentTarget &&
         state.currentTarget.id === d.id;
@@ -348,6 +391,7 @@ export function createMapView({
       g.classed('dimmed-feature', isDim);
       g.select('.feature-marker-shape')
         .classed('correct-found', isFound)
+        .classed('exam-missed', isMissed)
         .classed('hint-pulse', isHint)
         .classed('study-selected', isStudySel)
         .attr('fill', getFeatureFill(d))
@@ -370,9 +414,7 @@ export function createMapView({
       .attr('fill-opacity', (d) => getFeatureOpacity(d, false))
       .attr('stroke', (d) => getFeatureStroke(d, false))
       .attr('stroke-opacity', (d) => getFeatureStrokeOpacity(d, false))
-      .attr('stroke-dasharray', (d) =>
-        d.subcat && currentPack.subcategories?.[d.subcat]?.dashed ? '3.5,2' : null
-      )
+      .attr('stroke-dasharray', (d) => getRegionDashArray(d, getEffectiveRules(state)))
       .on('click', (event, d) => {
         event.stopPropagation();
         onFeatureClick(d, event);
@@ -465,7 +507,7 @@ export function createMapView({
       .on('mousemove', (event) => onTooltipMove(event))
       .on('mouseleave', function (_event, d) {
         state.hoveredId = null;
-        const isFound = state.mode === 'quiz' && state.foundIds.has(d.id);
+        const isFound = isQuizLikeMode(state) && state.foundIds.has(d.id);
         d3.select(this)
           .select('.feature-marker-shape')
           .attr('fill-opacity', isFound ? 0.94 : getFeatureOpacity(d, false));
@@ -601,7 +643,7 @@ export function createMapView({
         .attr('d', geoPath);
       dom.svg.attr('data-atlas-res', '110m');
 
-      setBordersVisible(state.showBorders);
+      setBordersVisible(getEffectiveRules(state).showBorders);
       renderAllFeatures();
       dom.loadingOverlay.classList.add('is-hidden');
 

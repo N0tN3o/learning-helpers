@@ -33,6 +33,13 @@
   --accent-teal-border: #99f6e4;
   --accent-teal-dot: #14b8a6;
 
+  --accent-indigo: #4f46e5;
+  --accent-indigo-hover: #4338ca;
+  --accent-indigo-bg: #eef2ff;
+  --accent-indigo-border: #a5b4fc;
+  --accent-indigo-text: #312e81;
+  --accent-indigo-light: #e0e7ff;
+
   /* Semantic Feedback */
   --emerald-50: #ecfdf5;
   --emerald-200: #a7f3d0;

@@ -4,6 +4,7 @@ import {
   saveCustomDeck,
 } from '../deck/deckService.js';
 import { t } from '../i18n/index.js';
+import { isExamRunning } from '../state/store.js';
 import { getShortContinent } from '../utils/geo.js';
 import { escapeHtml, normalizeText } from '../utils/text.js';
 
@@ -211,6 +212,7 @@ export function createDeckBuilder({
   }
 
   function openModal(existingDeck = null) {
+    if (isExamRunning(state)) return;
     collapsedCats.clear();
     if (existingDeck && existingDeck.isCustom) {
       editingDeckId = existingDeck.isShared ? null : existingDeck.id;
@@ -317,6 +319,7 @@ export function createDeckBuilder({
       dom.activeDeckBanner
         .querySelector('[data-deck-action="save-shared"]')
         ?.addEventListener('click', () => {
+          if (isExamRunning(state)) return;
           const saved = saveCustomDeck(
             pack.id,
             { name: active.name, featureIds: [...active.featureIds] },
@@ -372,6 +375,7 @@ export function createDeckBuilder({
 
     dom.savedDecksList.querySelectorAll('[data-load-deck]').forEach((btn) => {
       btn.addEventListener('click', () => {
+        if (isExamRunning(state)) return;
         const deck = savedDecks.find((d) => d.id === btn.dataset.loadDeck);
         if (!deck) return;
         // Clicking the already-active deck should not wipe the current round
@@ -384,6 +388,7 @@ export function createDeckBuilder({
 
     dom.savedDecksList.querySelectorAll('[data-edit-deck]').forEach((btn) => {
       btn.addEventListener('click', () => {
+        if (isExamRunning(state)) return;
         const deck = savedDecks.find((d) => d.id === btn.dataset.editDeck);
         if (deck) openModal(deck);
       });
@@ -398,6 +403,7 @@ export function createDeckBuilder({
 
     dom.savedDecksList.querySelectorAll('[data-delete-deck]').forEach((btn) => {
       btn.addEventListener('click', () => {
+        if (isExamRunning(state)) return;
         const deck = savedDecks.find((d) => d.id === btn.dataset.deleteDeck);
         if (!deck) return;
         const ok = window.confirm(t('confirm.deleteDeck', { name: deck.name }));

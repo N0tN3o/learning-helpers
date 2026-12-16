@@ -13,8 +13,16 @@ import {
   loadDeck,
 } from './deck/deckService.js';
 import {
+  DEFAULT_PRACTICE_RULES,
+  EXAM_TIERS,
+  PRACTICE_PRESETS,
+  detectPracticeTier,
+  getEffectiveRules,
+} from './quiz/difficulty.js';
+import {
   DEFAULT_SETTINGS,
   createState,
+  isExamRunning,
   matchesFilter,
   switchPackState,
   toActiveDeck,
@@ -79,6 +87,11 @@ function clearDeckHash() {
   }
 }
 
+function confirmLeaveRunningExam() {
+  if (!isExamRunning(state)) return true;
+  return window.confirm(t('confirm.abortExam'));
+}
+
 async function copyShareUrl(deck) {
   try {
     const url = buildDeckShareUrl(deck, state.pack, window.location.href);
@@ -108,16 +121,22 @@ function clearStaleStudySelection() {
 }
 
 function handleFilterChange() {
+  if (isExamRunning(state)) return;
+
   state.hoveredId = null;
   hud.handleFeatureHover(null, null, false);
   clearStaleStudySelection();
   persistSettings();
+  sidebar.renderDifficultyControls();
 
   if (state.mode === 'study') {
     state.quizFiltersDirty = true;
     hud.updateHUD();
     mapView.updateFeatureVisuals();
     sidebar.updateStudyList();
+  } else if (state.mode === 'exam') {
+    state.quizFiltersDirty = true;
+    quizEngine.prepareExamIdle();
   } else {
     quizEngine.startNewRound();
   }
@@ -150,9 +169,13 @@ quizEngine = createQuizEngine({
 function syncControlsFromState() {
   dom.packSelect.value = state.pack.id;
   dom.continentSelect.value = state.selectedContinent;
+  dom.toggleCategoryBadge.checked = state.practiceRules.showCategoryBadge;
+  dom.toggleContinentHint.checked = state.practiceRules.showContinentHint;
+  dom.toggleBorders.checked = state.practiceRules.showBorders;
+  dom.toggleUniformColor.checked = state.practiceRules.uniformColor;
+  dom.toggleAutoHint.checked = state.practiceRules.autoHintOnWrong;
+  dom.toggleExamTimer.checked = state.examTimerEnabled;
   dom.toggleFocusMode.checked = state.focusMode;
-  dom.toggleContinentHint.checked = state.showContinentHint;
-  dom.toggleBorders.checked = state.showBorders;
   dom.toggleSound.checked = state.soundEnabled;
 
   const opacityPct = Math.round(state.baseOpacity * 100);
@@ -166,13 +189,54 @@ function refreshPackUI() {
   sidebar.renderContinentOptions();
   sidebar.renderCategoryPills();
   sidebar.renderSubcategoryPills();
+  sidebar.renderDifficultyControls();
   deckBuilder.renderSidebarDecks();
   syncControlsFromState();
 }
 
+function applyPracticeRuleChange() {
+  state.practiceTier = detectPracticeTier(state.practiceRules);
+  syncControlsFromState();
+  sidebar.renderDifficultyControls();
+  hud.renderLegend();
+  hud.updateHUD();
+  mapView.updateFeatureVisuals();
+  persistSettings();
+}
+
+function setPracticeTier(tierId) {
+  const preset = PRACTICE_PRESETS[tierId];
+  if (!preset) return;
+  state.practiceRules = {
+    showCategoryBadge: preset.showCategoryBadge,
+    showContinentHint: preset.showContinentHint,
+    showBorders: preset.showBorders,
+    uniformColor: preset.uniformColor,
+    autoHintOnWrong: preset.autoHintOnWrong,
+  };
+  applyPracticeRuleChange();
+}
+
+function setExamTier(tierId) {
+  if (isExamRunning(state)) return;
+  if (!EXAM_TIERS[tierId]) return;
+  state.examTier = tierId;
+  if (state.mode === 'exam' && state.examStatus === 'finished') {
+    quizEngine.prepareExamIdle();
+  }
+  sidebar.renderDifficultyControls();
+  hud.renderLegend();
+  hud.updateHUD();
+  mapView.updateFeatureVisuals();
+  persistSettings();
+}
+
 function activateDeck(deck, reason = 'loaded') {
+  if (isExamRunning(state)) return;
+
   state.activeDeck = toActiveDeck(deck);
   state.practiceSubsetIds = null;
+  state.practiceSnapshot = null;
   state.selectedCat = 'all';
   state.selectedSubcat = 'all';
   state.selectedContinent = 'all';
@@ -187,7 +251,13 @@ function activateDeck(deck, reason = 'loaded') {
   }
   refreshPackUI();
   persistSettings();
-  quizEngine.startNewRound();
+
+  if (state.mode === 'exam') {
+    state.quizFiltersDirty = true;
+    quizEngine.prepareExamIdle();
+  } else {
+    quizEngine.startNewRound();
+  }
 
   const count = state.activeDeck ? state.activeDeck.featureIds.size : state.features.length;
   if (reason === 'saved') {
@@ -229,8 +299,11 @@ function renameActiveDeck(deck) {
 }
 
 function exitActiveDeck() {
+  if (isExamRunning(state)) return;
+
   state.activeDeck = null;
   state.practiceSubsetIds = null;
+  state.practiceSnapshot = null;
   state.selectedCat = 'all';
   state.selectedSubcat = 'all';
   state.selectedContinent = 'all';
@@ -242,26 +315,47 @@ function exitActiveDeck() {
   clearDeckHash();
   refreshPackUI();
   persistSettings();
-  quizEngine.startNewRound();
+
+  if (state.mode === 'exam') {
+    state.quizFiltersDirty = true;
+    quizEngine.prepareExamIdle();
+  } else {
+    quizEngine.startNewRound();
+  }
   hud.showToast('info', t('toast.deckExitedTitle'), t('toast.deckExitedSub'), 2200);
 }
 
 function clearAllFilters() {
+  if (isExamRunning(state)) return;
+
   state.activeDeck = null;
   state.practiceSubsetIds = null;
+  state.practiceSnapshot = null;
   state.selectedCat = 'all';
   state.selectedSubcat = 'all';
   state.selectedContinent = 'all';
   clearDeckHash();
   refreshPackUI();
   persistSettings();
-  quizEngine.startNewRound();
+
+  if (state.mode === 'exam') {
+    state.quizFiltersDirty = true;
+    quizEngine.prepareExamIdle();
+  } else {
+    quizEngine.startNewRound();
+  }
 }
 
 function switchPack(packId, { deck = null, reason = null, shouldClearHash = true } = {}) {
+  if (!confirmLeaveRunningExam()) {
+    dom.packSelect.value = state.pack.id;
+    return;
+  }
+
   const newPack = packRegistry.getPackById(packId);
   persistProgress();
-  quizEngine.clearPendingAdvance();
+  quizEngine.clearTimers();
+  sidebar.setExamLocked(false);
   deckBuilder.closeModal();
   hud.hideStudyDetail();
   hud.handleFeatureHover(null, null, false);
@@ -271,7 +365,6 @@ function switchPack(packId, { deck = null, reason = null, shouldClearHash = true
 
   const nextProgress = loadProgress(newPack.id, newPack);
 
-  // When switching packs manually (no explicit deck), restore target pack's saved round scope if valid
   let targetDeck = deck;
   let restoredFilters = null;
   if (!targetDeck && nextProgress.activeRound && !nextProgress.activeRound.isSharedDeck) {
@@ -316,6 +409,19 @@ function switchPack(packId, { deck = null, reason = null, shouldClearHash = true
   refreshPackUI();
   persistSettings();
 
+  if (state.mode === 'exam') {
+    quizEngine.prepareExamIdle();
+    if (deck && reason === 'shared') {
+      hud.showToast(
+        'info',
+        t('toast.deckSharedLoadedTitle', { name: deck.name }),
+        t('toast.deckSharedLoadedSub', { count: deck.featureIds.length }),
+        3600
+      );
+    }
+    return;
+  }
+
   if (deck) {
     quizEngine.startNewRound();
     if (reason === 'shared') {
@@ -353,24 +459,51 @@ deckBuilder = createDeckBuilder({
 
 function setMode(mode, shouldPersist = true) {
   if (mode === state.mode && shouldPersist) return;
-  if (mode === 'study') {
+
+  if (!confirmLeaveRunningExam()) return;
+
+  const prevMode = state.mode;
+  if (prevMode === 'exam') {
+    quizEngine.abortExam(true);
+  } else if (mode === 'exam') {
+    if (!state.quizFiltersDirty && (state.roundPool.length > 0 || state.currentTarget)) {
+      quizEngine.capturePracticeSnapshot();
+      persistProgress();
+    }
+  } else if (prevMode === 'practice') {
     quizEngine.flushPendingAdvance();
   }
 
   state.mode = mode;
   hud.setModeUI(mode);
+  sidebar.renderDifficultyControls();
+  syncControlsFromState();
 
-  if (mode === 'quiz' && state.quizFiltersDirty) {
-    quizEngine.startNewRound();
+  if (mode === 'exam') {
+    quizEngine.prepareExamIdle();
+  } else if (mode === 'practice') {
+    if (!state.quizFiltersDirty && (prevMode === 'exam' || state.roundPool.length === 0)) {
+      const restoredSnap = quizEngine.restorePracticeSnapshot();
+      if (!restoredSnap) {
+        const stored = loadProgress(state.pack.id, state.pack);
+        const restoredSaved = quizEngine.restoreRound(stored.activeRound);
+        if (!restoredSaved) {
+          quizEngine.startNewRound();
+        }
+      }
+    } else if (state.quizFiltersDirty || state.roundPool.length === 0) {
+      quizEngine.startNewRound();
+    } else {
+      mapView.updateFeatureVisuals();
+      hud.updateHUD();
+    }
   } else {
     mapView.updateFeatureVisuals();
     hud.updateHUD();
-    if (mode === 'study') {
-      sidebar.updateStudyList();
-      if (state.selectedStudyId) {
-        const feat = state.features.find((f) => f.id === state.selectedStudyId);
-        if (feat && matchesFilter(state, feat)) hud.showStudyDetail(feat);
-      }
+    sidebar.updateStudyList();
+    if (state.selectedStudyId) {
+      const feat = state.features.find((f) => f.id === state.selectedStudyId);
+      if (feat && matchesFilter(state, feat)) hud.showStudyDetail(feat);
     }
   }
 
@@ -378,9 +511,12 @@ function setMode(mode, shouldPersist = true) {
 }
 
 function resetAllSavedData() {
+  if (isExamRunning(state)) return;
   const confirmed = window.confirm(t('confirm.resetStorage'));
   if (!confirmed) return;
 
+  quizEngine.clearTimers();
+  sidebar.setExamLocked(false);
   clearAllStorage();
   clearDeckHash();
   deckBuilder.closeModal();
@@ -389,11 +525,13 @@ function resetAllSavedData() {
   dom.studySearchInput.value = '';
 
   const defaultPack = packRegistry.getPackById(packRegistry.DEFAULT_PACK_ID);
-  Object.assign(state, DEFAULT_SETTINGS);
+  Object.assign(state, DEFAULT_SETTINGS, {
+    practiceRules: { ...DEFAULT_PRACTICE_RULES },
+  });
   switchPackState(state, defaultPack, null, null);
 
   mapView.setPack(defaultPack);
-  mapView.setBordersVisible(state.showBorders);
+  mapView.setBordersVisible(getEffectiveRules(state).showBorders);
   mapView.zoomReset();
   refreshPackUI();
   setMode(state.mode, false);
@@ -406,6 +544,7 @@ function handleHashChange() {
   const token = extractDeckTokenFromHash(window.location.hash);
   if (!token) {
     if (state.activeDeck?.isShared) {
+      if (isExamRunning(state)) quizEngine.abortExam(true);
       exitActiveDeck();
     }
     return;
@@ -415,6 +554,9 @@ function handleHashChange() {
     clearDeckHash();
     hud.showToast('wrong', t('toast.deckInvalidLinkTitle'), t('toast.deckInvalidLinkSub'), 3200);
     return;
+  }
+  if (isExamRunning(state)) {
+    quizEngine.abortExam(true);
   }
   deckBuilder.closeModal();
   if (decoded.packId !== state.pack.id) {
@@ -460,10 +602,52 @@ function bindEvents() {
 
   deckBuilder.bindModalEvents();
 
-  dom.btnModeQuiz.addEventListener('click', () => setMode('quiz'));
   dom.btnModeStudy.addEventListener('click', () => setMode('study'));
+  dom.btnModePractice.addEventListener('click', () => setMode('practice'));
+  dom.btnModeExam.addEventListener('click', () => setMode('exam'));
+
+  // Practice tier presets
+  dom.practiceTierBar.addEventListener('click', (e) => {
+    const btn = e.target.closest('button[data-practice-tier]');
+    if (!btn) return;
+    setPracticeTier(btn.dataset.practiceTier);
+  });
+
+  // Exam tier selector
+  dom.examTierBar.addEventListener('click', (e) => {
+    const btn = e.target.closest('button[data-exam-tier]');
+    if (!btn) return;
+    setExamTier(btn.dataset.examTier);
+  });
+
+  // Exam timer toggle
+  dom.toggleExamTimer.addEventListener('change', (e) => {
+    if (isExamRunning(state)) {
+      e.target.checked = state.examTimerEnabled;
+      return;
+    }
+    state.examTimerEnabled = e.target.checked;
+    if (state.mode === 'exam' && state.examStatus === 'finished') {
+      quizEngine.prepareExamIdle();
+    }
+    persistSettings();
+    sidebar.renderDifficultyControls();
+    hud.updateHUD();
+  });
+
+  // Exam action buttons
+  dom.btnStartExam.addEventListener('click', () => quizEngine.startExam());
+  dom.btnNewExam.addEventListener('click', () => quizEngine.startExam());
+  dom.btnAbortExam.addEventListener('click', () => {
+    if (!confirmLeaveRunningExam()) return;
+    quizEngine.abortExam(false);
+  });
 
   dom.continentSelect.addEventListener('change', (e) => {
+    if (isExamRunning(state)) {
+      e.target.value = state.selectedContinent;
+      return;
+    }
     if (e.target.value === state.selectedContinent) return;
     state.selectedContinent = e.target.value;
     sidebar.renderCategoryPills();
@@ -471,22 +655,40 @@ function bindEvents() {
     handleFilterChange();
   });
 
-  dom.toggleFocusMode.addEventListener('change', (e) => {
-    state.focusMode = e.target.checked;
-    persistSettings();
-    mapView.updateFeatureVisuals();
+  // Practice custom rule toggles
+  dom.toggleCategoryBadge.addEventListener('change', (e) => {
+    state.practiceRules.showCategoryBadge = e.target.checked;
+    applyPracticeRuleChange();
   });
 
   dom.toggleContinentHint.addEventListener('change', (e) => {
-    state.showContinentHint = e.target.checked;
-    persistSettings();
-    hud.updateHUD();
+    state.practiceRules.showContinentHint = e.target.checked;
+    applyPracticeRuleChange();
   });
 
   dom.toggleBorders.addEventListener('change', (e) => {
-    state.showBorders = e.target.checked;
+    state.practiceRules.showBorders = e.target.checked;
+    applyPracticeRuleChange();
+  });
+
+  dom.toggleUniformColor.addEventListener('change', (e) => {
+    state.practiceRules.uniformColor = e.target.checked;
+    applyPracticeRuleChange();
+  });
+
+  dom.toggleAutoHint.addEventListener('change', (e) => {
+    state.practiceRules.autoHintOnWrong = e.target.checked;
+    applyPracticeRuleChange();
+  });
+
+  dom.toggleFocusMode.addEventListener('change', (e) => {
+    if (isExamRunning(state)) {
+      e.target.checked = state.focusMode;
+      return;
+    }
+    state.focusMode = e.target.checked;
     persistSettings();
-    mapView.setBordersVisible(state.showBorders);
+    mapView.updateFeatureVisuals();
   });
 
   dom.toggleSound.addEventListener('change', (e) => {
@@ -509,6 +711,7 @@ function bindEvents() {
   dom.btnClearFilters.addEventListener('click', () => clearAllFilters());
 
   dom.btnShowHint.addEventListener('click', () => {
+    if (!getEffectiveRules(state).allowHint) return;
     if (!state.currentTarget || state.isAdvancing) return;
     quizEngine.activateHint(true);
     hud.showToast(
@@ -523,17 +726,34 @@ function bindEvents() {
   dom.btnResetStorage.addEventListener('click', () => resetAllSavedData());
 
   dom.btnRestartQuiz.addEventListener('click', () => {
-    quizEngine.startNewRound();
-    sidebar.closeMobileSidebar();
+    if (state.mode === 'exam') {
+      quizEngine.startExam();
+    } else {
+      quizEngine.startNewRound();
+      sidebar.closeMobileSidebar();
+    }
   });
 
-  dom.btnPlayAgain.addEventListener('click', () => quizEngine.startNewRound());
+  dom.btnPlayAgain.addEventListener('click', () => {
+    if (state.mode === 'exam') {
+      quizEngine.startExam();
+    } else {
+      quizEngine.startNewRound();
+    }
+  });
 
   dom.btnPracticeMissed.addEventListener('click', () => {
     const missed = state.roundPool.filter((f) => state.missedIds.has(f.id));
-    if (missed.length > 0) {
-      quizEngine.startNewRound(missed, { isPracticeMissed: true });
+    if (missed.length === 0) return;
+
+    if (state.mode === 'exam') {
+      state.mode = 'practice';
+      hud.setModeUI('practice');
+      sidebar.renderDifficultyControls();
+      syncControlsFromState();
+      persistSettings();
     }
+    quizEngine.startNewRound(missed, { isPracticeMissed: true });
   });
 
   dom.studySearchInput.addEventListener('input', () => sidebar.updateStudyList());
@@ -576,8 +796,23 @@ async function init() {
   const ok = await mapView.init();
   if (!ok) return;
 
-  // Bind interactive controls only after the map atlas finishes loading
   bindEvents();
+
+  if (state.mode === 'exam') {
+    quizEngine.prepareExamIdle();
+    if (sharedDeckOnBoot) {
+      hud.showToast(
+        'info',
+        t('toast.deckSharedLoadedTitle', { name: sharedDeckOnBoot.name }),
+        t('toast.deckSharedLoadedSub', { count: sharedDeckOnBoot.featureIds.length }),
+        3600
+      );
+    } else if (invalidShareHashOnBoot) {
+      clearDeckHash();
+      hud.showToast('wrong', t('toast.deckInvalidLinkTitle'), t('toast.deckInvalidLinkSub'), 3200);
+    }
+    return;
+  }
 
   if (sharedDeckOnBoot) {
     quizEngine.startNewRound();

@@ -1,9 +1,15 @@
 import { t } from '../i18n/index.js';
 import {
+  EXAM_TIERS,
+  computeExamTimeLimit,
+  formatDuration,
+} from '../quiz/difficulty.js';
+import {
   featureMatchesContinent,
   getFeaturesForContinent,
   getFilteredFeatures,
   getPackScopedFeatures,
+  isExamRunning,
 } from '../state/store.js';
 import { getShortContinent } from '../utils/geo.js';
 import { escapeHtml, normalizeText } from '../utils/text.js';
@@ -46,6 +52,118 @@ export function createSidebar({ dom, state, onFilterChange, onStudySelect }) {
       dom.sidebar.classList.toggle('is-collapsed');
     }
     updateAriaExpanded();
+  }
+
+  function renderDifficultyControls() {
+    const locked = isExamRunning(state);
+
+    // Practice tier pills
+    if (dom.practiceTierBar) {
+      dom.practiceTierBar.querySelectorAll('button[data-practice-tier]').forEach((btn) => {
+        const active = btn.dataset.practiceTier === state.practiceTier;
+        btn.classList.toggle('is-active', active);
+        btn.setAttribute('aria-pressed', String(active));
+      });
+    }
+    if (dom.practiceCustomBadge) {
+      dom.practiceCustomBadge.classList.toggle('is-hidden', state.practiceTier !== 'custom');
+    }
+
+    // Exam tier pills & rule summary
+    const tier = EXAM_TIERS[state.examTier] || EXAM_TIERS.medium;
+    if (dom.examTierBar) {
+      dom.examTierBar.querySelectorAll('button[data-exam-tier]').forEach((btn) => {
+        const active = btn.dataset.examTier === state.examTier;
+        btn.classList.toggle('is-active', active);
+        btn.setAttribute('aria-pressed', String(active));
+        btn.disabled = locked;
+      });
+    }
+
+    if (dom.examRulesSummary) {
+      const chips = [
+        { text: t('exam.ruleOneTry'), strict: true },
+        { text: t('exam.ruleNoHint'), strict: true },
+        {
+          text: tier.uniformColor ? t('exam.ruleMonochrome') : t('exam.ruleColored'),
+          strict: tier.uniformColor,
+        },
+        {
+          text: tier.showBorders ? t('exam.ruleBorders') : t('exam.ruleNoBorders'),
+          strict: !tier.showBorders,
+        },
+        {
+          text: tier.showCategoryBadge ? t('exam.ruleWithCat') : t('exam.ruleNoCat'),
+          strict: !tier.showCategoryBadge,
+        },
+      ];
+      dom.examRulesSummary.innerHTML = chips
+        .map(
+          (c) =>
+            `<span class="exam-rule-chip${c.strict ? ' exam-rule-chip--strict' : ''}">${escapeHtml(c.text)}</span>`
+        )
+        .join('');
+    }
+
+    if (dom.examTimerBudget) {
+      const poolCount = getFilteredFeatures(state).length;
+      if (state.examTimerEnabled && poolCount > 0) {
+        const totalSec = computeExamTimeLimit(poolCount, state.examTier);
+        dom.examTimerBudget.textContent = t('exam.ruleTimed', {
+          sec: tier.secPerItem,
+          total: formatDuration(totalSec),
+        });
+      } else {
+        dom.examTimerBudget.textContent = t('exam.ruleUntimed');
+      }
+    }
+
+    // Primary sidebar action button
+    if (dom.btnRestartQuiz && dom.btnRestartLabel) {
+      const isStudy = state.mode === 'study';
+      const isExam = state.mode === 'exam';
+      dom.btnRestartQuiz.classList.toggle('is-hidden', isStudy);
+      dom.btnRestartQuiz.classList.toggle('btn--exam', isExam);
+      dom.btnRestartQuiz.classList.toggle('btn--primary', !isExam);
+      dom.btnRestartLabel.textContent = isExam
+        ? t('sidebar.startExamBtn')
+        : t('sidebar.restartBtn');
+      const poolCount = getFilteredFeatures(state).length;
+      dom.btnRestartQuiz.disabled = locked || (isExam && poolCount === 0);
+    }
+  }
+
+  function setExamLocked(locked) {
+    if (dom.examLockNotice) {
+      dom.examLockNotice.classList.toggle('is-hidden', !locked);
+    }
+
+    dom.sidebar.querySelectorAll('[data-exam-lockable]').forEach((el) => {
+      el.classList.toggle('is-exam-locked', locked);
+      el.querySelectorAll('button, select, input').forEach((ctrl) => {
+        if (locked) {
+          if (ctrl.dataset.preLockDisabled === undefined) {
+            ctrl.dataset.preLockDisabled = String(ctrl.disabled);
+          }
+          ctrl.disabled = true;
+        } else if (ctrl.dataset.preLockDisabled !== undefined) {
+          ctrl.disabled = ctrl.dataset.preLockDisabled === 'true';
+          delete ctrl.dataset.preLockDisabled;
+        }
+      });
+    });
+
+    if (dom.examTierPanel) {
+      dom.examTierPanel.classList.toggle('is-exam-locked', locked);
+    }
+    if (dom.toggleExamTimer) {
+      dom.toggleExamTimer.disabled = locked;
+    }
+    if (dom.btnResetStorage) {
+      dom.btnResetStorage.disabled = locked;
+    }
+
+    renderDifficultyControls();
   }
 
   function renderPackSelector(packs, activePackId) {
@@ -117,6 +235,7 @@ export function createSidebar({ dom, state, onFilterChange, onStudySelect }) {
 
     dom.categoryPills.querySelectorAll('button[data-cat]').forEach((btn) => {
       btn.addEventListener('click', () => {
+        if (isExamRunning(state)) return;
         const nextCat = btn.dataset.cat;
         if (nextCat === state.selectedCat && state.selectedSubcat === 'all') return;
         state.selectedCat = nextCat;
@@ -172,6 +291,7 @@ export function createSidebar({ dom, state, onFilterChange, onStudySelect }) {
 
     dom.subcategoryPills.querySelectorAll('button[data-subcat]').forEach((btn) => {
       btn.addEventListener('click', () => {
+        if (isExamRunning(state)) return;
         const nextSub = btn.dataset.subcat;
         if (nextSub === state.selectedSubcat) return;
         state.selectedSubcat = nextSub;
@@ -254,6 +374,8 @@ export function createSidebar({ dom, state, onFilterChange, onStudySelect }) {
     toggleSidebar,
     closeMobileSidebar,
     syncResponsiveState,
+    renderDifficultyControls,
+    setExamLocked,
     renderPackSelector,
     renderContinentOptions,
     renderCategoryPills,

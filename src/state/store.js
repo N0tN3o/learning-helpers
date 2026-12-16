@@ -1,13 +1,30 @@
+import {
+  DEFAULT_PRACTICE_RULES,
+  EXAM_TIERS,
+  detectPracticeTier,
+  sanitizePracticeRules,
+} from '../quiz/difficulty.js';
 import { computeLineLength, computePolygonArea } from '../utils/geo.js';
 
+export const DEFAULT_LIFETIME = {
+  completedRounds: 0,
+  bestStreak: 0,
+  bestAccuracy: 0,
+  completedExams: 0,
+  bestExamGrade: 0,
+  bestExamAccuracy: 0,
+};
+
 export const DEFAULT_SETTINGS = {
-  mode: 'quiz',
+  mode: 'practice',
   selectedCat: 'all',
   selectedSubcat: 'all',
   selectedContinent: 'all',
+  practiceTier: 'easy',
+  practiceRules: { ...DEFAULT_PRACTICE_RULES },
+  examTier: 'medium',
+  examTimerEnabled: true,
   focusMode: true,
-  showContinentHint: true,
-  showBorders: true,
   soundEnabled: true,
   baseOpacity: 0.34,
 };
@@ -52,23 +69,61 @@ export function featureMatchesContinent(feature, continent) {
   return feature.continent === continent;
 }
 
+export function isPracticeMode(state) {
+  return state.mode === 'practice';
+}
+
+export function isExamRunning(state) {
+  return state.mode === 'exam' && state.examStatus === 'running';
+}
+
+export function isQuizLikeMode(state) {
+  return state.mode === 'practice' || state.mode === 'exam';
+}
+
+function resolveMode(rawMode) {
+  if (rawMode === 'study' || rawMode === 'practice' || rawMode === 'exam') return rawMode;
+  if (rawMode === 'quiz') return 'practice';
+  return DEFAULT_SETTINGS.mode;
+}
+
 export function createState(pack, savedSettings = {}, savedProgress = null, initialDeck = null) {
-  const { activeDeckId: _ignoredDeckId, ...cleanSettings } = savedSettings || {};
+  const {
+    activeDeckId: _ignoredDeckId,
+    showContinentHint: legacyContHint,
+    showBorders: legacyBorders,
+    practiceRules: savedPracticeRules,
+    ...cleanSettings
+  } = savedSettings || {};
+
   const activeDeck = toActiveDeck(initialDeck);
   const sharedFilterReset = activeDeck?.isShared
     ? { selectedCat: 'all', selectedSubcat: 'all', selectedContinent: 'all' }
     : {};
+
+  const practiceRules = sanitizePracticeRules(savedPracticeRules, {
+    showContinentHint: legacyContHint,
+    showBorders: legacyBorders,
+  });
+  const practiceTier = detectPracticeTier(practiceRules);
+  const examTier = EXAM_TIERS[cleanSettings.examTier] ? cleanSettings.examTier : DEFAULT_SETTINGS.examTier;
+  const mode = resolveMode(cleanSettings.mode);
 
   return {
     pack,
     features: enrichFeatures(pack),
     activeDeck,
     practiceSubsetIds: null,
+    practiceSnapshot: null,
     quizFiltersDirty: false,
 
     ...DEFAULT_SETTINGS,
     ...cleanSettings,
     ...sharedFilterReset,
+    mode,
+    practiceRules,
+    practiceTier,
+    examTier,
 
     roundPool: [],
     queue: [],
@@ -85,11 +140,18 @@ export function createState(pack, savedSettings = {}, savedProgress = null, init
     maxStreak: 0,
     isAdvancing: false,
 
+    examStatus: 'idle',
+    examWrongIds: new Set(),
+    examTimedOutIds: new Set(),
+    examAnswers: [],
+    examElapsedSec: 0,
+    examTimeLimitSec: 0,
+    examRemainingSec: 0,
+    examFinishedByTimeout: false,
+
     itemStats: cloneItemStats(savedProgress?.itemStats),
     lifetime: {
-      completedRounds: 0,
-      bestStreak: 0,
-      bestAccuracy: 0,
+      ...DEFAULT_LIFETIME,
       ...(savedProgress?.lifetime || {}),
     },
 
@@ -99,22 +161,33 @@ export function createState(pack, savedSettings = {}, savedProgress = null, init
   };
 }
 
+export function resetExamRuntimeState(state) {
+  state.examStatus = 'idle';
+  state.examWrongIds.clear();
+  state.examTimedOutIds.clear();
+  state.examAnswers = [];
+  state.examElapsedSec = 0;
+  state.examTimeLimitSec = 0;
+  state.examRemainingSec = 0;
+  state.examFinishedByTimeout = false;
+}
+
 export function switchPackState(state, newPack, savedProgress = null, initialDeck = null) {
   state.pack = newPack;
   state.features = enrichFeatures(newPack);
   state.activeDeck = toActiveDeck(initialDeck);
   state.practiceSubsetIds = null;
+  state.practiceSnapshot = null;
   state.quizFiltersDirty = false;
   state.selectedCat = 'all';
   state.selectedSubcat = 'all';
   state.selectedContinent = 'all';
   state.selectedStudyId = null;
   state.hoveredId = null;
+  resetExamRuntimeState(state);
   state.itemStats = cloneItemStats(savedProgress?.itemStats);
   state.lifetime = {
-    completedRounds: 0,
-    bestStreak: 0,
-    bestAccuracy: 0,
+    ...DEFAULT_LIFETIME,
     ...(savedProgress?.lifetime || {}),
   };
 }
@@ -161,7 +234,7 @@ export function getFeaturesForContinent(state) {
 
 export function matchesFilter(state, feature) {
   if (state.activeDeck && !state.activeDeck.featureIds.has(feature.id)) return false;
-  if (state.mode === 'quiz' && state.practiceSubsetIds && !state.practiceSubsetIds.has(feature.id)) {
+  if (state.mode === 'practice' && state.practiceSubsetIds && !state.practiceSubsetIds.has(feature.id)) {
     return false;
   }
   if (state.selectedCat !== 'all' && feature.cat !== state.selectedCat) return false;
@@ -173,7 +246,7 @@ export function matchesFilter(state, feature) {
 export function isSubsetFilterActive(state) {
   return (
     Boolean(state.activeDeck) ||
-    Boolean(state.mode === 'quiz' && state.practiceSubsetIds) ||
+    Boolean(state.mode === 'practice' && state.practiceSubsetIds) ||
     state.selectedCat !== 'all' ||
     state.selectedSubcat !== 'all' ||
     state.selectedContinent !== 'all'
