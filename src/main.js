@@ -201,6 +201,9 @@ function applyAppearance({ redrawMap = true } = {}) {
   if (dom.themeIcon) {
     setIcon(dom.themeIcon, isDark ? 'sun' : 'moon');
   }
+  if (dom.btnToggleTheme) {
+    dom.btnToggleTheme.setAttribute('aria-pressed', String(isDark));
+  }
   if (dom.toggleDarkMode) {
     dom.toggleDarkMode.checked = isDark;
   }
@@ -323,6 +326,11 @@ function activateDeck(deck, reason = 'loaded') {
   if (state.mode === 'exam') {
     state.quizFiltersDirty = true;
     quizEngine.prepareExamIdle();
+  } else if (state.mode === 'study') {
+    state.quizFiltersDirty = true;
+    hud.updateHUD();
+    mapView.updateFeatureVisuals();
+    sidebar.updateStudyList();
   } else {
     quizEngine.startNewRound();
   }
@@ -389,6 +397,11 @@ function exitActiveDeck() {
   if (state.mode === 'exam') {
     state.quizFiltersDirty = true;
     quizEngine.prepareExamIdle();
+  } else if (state.mode === 'study') {
+    state.quizFiltersDirty = true;
+    hud.updateHUD();
+    mapView.updateFeatureVisuals();
+    sidebar.updateStudyList();
   } else {
     quizEngine.startNewRound();
   }
@@ -413,6 +426,11 @@ function clearAllFilters() {
   if (state.mode === 'exam') {
     state.quizFiltersDirty = true;
     quizEngine.prepareExamIdle();
+  } else if (state.mode === 'study') {
+    state.quizFiltersDirty = true;
+    hud.updateHUD();
+    mapView.updateFeatureVisuals();
+    sidebar.updateStudyList();
   } else {
     quizEngine.startNewRound();
   }
@@ -428,6 +446,7 @@ function switchPack(packId, { deck = null, reason = null, shouldClearHash = true
   if (isExamRunning(state)) {
     quizEngine.abortExam(true);
   }
+  quizEngine.flushPendingAdvance();
   persistProgress();
   quizEngine.clearTimers();
   sidebar.setExamLocked(false);
@@ -491,6 +510,22 @@ function switchPack(packId, { deck = null, reason = null, shouldClearHash = true
 
   if (state.mode === 'exam') {
     quizEngine.prepareExamIdle();
+    if (deck && reason === 'shared') {
+      hud.showToast(
+        'info',
+        t('toast.deckSharedLoadedTitle', { name: deck.name }),
+        t('toast.deckSharedLoadedSub', { count: deck.featureIds.length }),
+        3600
+      );
+    }
+    return;
+  }
+
+  if (state.mode === 'study') {
+    hud.renderLegend();
+    hud.updateHUD();
+    mapView.updateFeatureVisuals();
+    sidebar.updateStudyList();
     if (deck && reason === 'shared') {
       hud.showToast(
         'info',
@@ -567,7 +602,7 @@ function setMode(mode, shouldPersist = true) {
   if (mode === 'exam') {
     quizEngine.prepareExamIdle();
   } else if (mode === 'practice') {
-    if (!state.quizFiltersDirty && (prevMode === 'exam' || state.roundPool.length === 0)) {
+    if (prevMode === 'exam' || state.roundPool.length === 0) {
       const restoredSnap = quizEngine.restorePracticeSnapshot();
       if (!restoredSnap) {
         const stored = loadProgress(state.pack.id, state.pack);
@@ -576,7 +611,7 @@ function setMode(mode, shouldPersist = true) {
           quizEngine.startNewRound();
         }
       }
-    } else if (state.quizFiltersDirty || state.roundPool.length === 0) {
+    } else if (state.quizFiltersDirty) {
       quizEngine.startNewRound();
     } else {
       mapView.updateFeatureVisuals();
@@ -624,7 +659,6 @@ function resetAllSavedData() {
   mapView.zoomReset();
   refreshPackUI();
   setMode(state.mode, false);
-  quizEngine.startNewRound();
   hud.showToast('info', t('toast.storageResetTitle'), t('toast.storageResetSub'), 2600);
   sidebar.closeMobileSidebar();
 }
@@ -1095,7 +1129,7 @@ function bindEvents() {
     persistSettings();
   });
 
-  dom.btnReopenSummary.addEventListener('click', () => hud.showSummaryModal());
+  dom.btnReopenSummary.addEventListener('click', () => hud.showSummaryModal({ playFanfare: false }));
   dom.btnClearFilters.addEventListener('click', () => clearAllFilters());
 
   dom.btnShowHint.addEventListener('click', () => {
@@ -1171,6 +1205,13 @@ function bindEvents() {
   dom.btnGateGiveUp.addEventListener('click', () => {
     quizEngine.finishRemainingSkipped();
   });
+
+  if (dom.btnGateAbort) {
+    dom.btnGateAbort.addEventListener('click', () => {
+      if (!confirmLeaveRunningExam()) return;
+      quizEngine.abortExam(false);
+    });
+  }
   dom.btnResetStorage.addEventListener('click', () => resetAllSavedData());
 
   dom.btnRestartQuiz.addEventListener('click', () => {
@@ -1266,6 +1307,25 @@ async function init() {
 
   if (state.mode === 'exam') {
     quizEngine.prepareExamIdle();
+    if (sharedDeckOnBoot) {
+      hud.showToast(
+        'info',
+        t('toast.deckSharedLoadedTitle', { name: sharedDeckOnBoot.name }),
+        t('toast.deckSharedLoadedSub', { count: sharedDeckOnBoot.featureIds.length }),
+        3600
+      );
+    } else if (invalidShareHashOnBoot) {
+      clearDeckHash();
+      hud.showToast('wrong', t('toast.deckInvalidLinkTitle'), t('toast.deckInvalidLinkSub'), 3200);
+    }
+    return;
+  }
+
+  if (state.mode === 'study') {
+    hud.renderLegend();
+    hud.updateHUD();
+    mapView.updateFeatureVisuals();
+    sidebar.updateStudyList();
     if (sharedDeckOnBoot) {
       hud.showToast(
         'info',

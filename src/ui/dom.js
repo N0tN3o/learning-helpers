@@ -39,6 +39,7 @@ export function getDomRefs() {
     gateTryLabel: document.getElementById('gate-try-label'),
     btnGateGiveUp: document.getElementById('btn-gate-giveup'),
     gateGiveUpLabel: document.getElementById('gate-giveup-label'),
+    btnGateAbort: document.getElementById('btn-gate-abort'),
     examSetupBanner: document.getElementById('exam-setup-banner'),
     examSetupTitle: document.getElementById('exam-setup-title'),
     examSetupMeta: document.getElementById('exam-setup-meta'),

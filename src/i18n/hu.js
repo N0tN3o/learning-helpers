@@ -6,7 +6,6 @@ export const hu = {
   'header.statScore': 'Találat:',
   'header.statRemaining': 'Hátravan:',
   'header.statAccuracy': 'Pontosság:',
-  'header.statTimer': 'Idő:',
   'header.streakTitle': 'Sorozat',
   'header.themeToggleTitle': 'Világos / sötét mód váltása',
   'header.colorblindToggleTitle': 'Színvakbarát paletta be- / kikapcsolása',
@@ -26,7 +25,6 @@ export const hu = {
   'prompt.identifyLabel': 'Mi ez a megjelölt elem?',
   'prompt.loading': 'Betöltés...',
   'prompt.hintBtn': 'Mutasd / Tipp',
-  'prompt.skipBtn': 'Kihagyás',
   'prompt.deferBtn': 'Későbbre',
   'prompt.deferBtnTitle': 'Félretesz későbbre (S)',
   'prompt.deferLastDisabledTitle': 'Ez az utolsó hátralévő elem',
@@ -34,10 +32,6 @@ export const hu = {
   'prompt.giveUpExamBtn': 'Üresen hagyom',
   'prompt.giveUpPracticeTitle': 'Elem végleges kihagyása (megoldatlan marad)',
   'prompt.giveUpExamTitle': 'Elem üresen hagyása (0 pont)',
-  'prompt.finishPracticeBtn': 'Kör befejezése',
-  'prompt.finishExamBtn': 'Vizsga beadása',
-  'prompt.finishPracticeTitle': 'Maradék {count} kihagyott elem lezárása és összegzés',
-  'prompt.finishExamTitle': 'Vizsga beadása most ({count} elem üresen marad)',
   'prompt.skippedChip': 'Kihagyott elem',
   'prompt.skippedReviewChip': 'Kihagyottak átnézése • {count} maradt',
   'prompt.skippedLastChip': 'Utolsó kihagyott elem',
@@ -45,6 +39,8 @@ export const hu = {
   'prompt.revisitPopoverHeader': 'Ugrás kihagyott elemre:',
   'prompt.revisitTooltipFind': 'Kihagyott elemek listája (B = gyors visszalépés)',
   'prompt.revisitTooltipReverse': 'Ugrás / léptetés a kihagyott elemekre (B)',
+  'prompt.typeInputLabel': 'Elem nevének beírása',
+  'progress.ariaLabel': 'Kör előrehaladása',
   'progress.solved': 'Találat: {count}',
   'progress.wrong': 'Hibás: {count}',
   'progress.deferred': 'Későbbre téve: {count}',
@@ -171,6 +167,7 @@ export const hu = {
   'search.clear': 'Keresés törlése',
 
   'map.ariaLabel': 'Interaktív topográfiai vaktérkép',
+  'map.zoomPillsLabel': 'Gyors nagyítás régiók',
   'map.loading': 'Világtérkép betöltése...',
   'map.loadError': 'A világtérkép betöltése nem sikerült. Kérlek frissítsd az oldalt!',
   'map.zoomIn': 'Nagyítás',
@@ -268,9 +265,6 @@ export const hu = {
   'toast.skippedTitle': 'Kihagyva: {name}',
   'toast.skippedReverseTitle': 'Elem kihagyva',
   'toast.skippedSub': 'A „Kihagyottak” gombbal (vagy B billentyűvel) bármikor visszatérhetsz rá.',
-  'toast.enteringSkippedReviewTitle': 'Kihagyott elemek átnézése',
-  'toast.enteringSkippedReviewSub':
-    'Válaszold meg a félretett elemeket, vagy zárd le őket a Feladás / Befejezés gombbal.',
   'toast.skippedPermanentTitle': 'Végleg kihagyva: {name}',
   'toast.skippedPermanentReverseTitle': 'Elem végleg kihagyva',
   'toast.skippedPermanentSub': 'A kör összegzésében külön megjelenik.',
@@ -303,8 +297,4 @@ export const hu = {
   'confirm.deleteDeck': 'Biztosan törlöd a(z) „{name}” válogatást?',
   'confirm.abortExam':
     'A vizsga folyamatban van. Biztosan megszakítod? Az eddigi vizsgaeredmény elveszik.',
-  'confirm.finishPracticeSkipped':
-    'Biztosan befejezed a kört? A maradék {count} kihagyott elem megoldatlan marad.',
-  'confirm.finishExamSkipped':
-    'Biztosan beadod a vizsgát? A maradék {count} kihagyott elem üresen (0 ponttal) marad.',
 };

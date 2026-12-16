@@ -173,7 +173,7 @@
           <button id="btn-toggle-colorblind" type="button" class="icon-btn icon-btn--util" aria-pressed="false" data-i18n-title="header.colorblindToggleTitle" data-i18n-aria-label="header.colorblindToggleTitle" title="Színvakbarát paletta be- / kikapcsolása" aria-label="Színvakbarát paletta be- / kikapcsolása">
             <svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#icon-eye"></use></svg>
           </button>
-          <button id="btn-toggle-theme" type="button" class="icon-btn icon-btn--util" data-i18n-title="header.themeToggleTitle" data-i18n-aria-label="header.themeToggleTitle" title="Világos / sötét mód váltása" aria-label="Világos / sötét mód váltása">
+          <button id="btn-toggle-theme" type="button" class="icon-btn icon-btn--util" aria-pressed="false" data-i18n-title="header.themeToggleTitle" data-i18n-aria-label="header.themeToggleTitle" title="Világos / sötét mód váltása" aria-label="Világos / sötét mód váltása">
             <span id="theme-icon" class="icon-slot" aria-hidden="true"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#icon-moon"></use></svg></span>
           </button>
           <button id="btn-shortcuts-help" type="button" class="icon-btn icon-btn--util" data-i18n-title="header.shortcutsTitle" data-i18n-aria-label="header.shortcutsTitle" title="Billentyűparancsok (?)" aria-label="Billentyűparancsok (?)">
@@ -184,7 +184,7 @@
     </div>
 
     <!-- Multi-Segment Progress Bar -->
-    <div id="progress-track" class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+    <div id="progress-track" class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" data-i18n-aria-label="progress.ariaLabel" aria-label="Kör előrehaladása">
       <div id="progress-fill-solved" class="progress-seg progress-seg--solved"></div>
       <div id="progress-fill-wrong" class="progress-seg progress-seg--wrong"></div>
       <div id="progress-fill-abandoned" class="progress-seg progress-seg--abandoned"></div>
@@ -230,22 +230,22 @@
             <span data-i18n="prompt.hintBtn">Mutasd / Tipp</span>
           </button>
           <div class="skip-revisit-wrap">
-            <button id="btn-revisit-skipped" type="button" class="btn btn--skipped is-hidden" aria-haspopup="menu" aria-expanded="false">
+            <button id="btn-revisit-skipped" type="button" class="btn btn--skipped is-hidden" aria-haspopup="menu" aria-expanded="false" aria-controls="skipped-popover">
               <svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#icon-corner-up-left"></use></svg>
               <span id="revisit-skipped-label">Kihagyottak (0)</span>
             </button>
-            <div id="skipped-popover" class="skipped-popover is-hidden" role="menu"></div>
+            <div id="skipped-popover" class="skipped-popover is-hidden" role="menu" aria-labelledby="btn-revisit-skipped"></div>
           </div>
           <button id="btn-skip-item" type="button" class="btn btn--secondary">
             <svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#icon-skip-forward"></use></svg>
             <span data-i18n="prompt.deferBtn">Későbbre</span>
           </button>
           <div class="give-up-wrap">
-            <button id="btn-give-up-item" type="button" class="btn btn--give-up is-hidden" aria-haspopup="false" aria-expanded="false">
+            <button id="btn-give-up-item" type="button" class="btn btn--give-up is-hidden" aria-haspopup="false" aria-expanded="false" aria-controls="give-up-popover">
               <svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#icon-x-circle"></use></svg>
               <span id="give-up-label">Feladás</span>
             </button>
-            <div id="give-up-popover" class="skipped-popover give-up-popover is-hidden" role="menu"></div>
+            <div id="give-up-popover" class="skipped-popover give-up-popover is-hidden" role="menu" aria-labelledby="btn-give-up-item"></div>
           </div>
           <button id="btn-abort-exam" type="button" class="btn btn--ghost-danger is-hidden" data-i18n="exam.abortBtn">
             Megszakítás
@@ -254,7 +254,7 @@
       </div>
 
       <!-- Inline Skipped-Review Gate (shown once all unseen items are done and skipped items remain) -->
-      <div id="skipped-gate-banner" class="skipped-gate-banner is-hidden" role="region" aria-live="polite">
+      <div id="skipped-gate-banner" class="skipped-gate-banner is-hidden" role="region" aria-labelledby="skipped-gate-title" aria-live="polite">
         <div class="skipped-gate-info">
           <span class="skipped-gate-dot" aria-hidden="true"></span>
           <div class="skipped-gate-text">
@@ -271,6 +271,9 @@
             <svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#icon-x-circle"></use></svg>
             <span id="gate-giveup-label">Összes feladása</span>
           </button>
+          <button id="btn-gate-abort" type="button" class="btn btn--ghost-danger is-hidden" data-i18n="exam.abortBtn">
+            Megszakítás
+          </button>
         </div>
       </div>
 
@@ -279,7 +282,7 @@
         <div id="reverse-choices" class="reverse-choices is-hidden"></div>
         <form id="reverse-type-form" class="reverse-type-form is-hidden" autocomplete="off">
           <div class="reverse-input-wrap">
-            <input id="reverse-answer-input" type="text" class="text-input reverse-input" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="reverse-suggestions" data-i18n-placeholder="prompt.typePlaceholder" placeholder="Írd be az elem nevét (pl. Ural, Kárpátok)..." />
+            <input id="reverse-answer-input" type="text" class="text-input reverse-input" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="reverse-suggestions" data-i18n-aria-label="prompt.typeInputLabel" aria-label="Elem nevének beírása" data-i18n-placeholder="prompt.typePlaceholder" placeholder="Írd be az elem nevét (pl. Ural, Kárpátok)..." />
             <ul id="reverse-suggestions" class="reverse-suggestions is-hidden" role="listbox"></ul>
           </div>
           <button id="btn-reverse-submit" type="submit" class="btn btn--primary" data-i18n="prompt.submitBtn">
@@ -336,9 +339,9 @@
           <!-- Question Type (Find on Map vs Reverse "Mi ez?") -->
           <div id="question-type-panel" class="tier-panel tier-panel--spaced" data-exam-lockable>
             <div class="sidebar-section-header sidebar-section-header--compact">
-              <h2 class="section-label" data-i18n="questionType.label">Kérdezés módja</h2>
+              <h2 id="heading-question-type" class="section-label" data-i18n="questionType.label">Kérdezés módja</h2>
             </div>
-            <div id="question-type-bar" class="tier-bar" role="group">
+            <div id="question-type-bar" class="tier-bar" role="group" aria-labelledby="heading-question-type">
               <button type="button" class="tier-pill is-active" data-question-type="find" aria-pressed="true" data-i18n="questionType.find">Térképen</button>
               <button type="button" class="tier-pill" data-question-type="identify-choice" aria-pressed="false" data-i18n="questionType.choice">Mi ez? (4)</button>
               <button type="button" class="tier-pill" data-question-type="identify-type" aria-pressed="false" data-i18n="questionType.type">Mi ez? (Írás)</button>
@@ -348,10 +351,10 @@
           <!-- Practice Presets -->
           <div id="practice-tier-panel" class="tier-panel">
             <div class="sidebar-section-header sidebar-section-header--compact">
-              <h2 class="section-label" data-i18n="sidebar.practiceDifficultyLabel">Gyakorló nehézség</h2>
+              <h2 id="heading-practice-tier" class="section-label" data-i18n="sidebar.practiceDifficultyLabel">Gyakorló nehézség</h2>
               <span id="practice-custom-badge" class="tier-custom-badge is-hidden" data-i18n="tier.custom">Egyéni</span>
             </div>
-            <div id="practice-tier-bar" class="tier-bar" role="group">
+            <div id="practice-tier-bar" class="tier-bar" role="group" aria-labelledby="heading-practice-tier">
               <button type="button" class="tier-pill is-active" data-practice-tier="easy" aria-pressed="true" data-i18n="tier.easy">Könnyű</button>
               <button type="button" class="tier-pill" data-practice-tier="medium" aria-pressed="false" data-i18n="tier.medium">Közepes</button>
               <button type="button" class="tier-pill" data-practice-tier="hard" aria-pressed="false" data-i18n="tier.hard">Nehéz</button>
@@ -361,9 +364,9 @@
           <!-- Exam Tiers -->
           <div id="exam-tier-panel" class="tier-panel is-hidden">
             <div class="sidebar-section-header sidebar-section-header--compact">
-              <h2 class="section-label section-label--indigo" data-i18n="sidebar.examDifficultyLabel">Vizsga szint</h2>
+              <h2 id="heading-exam-tier" class="section-label section-label--indigo" data-i18n="sidebar.examDifficultyLabel">Vizsga szint</h2>
             </div>
-            <div id="exam-tier-bar" class="tier-bar tier-bar--exam" role="group">
+            <div id="exam-tier-bar" class="tier-bar tier-bar--exam" role="group" aria-labelledby="heading-exam-tier">
               <button type="button" class="tier-pill" data-exam-tier="easy" aria-pressed="false" data-i18n="tier.easy">Könnyű</button>
               <button type="button" class="tier-pill is-active" data-exam-tier="medium" aria-pressed="true" data-i18n="tier.medium">Közepes</button>
               <button type="button" class="tier-pill" data-exam-tier="hard" aria-pressed="false" data-i18n="tier.hard">Nehéz</button>
@@ -436,7 +439,7 @@
             <span id="study-list-count" class="section-count section-count--muted">101</span>
           </div>
           <div class="search-box">
-            <input id="study-search-input" type="text" class="search-input" data-i18n-placeholder="sidebar.studySearchPlaceholder" placeholder="Pl. ural, sumava, duna..." />
+            <input id="study-search-input" type="text" class="search-input" data-i18n-aria-label="sidebar.studySearchLabel" aria-label="Névanyag keresése" data-i18n-placeholder="sidebar.studySearchPlaceholder" placeholder="Pl. ural, sumava, duna..." />
             <svg class="search-icon ui-icon" aria-hidden="true" focusable="false"><use href="#icon-search"></use></svg>
             <button id="btn-study-search-clear" type="button" class="search-clear-btn is-hidden" data-i18n-aria-label="search.clear" aria-label="Keresés törlése">
               <svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#icon-x"></use></svg>
@@ -562,7 +565,7 @@
         <svg id="map-svg" data-i18n-aria-label="map.ariaLabel" aria-label="Interaktív topográfiai vaktérkép"></svg>
 
         <!-- Quick-Zoom Pills Bar (Top Left, Pack-Driven) -->
-        <div id="zoom-pills-bar" class="zoom-pills-bar">
+        <div id="zoom-pills-bar" class="zoom-pills-bar" role="group" data-i18n-aria-label="map.zoomPillsLabel" aria-label="Gyors nagyítás régiók">
           <!-- Populated dynamically for active pack -->
         </div>
 
@@ -576,7 +579,7 @@
         </div>
 
         <!-- Persistent Study Mode Detail Card (Bottom Left) -->
-        <div id="study-detail-card" class="study-detail-card is-hidden" role="region" aria-live="polite">
+        <div id="study-detail-card" class="study-detail-card is-hidden" role="region" aria-labelledby="study-detail-name" aria-live="polite">
           <div class="study-detail-top">
             <div>
               <div class="study-detail-meta">
@@ -717,7 +720,7 @@
 
         <div class="deck-toolbar">
           <div class="search-box deck-search-grow">
-            <input id="deck-search-input" type="text" class="search-input" data-i18n-placeholder="deck.searchPlaceholder" placeholder="Elemek szűrése név vagy kontinens alapján..." />
+            <input id="deck-search-input" type="text" class="search-input" data-i18n-aria-label="deck.searchPlaceholder" aria-label="Elemek szűrése név vagy kontinens alapján..." data-i18n-placeholder="deck.searchPlaceholder" placeholder="Elemek szűrése név vagy kontinens alapján..." />
             <svg class="search-icon ui-icon" aria-hidden="true" focusable="false"><use href="#icon-search"></use></svg>
             <button id="btn-deck-search-clear" type="button" class="search-clear-btn is-hidden" data-i18n-aria-label="search.clear" aria-label="Keresés törlése">
               <svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#icon-x"></use></svg>

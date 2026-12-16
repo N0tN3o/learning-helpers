@@ -18,9 +18,18 @@
 
 .header-right {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 0.5rem;
+  gap: 0.4rem 0.5rem;
   flex-shrink: 0;
+  max-width: 100%;
+}
+
+@media (max-width: 639px) {
+  .header-right {
+    flex: 1 1 100%;
+    justify-content: space-between;
+  }
 }
 
 .brand {
@@ -214,7 +223,11 @@
 @media (min-width: 640px) {
   .header-main {
     padding: 0.5rem 1.25rem;
-    gap: 1rem;
+    gap: 0.75rem 1rem;
+  }
+
+  .header-right {
+    flex-wrap: nowrap;
   }
 
   .brand-title {
@@ -250,7 +263,7 @@
 @media (min-width: 1180px) {
   .header-main {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) auto auto;
     align-items: center;
     gap: 0.75rem;
   }
@@ -265,5 +278,11 @@
 
   .header-right {
     justify-self: end;
+  }
+}
+
+@media (min-width: 1560px) {
+  .header-main {
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   }
 }

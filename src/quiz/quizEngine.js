@@ -42,6 +42,7 @@ export function createQuizEngine({
   let advanceTimer = null;
   let examTimerInterval = null;
   let examPreItemStats = null;
+  const roundChoicesByTargetId = new Map();
 
   function snapshotStats(raw) {
     const out = {};
@@ -79,7 +80,14 @@ export function createQuizEngine({
     if (!preserveChoices) {
       state.eliminatedChoiceIds.clear();
       if (state.currentTarget && state.questionType === 'identify-choice') {
-        state.currentChoices = buildChoiceOptions(state.currentTarget, state.features, 4);
+        const cached = roundChoicesByTargetId.get(state.currentTarget.id);
+        if (cached) {
+          state.currentChoices = cached.slice();
+        } else {
+          const generated = buildChoiceOptions(state.currentTarget, state.features, 4);
+          roundChoicesByTargetId.set(state.currentTarget.id, generated.slice());
+          state.currentChoices = generated;
+        }
       } else {
         state.currentChoices = [];
       }
@@ -188,6 +196,7 @@ export function createQuizEngine({
     }
 
     clearTimers();
+    roundChoicesByTargetId.clear();
     resetExamRuntimeState(state);
     state.practiceSubsetIds = snap.practiceSubsetIds ? new Set(snap.practiceSubsetIds) : null;
     state.weakSubsetMode = Boolean(snap.weakSubsetMode);
@@ -219,6 +228,7 @@ export function createQuizEngine({
       snap.currentChoices.some((c) => c.id === state.currentTarget.id);
     if (hasSavedChoices) {
       state.currentChoices = snap.currentChoices.slice();
+      roundChoicesByTargetId.set(state.currentTarget.id, snap.currentChoices.slice());
       state.eliminatedChoiceIds = new Set(snap.eliminatedChoiceIds);
     }
 
@@ -250,6 +260,7 @@ export function createQuizEngine({
     { isPracticeMissed = false, isWeakSpots = false, isPracticeSkipped = false } = {}
   ) {
     clearTimers();
+    roundChoicesByTargetId.clear();
     resetExamRuntimeState(state);
     sidebar.setExamLocked(false);
 
@@ -385,7 +396,23 @@ export function createQuizEngine({
         : null;
 
     const wantsGate = Boolean(savedRound.skippedReviewGate) && !currentTarget;
-    if (wantsGate) {
+    let enteredGate = false;
+    if (!wantsGate) {
+      while (currentTarget && (foundIds.has(currentTarget.id) || skippedIds.has(currentTarget.id))) {
+        if (queue.length > 0) {
+          currentTarget = queue.shift();
+        } else if (skippedQueue.length > 0 && !savedRound.skippedReviewStarted) {
+          currentTarget = null;
+          enteredGate = true;
+          break;
+        } else {
+          currentTarget = skippedQueue.shift() || null;
+        }
+      }
+    }
+
+    const isGate = wantsGate || enteredGate;
+    if (isGate) {
       if (
         queue.length !== 0 ||
         skippedQueue.length === 0 ||
@@ -394,15 +421,9 @@ export function createQuizEngine({
         state.practiceSubsetIds = prevPracticeSubset;
         return false;
       }
-    } else {
-      while (currentTarget && (foundIds.has(currentTarget.id) || skippedIds.has(currentTarget.id))) {
-        currentTarget = queue.shift() || skippedQueue.shift() || null;
-      }
-
-      if (!currentTarget) {
-        state.practiceSubsetIds = prevPracticeSubset;
-        return false;
-      }
+    } else if (!currentTarget) {
+      state.practiceSubsetIds = prevPracticeSubset;
+      return false;
     }
 
     const dedupedQueue = currentTarget ? queue.filter((f) => f.id !== currentTarget.id) : queue;
@@ -431,6 +452,7 @@ export function createQuizEngine({
     dedupedSkippedQueue.forEach((f) => everSkippedIds.add(f.id));
 
     clearTimers();
+    roundChoicesByTargetId.clear();
     resetExamRuntimeState(state);
     hud.hideSummaryModal();
 
@@ -456,8 +478,8 @@ export function createQuizEngine({
     state.roundPool = roundPool;
     state.queue = dedupedQueue;
     state.skippedQueue = dedupedSkippedQueue;
-    state.skippedReviewGate = wantsGate;
-    state.skippedReviewStarted = Boolean(savedRound.skippedReviewStarted && !wantsGate);
+    state.skippedReviewGate = isGate;
+    state.skippedReviewStarted = Boolean(savedRound.skippedReviewStarted && !isGate);
     state.currentTarget = currentTarget;
     state.foundIds = foundIds;
     state.missedIds = missedIds;
@@ -538,6 +560,7 @@ export function createQuizEngine({
     }
 
     state.currentChoices = [];
+    roundChoicesByTargetId.clear();
     state.eliminatedChoiceIds.clear();
     state.pendingSpellcheck = null;
     state.skippedReviewGate = false;
@@ -574,6 +597,7 @@ export function createQuizEngine({
 
   function prepareExamIdle() {
     clearTimers();
+    roundChoicesByTargetId.clear();
     resetExamRuntimeState(state);
     state.practiceSubsetIds = null;
     state.weakSubsetMode = false;
@@ -612,6 +636,7 @@ export function createQuizEngine({
     }
 
     clearTimers();
+    roundChoicesByTargetId.clear();
     resetExamRuntimeState(state);
     examPreItemStats = snapshotStats(state.itemStats);
     hud.hideSummaryModal();
@@ -922,13 +947,20 @@ export function createQuizEngine({
       );
       if (remainingWrong.length > 0) {
         state.eliminatedChoiceIds.add(remainingWrong[0].id);
+        hud.showToast(
+          'hint',
+          t('toast.reverseHintChoiceTitle'),
+          t('toast.reverseHintChoiceSub'),
+          2400
+        );
+      } else {
+        hud.showToast(
+          'wrong',
+          t('toast.reverseWrongTitle'),
+          t('toast.reverseWrongChoiceSub'),
+          1800
+        );
       }
-      hud.showToast(
-        'hint',
-        t('toast.reverseHintChoiceTitle'),
-        t('toast.reverseHintChoiceSub'),
-        2400
-      );
     } else {
       hud.showToast(
         'wrong',

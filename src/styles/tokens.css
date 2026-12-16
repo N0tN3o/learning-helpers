@@ -21,8 +21,8 @@
   --text-muted: #94a3b8;
 
   /* Brand & Accents */
-  --accent-sky: #0284c7;
-  --accent-sky-hover: #0369a1;
+  --accent-sky: #0369a1;
+  --accent-sky-hover: #075985;
   --accent-sky-bg: #f0f9ff;
   --accent-sky-border: #38bdf8;
   --accent-sky-text: #0c4a6e;
@@ -124,6 +124,7 @@
   --z-backdrop: 15;
   --z-sidebar: 20;
   --z-header: 30;
+  --z-popover: 35;
   --z-tooltip: 40;
   --z-modal: 50;
   --z-toast: 60;

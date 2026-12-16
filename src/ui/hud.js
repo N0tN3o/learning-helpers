@@ -35,6 +35,7 @@ export function createHud({ dom, state }) {
     }
     if (dom.reverseAnswerInput) {
       dom.reverseAnswerInput.setAttribute('aria-expanded', 'false');
+      dom.reverseAnswerInput.removeAttribute('aria-activedescendant');
     }
   }
 
@@ -64,14 +65,25 @@ export function createHud({ dom, state }) {
 
   function paintActiveSuggestion() {
     if (!dom.reverseSuggestions) return;
+    let activeId = null;
     dom.reverseSuggestions.querySelectorAll('.reverse-suggestion-item').forEach((el, idx) => {
       const isAct = idx === activeSuggestionIdx;
       el.classList.toggle('is-active', isAct);
       el.setAttribute('aria-selected', String(isAct));
-      if (isAct && typeof el.scrollIntoView === 'function') {
-        el.scrollIntoView({ block: 'nearest' });
+      if (isAct) {
+        activeId = el.id || null;
+        if (typeof el.scrollIntoView === 'function') {
+          el.scrollIntoView({ block: 'nearest' });
+        }
       }
     });
+    if (dom.reverseAnswerInput) {
+      if (activeId) {
+        dom.reverseAnswerInput.setAttribute('aria-activedescendant', activeId);
+      } else {
+        dom.reverseAnswerInput.removeAttribute('aria-activedescendant');
+      }
+    }
   }
 
   function renderTypeSuggestions(query) {
@@ -109,7 +121,7 @@ export function createHud({ dom, state }) {
           ? `<span class="reverse-suggestion-meta">${escapeHtml(f.continent)}</span>`
           : '';
         return `
-          <li class="reverse-suggestion-item" role="option" aria-selected="false" data-suggestion-idx="${idx}" data-suggestion-name="${escapeHtml(f.name)}">
+          <li id="reverse-suggestion-${idx}" class="reverse-suggestion-item" role="option" aria-selected="false" data-suggestion-idx="${idx}" data-suggestion-name="${escapeHtml(f.name)}">
             <span class="truncate">${escapeHtml(f.name)}</span>
             ${meta}
           </li>
@@ -160,6 +172,25 @@ export function createHud({ dom, state }) {
     return applySuggestionByName(currentSuggestions[idx].name);
   }
 
+  function clampPopoverToViewport(el) {
+    if (!el || typeof window === 'undefined' || typeof el.getBoundingClientRect !== 'function') {
+      return;
+    }
+    el.style.transform = '';
+    const rect = el.getBoundingClientRect();
+    const pad = 12;
+    let dx = 0;
+    if (rect.right > window.innerWidth - pad) {
+      dx = window.innerWidth - pad - rect.right;
+    }
+    if (rect.left + dx < pad) {
+      dx += pad - (rect.left + dx);
+    }
+    if (dx !== 0) {
+      el.style.transform = `translateX(${Math.round(dx)}px)`;
+    }
+  }
+
   function isSkippedPopoverOpen() {
     return Boolean(dom.skippedPopover && !dom.skippedPopover.classList.contains('is-hidden'));
   }
@@ -167,6 +198,7 @@ export function createHud({ dom, state }) {
   function closeSkippedPopover() {
     if (dom.skippedPopover) {
       dom.skippedPopover.innerHTML = '';
+      dom.skippedPopover.style.transform = '';
       dom.skippedPopover.classList.add('is-hidden');
     }
     if (dom.btnRevisitSkipped) {
@@ -216,6 +248,7 @@ export function createHud({ dom, state }) {
       ${itemsHtml}
     `;
     dom.skippedPopover.classList.remove('is-hidden');
+    clampPopoverToViewport(dom.skippedPopover);
     dom.btnRevisitSkipped.setAttribute('aria-expanded', 'true');
   }
 
@@ -234,6 +267,7 @@ export function createHud({ dom, state }) {
   function closeGiveUpPopover() {
     if (dom.giveUpPopover) {
       dom.giveUpPopover.innerHTML = '';
+      dom.giveUpPopover.style.transform = '';
       dom.giveUpPopover.classList.add('is-hidden');
     }
     if (dom.btnGiveUpItem) {
@@ -274,6 +308,7 @@ export function createHud({ dom, state }) {
       </button>
     `;
     dom.giveUpPopover.classList.remove('is-hidden');
+    clampPopoverToViewport(dom.giveUpPopover);
     dom.btnGiveUpItem.setAttribute('aria-expanded', 'true');
   }
 
@@ -606,13 +641,16 @@ export function createHud({ dom, state }) {
       if (wrongCount > 0) parts.push(t('progress.wrong', { count: wrongCount }));
       if (deferredCount > 0) parts.push(t('progress.deferred', { count: deferredCount }));
       if (abandonedCount > 0) parts.push(t('progress.abandoned', { count: abandonedCount }));
-      dom.progressTrack.title = parts.join(' • ');
+      const summaryText = parts.join(' • ');
+      dom.progressTrack.title = summaryText;
+      dom.progressTrack.setAttribute('aria-valuetext', summaryText);
     } else {
       if (dom.progressFillSolved) dom.progressFillSolved.style.width = '0%';
       if (dom.progressFillWrong) dom.progressFillWrong.style.width = '0%';
       if (dom.progressFillAbandoned) dom.progressFillAbandoned.style.width = '0%';
       if (dom.progressFillDeferred) dom.progressFillDeferred.style.width = '0%';
       dom.progressTrack.setAttribute('aria-valuenow', '0');
+      dom.progressTrack.removeAttribute('aria-valuetext');
       dom.progressTrack.title = '';
     }
     dom.filteredCountBadge.textContent = t('sidebar.filteredCount', { count: filteredCount });
@@ -713,6 +751,9 @@ export function createHud({ dom, state }) {
         dom.gateGiveUpLabel.textContent = isExam
           ? t('gate.examGiveUpBtn')
           : t('gate.practiceGiveUpBtn');
+      }
+      if (dom.btnGateAbort) {
+        dom.btnGateAbort.classList.toggle('is-hidden', !isExamRunning);
       }
       return;
     }
@@ -1057,13 +1098,15 @@ export function createHud({ dom, state }) {
     if (event) moveTooltip(event);
   }
 
-  function showSummaryModal() {
+  function showSummaryModal({ playFanfare = true } = {}) {
     closeShortcutsModal();
     closeSkippedPopover();
     closeGiveUpPopover();
     const pack = state.pack;
     const isExam = state.mode === 'exam';
-    playSound('complete', state.soundEnabled);
+    if (playFanfare) {
+      playSound('complete', state.soundEnabled);
+    }
 
     const total = state.roundPool.length;
     const acc = computeAccuracy();
