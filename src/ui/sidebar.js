@@ -4,6 +4,7 @@ import {
   computeExamTimeLimit,
   formatDuration,
 } from '../quiz/difficulty.js';
+import { getWeakFeatures } from '../quiz/spacedRepetition.js';
 import {
   featureMatchesContinent,
   getFeaturesForContinent,
@@ -56,6 +57,14 @@ export function createSidebar({ dom, state, onFilterChange, onStudySelect }) {
 
   function renderDifficultyControls() {
     const locked = isExamRunning(state);
+
+    // Weak spots practice button
+    if (dom.btnPracticeWeak) {
+      const weakCount = getWeakFeatures(getPackScopedFeatures(state), state.itemStats).length;
+      dom.btnPracticeWeak.classList.toggle('is-hidden', weakCount === 0);
+      dom.btnPracticeWeak.textContent = t('sidebar.practiceWeakBtn', { count: weakCount });
+      dom.btnPracticeWeak.disabled = locked || weakCount === 0;
+    }
 
     // Practice tier pills
     if (dom.practiceTierBar) {

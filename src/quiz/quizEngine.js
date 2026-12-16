@@ -4,6 +4,7 @@ import {
   computeHungarianGrade,
   getEffectiveRules,
 } from './difficulty.js';
+import { buildSmartQueue } from './spacedRepetition.js';
 import {
   getFilteredFeatures,
   isExamRunning,
@@ -31,6 +32,17 @@ export function createQuizEngine({
 }) {
   let advanceTimer = null;
   let examTimerInterval = null;
+  let examPreItemStats = null;
+
+  function snapshotStats(raw) {
+    const out = {};
+    if (raw) {
+      for (const [id, entry] of Object.entries(raw)) {
+        out[id] = { ...entry };
+      }
+    }
+    return out;
+  }
 
   function clearPendingAdvance() {
     if (advanceTimer !== null) {
@@ -73,6 +85,7 @@ export function createQuizEngine({
     state.practiceSnapshot = {
       packId: state.pack.id,
       deckId: state.activeDeck ? state.activeDeck.id : null,
+      weakSubsetMode: state.weakSubsetMode,
       selectedCat: state.selectedCat,
       selectedSubcat: state.selectedSubcat,
       selectedContinent: state.selectedContinent,
@@ -111,6 +124,7 @@ export function createQuizEngine({
     clearTimers();
     resetExamRuntimeState(state);
     state.practiceSubsetIds = snap.practiceSubsetIds ? new Set(snap.practiceSubsetIds) : null;
+    state.weakSubsetMode = Boolean(snap.weakSubsetMode);
     state.roundPool = snap.roundPool.slice();
     state.queue = snap.queue.slice();
     state.currentTarget = snap.currentTarget;
@@ -129,6 +143,7 @@ export function createQuizEngine({
     hud.updateHUD();
     mapView.updateFeatureVisuals();
     sidebar.updateStudyList();
+    sidebar.renderDifficultyControls();
     return true;
   }
 
@@ -146,15 +161,18 @@ export function createQuizEngine({
     }
   }
 
-  function startNewRound(customPool = null, { isPracticeMissed = false } = {}) {
+  function startNewRound(
+    customPool = null,
+    { isPracticeMissed = false, isWeakSpots = false } = {}
+  ) {
     clearTimers();
     resetExamRuntimeState(state);
     sidebar.setExamLocked(false);
 
-    state.practiceSubsetIds =
-      isPracticeMissed && Array.isArray(customPool) && customPool.length > 0
-        ? new Set(customPool.map((f) => f.id))
-        : null;
+    const isCustomSubset =
+      (isPracticeMissed || isWeakSpots) && Array.isArray(customPool) && customPool.length > 0;
+    state.practiceSubsetIds = isCustomSubset ? new Set(customPool.map((f) => f.id)) : null;
+    state.weakSubsetMode = Boolean(isWeakSpots && isCustomSubset);
     state.practiceSnapshot = null;
     state.quizFiltersDirty = false;
 
@@ -162,7 +180,13 @@ export function createQuizEngine({
     hud.hideSummaryModal();
 
     state.roundPool = pool.slice();
-    state.queue = shuffle(pool);
+    if (isWeakSpots) {
+      state.queue = pool.slice();
+    } else if (state.smartOrder) {
+      state.queue = buildSmartQueue(pool, state.itemStats);
+    } else {
+      state.queue = shuffle(pool);
+    }
     state.foundIds.clear();
     state.missedIds.clear();
     state.skippedIds.clear();
@@ -178,6 +202,7 @@ export function createQuizEngine({
     hud.updateHUD();
     mapView.updateFeatureVisuals();
     sidebar.updateStudyList();
+    sidebar.renderDifficultyControls();
     onStateChange();
   }
 
@@ -289,6 +314,7 @@ export function createQuizEngine({
         ? Math.floor(savedRound.maxStreak)
         : 0;
 
+    state.weakSubsetMode = Boolean(savedRound.weakSubsetMode && restoredPracticeSubset);
     state.roundPool = roundPool;
     state.queue = dedupedQueue;
     state.currentTarget = currentTarget;
@@ -310,6 +336,7 @@ export function createQuizEngine({
     hud.updateHUD();
     mapView.updateFeatureVisuals();
     sidebar.updateStudyList();
+    sidebar.renderDifficultyControls();
     return true;
   }
 
@@ -363,6 +390,7 @@ export function createQuizEngine({
       state.lifetime.bestStreak = state.maxStreak;
     }
 
+    examPreItemStats = null;
     sidebar.setExamLocked(false);
     hud.updateHUD();
     hud.updateTimerDisplay();
@@ -378,6 +406,7 @@ export function createQuizEngine({
     clearTimers();
     resetExamRuntimeState(state);
     state.practiceSubsetIds = null;
+    state.weakSubsetMode = false;
     state.roundPool = [];
     state.queue = [];
     state.currentTarget = null;
@@ -408,8 +437,10 @@ export function createQuizEngine({
 
     clearTimers();
     resetExamRuntimeState(state);
+    examPreItemStats = snapshotStats(state.itemStats);
     hud.hideSummaryModal();
     state.practiceSubsetIds = null;
+    state.weakSubsetMode = false;
     state.quizFiltersDirty = false;
     state.examStatus = 'running';
 
@@ -457,6 +488,10 @@ export function createQuizEngine({
   }
 
   function abortExam(silent = false) {
+    if (examPreItemStats) {
+      state.itemStats = snapshotStats(examPreItemStats);
+      examPreItemStats = null;
+    }
     prepareExamIdle();
     if (!silent) {
       hud.showToast('info', t('exam.abortedTitle'), t('exam.abortedSub'), 2200);
@@ -475,6 +510,7 @@ export function createQuizEngine({
     }
     hud.updateHUD();
     mapView.updateFeatureVisuals();
+    sidebar.renderDifficultyControls();
     if (autoPan) mapView.zoomToFeature(state.currentTarget);
     onStateChange();
   }
@@ -562,6 +598,7 @@ export function createQuizEngine({
       playSound('wrong', state.soundEnabled);
       mapView.flashWrongElement(feature);
       hud.updateHUD();
+      sidebar.renderDifficultyControls();
 
       hud.showToast('wrong', t('exam.wrongToastTitle'), t('exam.wrongToastSub'), 1600);
 
@@ -639,6 +676,7 @@ export function createQuizEngine({
 
       mapView.updateFeatureVisuals();
       hud.updateHUD();
+      sidebar.renderDifficultyControls();
       onStateChange();
 
       hud.showToast('correct', t('toast.correctTitle', { name: feature.name }), feature.note, 1500);
@@ -667,6 +705,7 @@ export function createQuizEngine({
       playSound('wrong', state.soundEnabled);
       mapView.flashWrongElement(feature);
       hud.updateHUD();
+      sidebar.renderDifficultyControls();
 
       const clickedCat = hud.getCategoryLabel(feature);
       if (rules.autoHintAfter !== null && state.wrongForCurrent >= rules.autoHintAfter) {
@@ -714,6 +753,7 @@ export function createQuizEngine({
       );
       hud.updateHUD();
       mapView.updateFeatureVisuals();
+      sidebar.renderDifficultyControls();
       onStateChange();
     } else {
       state.skippedIds.add(skipped.id);
@@ -721,6 +761,7 @@ export function createQuizEngine({
       finalizePracticeRound();
       hud.updateHUD();
       mapView.updateFeatureVisuals();
+      sidebar.renderDifficultyControls();
       onStateChange();
       if (state.mode === 'practice') {
         hud.showSummaryModal();

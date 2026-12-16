@@ -213,6 +213,9 @@ export function createDeckBuilder({
 
   function openModal(existingDeck = null) {
     if (isExamRunning(state)) return;
+    if (dom.shortcutsModal) {
+      dom.shortcutsModal.classList.add('is-hidden');
+    }
     collapsedCats.clear();
     if (existingDeck && existingDeck.isCustom) {
       editingDeckId = existingDeck.isShared ? null : existingDeck.id;

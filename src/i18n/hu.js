@@ -8,6 +8,7 @@ export const hu = {
   'header.statAccuracy': 'Pontosság:',
   'header.statTimer': 'Idő:',
   'header.streakTitle': 'Sorozat',
+  'header.shortcutsTitle': 'Billentyűparancsok (?)',
 
   'tier.easy': 'Könnyű',
   'tier.medium': 'Közepes',
@@ -92,6 +93,7 @@ export const hu = {
   'sidebar.settingBorders': 'Országhatárok mutatása',
   'sidebar.settingUniformColor': 'Egyszínű vaktérkép (színek nélkül)',
   'sidebar.settingAutoHint': 'Automatikus tipp (2 rontás után)',
+  'sidebar.settingSmartOrder': 'Okos sorrend (gyengék előre)',
   'sidebar.settingExamTimer': 'Időkorlát bekapcsolása',
   'sidebar.settingFocus': 'Fókusz nézet (egyéb elemek halványítása)',
   'sidebar.settingSound': 'Hangeffektek',
@@ -101,6 +103,7 @@ export const hu = {
   'sidebar.lifetimeBestAccuracy': 'Legjobb %',
   'sidebar.lifetimeExams': 'Vizsgák',
   'sidebar.lifetimeBestGrade': 'Legjobb jegy',
+  'sidebar.practiceWeakBtn': 'Gyenge pontok gyakorlása ({count})',
   'sidebar.resetStorageBtn': 'Mentett adatok törlése',
   'sidebar.restartBtn': 'Új kör indítása',
   'sidebar.startExamBtn': 'Vizsga indítása',
@@ -161,6 +164,7 @@ export const hu = {
 
   'scope.deck': 'Válogatás: {name}',
   'scope.practiceMissed': 'Hibás elemek gyakorlása ({count})',
+  'scope.weakSpots': 'Gyenge pontok ({count})',
 
   'toast.correctTitle': 'Helyes! {name}',
   'toast.alreadyFoundTitle': 'Ez itt: {name} ({cat})',
@@ -173,6 +177,16 @@ export const hu = {
   'toast.hintSub': 'A keresett elem magenta színnel villog a térképen. Kattints rá!',
   'toast.skippedTitle': 'Kihagyva: {name}',
   'toast.skippedSub': 'Később még visszatér ebben a körben.',
+  'toast.weakEmptyTitle': 'Nincs még gyenge pont',
+  'toast.weakEmptySub': 'Gyakorolj előbb egy kört, és itt megjelennek a hibázott elemek!',
+
+  'shortcuts.title': 'Billentyűparancsok',
+  'shortcuts.subtitle': 'Gyorsabb navigáció gyakorlás és tanulás közben',
+  'shortcuts.hint': 'Tipp megjelenítése (Gyakorló mód)',
+  'shortcuts.skip': 'Aktuális elem kihagyása (Gyakorló mód)',
+  'shortcuts.zoom': 'Nagyítás / kicsinyítés / alapnézet',
+  'shortcuts.help': 'Billentyűparancsok megnyitása / bezárása',
+  'shortcuts.escape': 'Ablakok, adatlap vagy oldalsáv bezárása',
   'toast.resumedTitle': 'Korábbi kör folytatva',
   'toast.resumedSub': '{found} / {total} találat visszaállítva.',
   'toast.storageResetTitle': 'Mentett adatok törölve',

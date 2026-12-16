@@ -2171,3 +2171,69 @@
     font-size: 0.875rem;
   }
 }
+
+/* ==================== SHORTCUTS & WEAK-SPOTS UTILITIES ==================== */
+.header-utils {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.icon-btn--util {
+  padding: 0.35rem 0.45rem;
+  font-size: 0.95rem;
+  line-height: 1;
+  border: 1px solid var(--border-subtle);
+  background-color: var(--surface-subtle);
+}
+
+.btn--weak {
+  background-color: var(--amber-50);
+  color: var(--amber-800);
+  border-color: var(--amber-200);
+  font-size: 0.75rem;
+  padding: 0.45rem 0.65rem;
+}
+
+.btn--weak:hover:not(:disabled) {
+  background-color: var(--amber-200);
+  color: var(--amber-900);
+}
+
+.shortcuts-modal-card {
+  max-width: 28rem;
+}
+
+.shortcuts-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.shortcut-row {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  font-size: 0.8rem;
+  color: var(--text-body);
+  padding: 0.35rem 0.5rem;
+  border-radius: var(--radius-md);
+  background-color: var(--surface-subtle);
+  border: 1px solid var(--border-subtle);
+}
+
+.shortcut-row kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.6rem;
+  padding: 0.15rem 0.4rem;
+  border-radius: var(--radius-sm);
+  background-color: var(--panel-bg);
+  border: 1px solid var(--border-strong);
+  box-shadow: 0 1px 0 var(--border-strong);
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-strong);
+}

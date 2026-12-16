@@ -67,6 +67,13 @@
           <span id="stat-streak" class="stat-value stat-value--streak">0</span>
         </div>
       </div>
+
+      <!-- Quick Utility Icon (Keyboard Shortcuts) -->
+      <div class="header-utils">
+        <button id="btn-shortcuts-help" type="button" class="icon-btn icon-btn--util" data-i18n-title="header.shortcutsTitle" data-i18n-aria-label="header.shortcutsTitle" title="Billentyűparancsok (?)" aria-label="Billentyűparancsok (?)">
+          <span aria-hidden="true">⌨️</span>
+        </button>
+      </div>
     </div>
 
     <!-- Progress Bar -->
@@ -291,6 +298,11 @@
             <input type="checkbox" id="toggle-auto-hint" class="toggle-checkbox" checked />
           </label>
 
+          <label class="toggle-row setting-practice-only">
+            <span data-i18n="sidebar.settingSmartOrder">Okos sorrend (gyengék előre)</span>
+            <input type="checkbox" id="toggle-smart-order" class="toggle-checkbox" />
+          </label>
+
           <label class="toggle-row" data-exam-lockable>
             <span data-i18n="sidebar.settingFocus">Fókusz nézet (egyéb elemek halványítása)</span>
             <input type="checkbox" id="toggle-focus-mode" class="toggle-checkbox" checked />
@@ -330,6 +342,9 @@
                 <strong id="lifetime-best-grade" class="lifetime-grade-val">—</strong>
               </span>
             </div>
+            <button id="btn-practice-weak" type="button" class="btn btn--weak btn--full is-hidden" data-exam-lockable>
+              Gyenge pontok gyakorlása (0)
+            </button>
             <button id="btn-reset-storage" type="button" class="btn btn--ghost-danger btn--full" data-i18n="sidebar.resetStorageBtn">
               Mentett adatok törlése
             </button>
@@ -533,6 +548,26 @@
         <button id="btn-deck-save" type="button" class="btn btn--primary" data-i18n="deck.saveBtn">
           Mentés és gyakorlás
         </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== KEYBOARD SHORTCUTS MODAL ==================== -->
+  <div id="shortcuts-modal" class="modal-overlay is-hidden" role="dialog" aria-modal="true" aria-labelledby="shortcuts-modal-title">
+    <div class="modal-card shortcuts-modal-card">
+      <div class="modal-header">
+        <button id="btn-shortcuts-close" type="button" class="modal-close-btn" data-i18n-aria-label="modal.close" aria-label="Bezárás">✕</button>
+        <h2 id="shortcuts-modal-title" class="modal-title" data-i18n="shortcuts.title">Billentyűparancsok</h2>
+        <p class="modal-subtitle" data-i18n="shortcuts.subtitle">Gyorsabb navigáció gyakorlás és tanulás közben</p>
+      </div>
+      <div class="modal-body">
+        <div class="shortcuts-list">
+          <div class="shortcut-row"><kbd>H</kbd><span data-i18n="shortcuts.hint">Tipp megjelenítése (Gyakorló mód)</span></div>
+          <div class="shortcut-row"><kbd>S</kbd><span data-i18n="shortcuts.skip">Aktuális elem kihagyása (Gyakorló mód)</span></div>
+          <div class="shortcut-row"><kbd>+</kbd> / <kbd>-</kbd> / <kbd>0</kbd><span data-i18n="shortcuts.zoom">Nagyítás / kicsinyítés / alapnézet</span></div>
+          <div class="shortcut-row"><kbd>?</kbd><span data-i18n="shortcuts.help">Billentyűparancsok megnyitása / bezárása</span></div>
+          <div class="shortcut-row"><kbd>Esc</kbd><span data-i18n="shortcuts.escape">Ablakok, adatlap vagy oldalsáv bezárása</span></div>
+        </div>
       </div>
     </div>
   </div>

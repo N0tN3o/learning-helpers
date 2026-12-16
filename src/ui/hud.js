@@ -159,7 +159,9 @@ export function createHud({ dom, state }) {
 
   function getActiveScopeLabel() {
     if (state.mode === 'practice' && state.practiceSubsetIds) {
-      return t('scope.practiceMissed', { count: state.practiceSubsetIds.size });
+      return state.weakSubsetMode
+        ? t('scope.weakSpots', { count: state.practiceSubsetIds.size })
+        : t('scope.practiceMissed', { count: state.practiceSubsetIds.size });
     }
     const parts = [];
     if (state.activeDeck) {
@@ -311,9 +313,9 @@ export function createHud({ dom, state }) {
 
     const hasTarget = Boolean(state.currentTarget);
     dom.btnShowHint.classList.toggle('is-hidden', !rules.allowHint);
-    dom.btnShowHint.disabled = !hasTarget || !rules.allowHint;
+    dom.btnShowHint.disabled = !hasTarget || !rules.allowHint || state.isAdvancing;
     dom.btnSkipItem.classList.toggle('is-hidden', !rules.allowSkip);
-    dom.btnSkipItem.disabled = !hasTarget || !rules.allowSkip;
+    dom.btnSkipItem.disabled = !hasTarget || !rules.allowSkip || state.isAdvancing;
     const isFinishingFinalExamItem = isExamRunning && state.isAdvancing && state.queue.length === 0;
     dom.btnAbortExam.classList.toggle('is-hidden', !isExamRunning || isFinishingFinalExamItem);
     dom.btnAbortExam.disabled = isFinishingFinalExamItem;
@@ -443,6 +445,7 @@ export function createHud({ dom, state }) {
   }
 
   function showSummaryModal() {
+    closeShortcutsModal();
     const pack = state.pack;
     const isExam = state.mode === 'exam';
     playSound('complete', state.soundEnabled);
@@ -573,6 +576,30 @@ export function createHud({ dom, state }) {
     return !dom.summaryModal.classList.contains('is-hidden');
   }
 
+  function isShortcutsModalOpen() {
+    return Boolean(dom.shortcutsModal && !dom.shortcutsModal.classList.contains('is-hidden'));
+  }
+
+  function openShortcutsModal() {
+    if (dom.shortcutsModal) {
+      dom.shortcutsModal.classList.remove('is-hidden');
+    }
+  }
+
+  function closeShortcutsModal() {
+    if (dom.shortcutsModal) {
+      dom.shortcutsModal.classList.add('is-hidden');
+    }
+  }
+
+  function toggleShortcutsModal() {
+    if (isShortcutsModalOpen()) {
+      closeShortcutsModal();
+    } else {
+      openShortcutsModal();
+    }
+  }
+
   function setModeUI(mode) {
     const isStudy = mode === 'study';
     const isPractice = mode === 'practice';
@@ -626,6 +653,10 @@ export function createHud({ dom, state }) {
     showSummaryModal,
     hideSummaryModal,
     isSummaryModalOpen,
+    openShortcutsModal,
+    closeShortcutsModal,
+    isShortcutsModalOpen,
+    toggleShortcutsModal,
     setModeUI,
   };
 }

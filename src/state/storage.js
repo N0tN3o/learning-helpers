@@ -107,7 +107,7 @@ export function loadSettings(pack) {
     out.examTimerEnabled = raw.examTimerEnabled;
   }
 
-  for (const boolKey of ['focusMode', 'soundEnabled']) {
+  for (const boolKey of ['focusMode', 'soundEnabled', 'smartOrder']) {
     if (typeof raw[boolKey] === 'boolean') {
       out[boolKey] = raw[boolKey];
     }
@@ -131,6 +131,7 @@ export function saveSettings(state) {
     practiceRules: { ...state.practiceRules },
     examTier: state.examTier,
     examTimerEnabled: state.examTimerEnabled,
+    smartOrder: state.smartOrder,
     focusMode: state.focusMode,
     soundEnabled: state.soundEnabled,
     baseOpacity: state.baseOpacity,
@@ -244,6 +245,7 @@ export function saveProgress(packId, state) {
       ? {
           deckId: state.activeDeck ? state.activeDeck.id : null,
           isSharedDeck: false,
+          weakSubsetMode: Boolean(state.weakSubsetMode),
           selectedCat: state.selectedCat,
           selectedSubcat: state.selectedSubcat,
           selectedContinent: state.selectedContinent,

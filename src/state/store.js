@@ -24,6 +24,7 @@ export const DEFAULT_SETTINGS = {
   practiceRules: { ...DEFAULT_PRACTICE_RULES },
   examTier: 'medium',
   examTimerEnabled: true,
+  smartOrder: false,
   focusMode: true,
   soundEnabled: true,
   baseOpacity: 0.34,
@@ -114,6 +115,7 @@ export function createState(pack, savedSettings = {}, savedProgress = null, init
     features: enrichFeatures(pack),
     activeDeck,
     practiceSubsetIds: null,
+    weakSubsetMode: false,
     practiceSnapshot: null,
     quizFiltersDirty: false,
 
@@ -177,6 +179,7 @@ export function switchPackState(state, newPack, savedProgress = null, initialDec
   state.features = enrichFeatures(newPack);
   state.activeDeck = toActiveDeck(initialDeck);
   state.practiceSubsetIds = null;
+  state.weakSubsetMode = false;
   state.practiceSnapshot = null;
   state.quizFiltersDirty = false;
   state.selectedCat = 'all';
@@ -184,6 +187,20 @@ export function switchPackState(state, newPack, savedProgress = null, initialDec
   state.selectedContinent = 'all';
   state.selectedStudyId = null;
   state.hoveredId = null;
+  state.roundPool = [];
+  state.queue = [];
+  state.currentTarget = null;
+  state.foundIds.clear();
+  state.missedIds.clear();
+  state.skippedIds.clear();
+  state.firstTryIds.clear();
+  state.wrongForCurrent = 0;
+  state.hintActive = false;
+  state.totalClicks = 0;
+  state.correctClicks = 0;
+  state.streak = 0;
+  state.maxStreak = 0;
+  state.isAdvancing = false;
   resetExamRuntimeState(state);
   state.itemStats = cloneItemStats(savedProgress?.itemStats);
   state.lifetime = {

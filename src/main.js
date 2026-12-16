@@ -19,9 +19,11 @@ import {
   detectPracticeTier,
   getEffectiveRules,
 } from './quiz/difficulty.js';
+import { getWeakFeatures } from './quiz/spacedRepetition.js';
 import {
   DEFAULT_SETTINGS,
   createState,
+  getPackScopedFeatures,
   isExamRunning,
   matchesFilter,
   switchPackState,
@@ -174,6 +176,7 @@ function syncControlsFromState() {
   dom.toggleBorders.checked = state.practiceRules.showBorders;
   dom.toggleUniformColor.checked = state.practiceRules.uniformColor;
   dom.toggleAutoHint.checked = state.practiceRules.autoHintOnWrong;
+  dom.toggleSmartOrder.checked = state.smartOrder;
   dom.toggleExamTimer.checked = state.examTimerEnabled;
   dom.toggleFocusMode.checked = state.focusMode;
   dom.toggleSound.checked = state.soundEnabled;
@@ -236,6 +239,7 @@ function activateDeck(deck, reason = 'loaded') {
 
   state.activeDeck = toActiveDeck(deck);
   state.practiceSubsetIds = null;
+  state.weakSubsetMode = false;
   state.practiceSnapshot = null;
   state.selectedCat = 'all';
   state.selectedSubcat = 'all';
@@ -303,6 +307,7 @@ function exitActiveDeck() {
 
   state.activeDeck = null;
   state.practiceSubsetIds = null;
+  state.weakSubsetMode = false;
   state.practiceSnapshot = null;
   state.selectedCat = 'all';
   state.selectedSubcat = 'all';
@@ -330,6 +335,7 @@ function clearAllFilters() {
 
   state.activeDeck = null;
   state.practiceSubsetIds = null;
+  state.weakSubsetMode = false;
   state.practiceSnapshot = null;
   state.selectedCat = 'all';
   state.selectedSubcat = 'all';
@@ -353,6 +359,9 @@ function switchPack(packId, { deck = null, reason = null, shouldClearHash = true
   }
 
   const newPack = packRegistry.getPackById(packId);
+  if (isExamRunning(state)) {
+    quizEngine.abortExam(true);
+  }
   persistProgress();
   quizEngine.clearTimers();
   sidebar.setExamLocked(false);
@@ -573,19 +582,141 @@ function bindEvents() {
   window.addEventListener('hashchange', handleHashChange);
 
   window.addEventListener('keydown', (e) => {
-    if (e.key !== 'Escape') return;
-    if (deckBuilder.isOpen()) {
-      deckBuilder.closeModal();
-    } else if (hud.isSummaryModalOpen()) {
-      hud.hideSummaryModal();
-    } else if (!dom.studyDetailCard.classList.contains('is-hidden')) {
-      state.selectedStudyId = null;
-      hud.hideStudyDetail();
-      mapView.updateFeatureVisuals();
-      sidebar.syncStudySelection();
-    } else {
-      sidebar.closeMobileSidebar();
+    if (e.key === 'Escape') {
+      if (hud.isShortcutsModalOpen()) {
+        hud.closeShortcutsModal();
+      } else if (deckBuilder.isOpen()) {
+        deckBuilder.closeModal();
+      } else if (hud.isSummaryModalOpen()) {
+        hud.hideSummaryModal();
+      } else if (!dom.studyDetailCard.classList.contains('is-hidden')) {
+        state.selectedStudyId = null;
+        hud.hideStudyDetail();
+        mapView.updateFeatureVisuals();
+        sidebar.syncStudySelection();
+      } else {
+        sidebar.closeMobileSidebar();
+      }
+      return;
     }
+
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+
+    const activeEl = document.activeElement;
+    const nonTypingInputTypes = new Set([
+      'checkbox',
+      'radio',
+      'range',
+      'button',
+      'submit',
+      'reset',
+    ]);
+    const isTypingTarget =
+      activeEl &&
+      ((activeEl.tagName === 'INPUT' &&
+        !nonTypingInputTypes.has((activeEl.type || '').toLowerCase())) ||
+        activeEl.tagName === 'TEXTAREA' ||
+        activeEl.tagName === 'SELECT' ||
+        activeEl.isContentEditable);
+    if (isTypingTarget) return;
+
+    if (e.key === '?') {
+      if (e.repeat) return;
+      if (!deckBuilder.isOpen() && !hud.isSummaryModalOpen()) {
+        e.preventDefault();
+        hud.toggleShortcutsModal();
+      }
+      return;
+    }
+
+    if (deckBuilder.isOpen() || hud.isSummaryModalOpen() || hud.isShortcutsModalOpen()) {
+      return;
+    }
+
+    const lower = e.key.toLowerCase();
+    if (lower === 'h') {
+      if (e.repeat) return;
+      if (
+        state.mode === 'practice' &&
+        getEffectiveRules(state).allowHint &&
+        state.currentTarget &&
+        !state.isAdvancing
+      ) {
+        e.preventDefault();
+        dom.btnShowHint.click();
+      }
+      return;
+    }
+
+    if (lower === 's') {
+      if (e.repeat) return;
+      if (
+        state.mode === 'practice' &&
+        getEffectiveRules(state).allowSkip &&
+        state.currentTarget &&
+        !state.isAdvancing
+      ) {
+        e.preventDefault();
+        quizEngine.skipCurrentItem();
+      }
+      return;
+    }
+
+    if (e.key === '+' || e.key === '=') {
+      e.preventDefault();
+      mapView.zoomIn();
+    } else if (e.key === '-' || e.key === '_') {
+      e.preventDefault();
+      mapView.zoomOut();
+    } else if (e.key === '0') {
+      e.preventDefault();
+      mapView.zoomReset();
+    }
+  });
+
+  // Shortcuts help modal
+  dom.btnShortcutsHelp.addEventListener('click', () => hud.toggleShortcutsModal());
+  dom.btnShortcutsClose.addEventListener('click', () => hud.closeShortcutsModal());
+  dom.shortcutsModal.addEventListener('click', (e) => {
+    if (e.target === dom.shortcutsModal) {
+      hud.closeShortcutsModal();
+    }
+  });
+
+  // Smart order & weak spots practice
+  dom.toggleSmartOrder.addEventListener('change', (e) => {
+    state.smartOrder = e.target.checked;
+    persistSettings();
+  });
+
+  dom.btnPracticeWeak.addEventListener('click', () => {
+    if (isExamRunning(state)) return;
+    const weak = getWeakFeatures(getPackScopedFeatures(state), state.itemStats);
+    if (weak.length === 0) {
+      hud.showToast('info', t('toast.weakEmptyTitle'), t('toast.weakEmptySub'), 2400);
+      return;
+    }
+    const filtersReset =
+      state.selectedCat !== 'all' ||
+      state.selectedSubcat !== 'all' ||
+      state.selectedContinent !== 'all';
+    if (filtersReset) {
+      state.selectedCat = 'all';
+      state.selectedSubcat = 'all';
+      state.selectedContinent = 'all';
+      sidebar.renderContinentOptions();
+      sidebar.renderCategoryPills();
+      sidebar.renderSubcategoryPills();
+    }
+    if (state.mode !== 'practice') {
+      state.mode = 'practice';
+      hud.setModeUI('practice');
+    }
+    sidebar.renderDifficultyControls();
+    syncControlsFromState();
+    persistSettings();
+    quizEngine.startNewRound(weak.slice(0, 25), { isWeakSpots: true });
+    sidebar.closeMobileSidebar();
   });
 
   dom.btnSummaryClose.addEventListener('click', () => hud.hideSummaryModal());

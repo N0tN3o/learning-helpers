@@ -13,6 +13,7 @@ export function getDomRefs() {
     btnModeStudy: document.getElementById('btn-mode-study'),
     btnModePractice: document.getElementById('btn-mode-practice'),
     btnModeExam: document.getElementById('btn-mode-exam'),
+    btnShortcutsHelp: document.getElementById('btn-shortcuts-help'),
     statsBar: document.getElementById('stats-bar'),
     statTimerPill: document.getElementById('stat-timer-pill'),
     statTimer: document.getElementById('stat-timer'),
@@ -70,6 +71,7 @@ export function getDomRefs() {
     toggleBorders: document.getElementById('toggle-borders'),
     toggleUniformColor: document.getElementById('toggle-uniform-color'),
     toggleAutoHint: document.getElementById('toggle-auto-hint'),
+    toggleSmartOrder: document.getElementById('toggle-smart-order'),
     toggleFocusMode: document.getElementById('toggle-focus-mode'),
     toggleSound: document.getElementById('toggle-sound'),
     lifetimeRounds: document.getElementById('lifetime-rounds'),
@@ -78,6 +80,7 @@ export function getDomRefs() {
     lifetimeExamRow: document.getElementById('lifetime-exam-row'),
     lifetimeExams: document.getElementById('lifetime-exams'),
     lifetimeBestGrade: document.getElementById('lifetime-best-grade'),
+    btnPracticeWeak: document.getElementById('btn-practice-weak'),
     btnResetStorage: document.getElementById('btn-reset-storage'),
     btnRestartQuiz: document.getElementById('btn-restart-quiz'),
     btnRestartLabel: document.getElementById('btn-restart-label'),
@@ -143,5 +146,7 @@ export function getDomRefs() {
     btnDeckCancel: document.getElementById('btn-deck-cancel'),
     btnDeckShareDraft: document.getElementById('btn-deck-share-draft'),
     btnDeckSave: document.getElementById('btn-deck-save'),
+    shortcutsModal: document.getElementById('shortcuts-modal'),
+    btnShortcutsClose: document.getElementById('btn-shortcuts-close'),
   };
 }
