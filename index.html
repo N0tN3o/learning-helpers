@@ -5,10 +5,17 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Topográfiai Vaktérkép Gyakorló — A szárazföldek felszínformái (101 elem)</title>
   <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+  <script>
+    try {
+      var s = JSON.parse(localStorage.getItem('lh:v1:settings') || 'null');
+      if (s && s.theme === 'dark') document.documentElement.dataset.theme = 'dark';
+      if (s && s.colorblindMode) document.documentElement.dataset.palette = 'colorblind';
+    } catch (_) {}
+  </script>
 </head>
 <body>
   <!-- ==================== SELF-HOSTED SVG ICON SPRITESHEET ==================== -->
-  <svg id="ui-icon-sprite" class="icon-sprite" aria-hidden="true" focusable="false">
+  <svg id="ui-icon-sprite" class="icon-sprite" width="0" height="0" style="position:absolute;width:0;height:0;overflow:hidden" aria-hidden="true" focusable="false">
     <defs>
       <symbol id="icon-menu" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
         <path d="M4 6h16M4 12h16M4 18h16" />
