@@ -13,7 +13,6 @@ import {
   loadDeck,
 } from './deck/deckService.js';
 import {
-  DEFAULT_PRACTICE_RULES,
   EXAM_TIERS,
   PRACTICE_PRESETS,
   detectPracticeTier,
@@ -21,7 +20,6 @@ import {
 } from './quiz/difficulty.js';
 import { getWeakFeatures } from './quiz/spacedRepetition.js';
 import {
-  DEFAULT_SETTINGS,
   createState,
   getPackScopedFeatures,
   isExamRunning,
@@ -31,7 +29,7 @@ import {
   toActiveDeck,
 } from './state/store.js';
 import {
-  clearAllStorage,
+  clearProgressStorage,
   loadActivePackId,
   loadProgress,
   loadSettings,
@@ -637,33 +635,62 @@ function setMode(mode, shouldPersist = true) {
   if (shouldPersist) persistSettings();
 }
 
-function resetAllSavedData() {
+function resetSavedProgress() {
   if (isExamRunning(state)) return;
   const confirmed = window.confirm(t('confirm.resetStorage'));
   if (!confirmed) return;
 
   quizEngine.clearTimers();
-  sidebar.setExamLocked(false);
-  clearAllStorage();
-  clearDeckHash();
-  deckBuilder.closeModal();
-  hud.hideStudyDetail();
-  hud.handleFeatureHover(null, null, false);
-  dom.studySearchInput.value = '';
+  clearProgressStorage();
+  hud.hideSummaryModal();
+  hud.closeSkippedPopover();
+  hud.closeGiveUpPopover();
 
-  const defaultPack = packRegistry.getPackById(packRegistry.DEFAULT_PACK_ID);
-  Object.assign(state, DEFAULT_SETTINGS, {
-    practiceRules: { ...DEFAULT_PRACTICE_RULES },
-  });
-  switchPackState(state, defaultPack, null, null);
+  state.itemStats = {};
+  state.lifetime = {
+    completedRounds: 0,
+    bestStreak: 0,
+    bestAccuracy: 0,
+    completedExams: 0,
+    bestExamGrade: 0,
+    bestExamAccuracy: 0,
+  };
+  state.practiceSnapshot = null;
+  state.practiceSubsetIds = null;
+  state.weakSubsetMode = false;
+  state.skippedSubsetMode = false;
+  state.quizFiltersDirty = false;
+  state.roundPool = [];
+  state.queue = [];
+  state.skippedQueue = [];
+  state.currentTarget = null;
+  state.foundIds = new Set();
+  state.missedIds = new Set();
+  state.skippedIds = new Set();
+  state.everSkippedIds = new Set();
+  state.firstTryIds = new Set();
+  state.totalClicks = 0;
+  state.correctClicks = 0;
+  state.streak = 0;
+  state.maxStreak = 0;
+  state.wrongForCurrent = 0;
+  state.hintActive = false;
+  state.skippedReviewGate = false;
+  state.skippedReviewStarted = false;
 
-  applyAppearance({ redrawMap: false });
-  mapView.setPack(defaultPack);
-  mapView.setBordersVisible(getEffectiveRules(state).showBorders);
-  mapView.zoomReset();
-  refreshPackUI();
-  setMode(state.mode, false);
-  hud.showToast('info', t('toast.storageResetTitle'), t('toast.storageResetSub'), 2600);
+  if (state.mode === 'exam') {
+    quizEngine.prepareExamIdle();
+  } else if (state.mode === 'study') {
+    hud.updateHUD();
+    mapView.updateFeatureVisuals();
+    sidebar.updateStudyList();
+  } else {
+    quizEngine.startNewRound();
+  }
+
+  sidebar.renderDifficultyControls();
+  hud.updateHUD();
+  hud.showToast('info', t('toast.storageResetTitle'), t('toast.storageResetSub'), 2800);
   sidebar.closeMobileSidebar();
 }
 
@@ -1258,7 +1285,7 @@ function bindEvents() {
       quizEngine.abortExam(false);
     });
   }
-  dom.btnResetStorage.addEventListener('click', () => resetAllSavedData());
+  dom.btnResetStorage.addEventListener('click', () => resetSavedProgress());
 
   dom.btnRestartQuiz.addEventListener('click', () => {
     if (state.mode === 'exam') {

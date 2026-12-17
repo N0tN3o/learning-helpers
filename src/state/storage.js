@@ -296,6 +296,22 @@ export function saveProgress(packId, state) {
   });
 }
 
+export function clearProgressStorage() {
+  try {
+    if (typeof localStorage === 'undefined') return;
+    const keysToRemove = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (typeof k === 'string' && k.startsWith('lh:v1:progress:')) {
+        keysToRemove.push(k);
+      }
+    }
+    keysToRemove.forEach((k) => localStorage.removeItem(k));
+  } catch (_) {
+    // Ignore storage removal errors
+  }
+}
+
 export function clearAllStorage() {
   try {
     if (typeof localStorage === 'undefined') return;

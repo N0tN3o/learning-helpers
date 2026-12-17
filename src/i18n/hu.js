@@ -169,7 +169,7 @@ export const hu = {
   'sidebar.lifetimeExams': 'Vizsgák',
   'sidebar.lifetimeBestGrade': 'Legjobb jegy',
   'sidebar.practiceWeakBtn': 'Gyenge pontok gyakorlása ({count})',
-  'sidebar.resetStorageBtn': 'Mentett adatok törlése',
+  'sidebar.resetStorageBtn': 'Haladás törlése',
   'sidebar.restartBtn': 'Új kör indítása',
   'sidebar.startExamBtn': 'Vizsga indítása',
 
@@ -284,8 +284,8 @@ export const hu = {
   'toast.revisitReverseTitle': 'Visszatérés a kihagyott elemre',
   'toast.resumedTitle': 'Korábbi kör folytatva',
   'toast.resumedSub': '{found} / {total} találat visszaállítva.',
-  'toast.storageResetTitle': 'Mentett adatok törölve',
-  'toast.storageResetSub': 'Minden beállítás és statisztika alaphelyzetbe állt.',
+  'toast.storageResetTitle': 'Mentett haladás törölve',
+  'toast.storageResetSub': 'A statisztikák és félbehagyott körök törölve; a beállításaid megmaradtak.',
   'toast.storageErrorTitle': 'Mentés sikertelen',
   'toast.storageErrorSub': 'A böngésző tárhelye megtelt vagy le van tiltva.',
   'toast.deckSavedTitle': 'Válogatás elmentve: {name}',
@@ -305,7 +305,7 @@ export const hu = {
   'toast.linkCopyFallbackTitle': 'Másold ki a megosztási linket',
 
   'confirm.resetStorage':
-    'Biztosan törölni szeretnéd az összes mentett beállítást, félbehagyott kört, saját válogatást és statisztikát?',
+    'Biztosan törölni szeretnéd a mentett haladást (statisztikák, gyenge pontok, vizsgaeredmények és félbehagyott körök)? A témabeállításaid, a színvak mód és a saját válogatásaid megmaradnak.',
   'confirm.deleteDeck': 'Biztosan törlöd a(z) „{name}” válogatást?',
   'confirm.abortExam':
     'A vizsga folyamatban van. Biztosan megszakítod? Az eddigi vizsgaeredmény elveszik.',
