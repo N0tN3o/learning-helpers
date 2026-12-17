@@ -66,6 +66,12 @@
   animation-play-state: paused;
 }
 
+#layer-graticule,
+#layer-land,
+#layer-borders {
+  pointer-events: none;
+}
+
 .graticule {
   fill: none;
   stroke: var(--graticule-stroke);
@@ -79,6 +85,7 @@
   stroke: var(--coast-stroke);
   stroke-width: var(--map-land-w);
   stroke-linejoin: round;
+  pointer-events: none;
 }
 
 #layer-borders {
@@ -159,23 +166,21 @@
   stroke-opacity: 0.92 !important;
 }
 
-@keyframes pulseHintLine {
+@keyframes pulseSvgTarget {
   0%,
   100% {
-    stroke: var(--fuchsia-600);
-    stroke-opacity: 1;
+    opacity: 1;
   }
   50% {
-    stroke: var(--fuchsia-bright);
-    stroke-opacity: 0.45;
+    opacity: 0.42;
   }
 }
 
 .hint-pulse-line {
   stroke: var(--fuchsia-600);
   stroke-opacity: 1;
-  stroke-width: calc(var(--map-line-w) * 1.5) !important;
-  animation: pulseHintLine 0.95s ease-in-out infinite;
+  stroke-width: calc(var(--map-line-w) * 1.6) !important;
+  animation: pulseSvgTarget 0.75s ease-in-out 3;
 }
 
 @keyframes flashWrongLine {
@@ -291,29 +296,17 @@
   fill-opacity: 0.92 !important;
 }
 
-@keyframes pulseHint {
-  0%,
-  100% {
-    fill: var(--fuchsia-600);
-    stroke: var(--fuchsia-800);
-    stroke-opacity: 1;
-    fill-opacity: 0.54;
-  }
-  50% {
-    fill: var(--fuchsia-bright);
-    stroke: var(--fuchsia-600);
-    stroke-opacity: 0.72;
-    fill-opacity: 0.18;
-  }
-}
-
 .hint-pulse {
   fill: var(--fuchsia-600);
   stroke: var(--fuchsia-800);
   stroke-opacity: 1;
-  fill-opacity: 0.54;
-  stroke-width: calc(var(--map-region-w) * 1.65) !important;
-  animation: pulseHint 0.95s ease-in-out infinite;
+  fill-opacity: 0.62;
+  stroke-width: calc(var(--map-region-w) * 1.75) !important;
+  animation: pulseSvgTarget 0.75s ease-in-out 3;
+}
+
+.feature-marker-shape.hint-pulse {
+  fill-opacity: 0.96;
 }
 
 @keyframes flashWrong {
@@ -341,29 +334,13 @@
   cursor: grab;
 }
 
-@keyframes pulseReverseTarget {
-  0%,
-  100% {
-    fill: var(--reverse-fill);
-    stroke: var(--reverse-stroke);
-    fill-opacity: 0.82;
-    stroke-opacity: 1;
-  }
-  50% {
-    fill: var(--reverse-fill);
-    stroke: var(--reverse-stroke);
-    fill-opacity: 0.34;
-    stroke-opacity: 0.65;
-  }
-}
-
 .feature-region.reverse-target {
   fill: var(--reverse-fill);
   stroke: var(--reverse-stroke);
   stroke-opacity: 1;
-  fill-opacity: 0.82;
-  stroke-width: calc(var(--map-region-w) * 1.65) !important;
-  animation: pulseReverseTarget 1.15s ease-in-out infinite;
+  fill-opacity: 0.78;
+  stroke-width: calc(var(--map-region-w) * 1.85) !important;
+  animation: pulseSvgTarget 0.7s ease-in-out 2;
 }
 
 @keyframes pulseReverseMarker {
@@ -383,25 +360,13 @@
   stroke: var(--reverse-stroke);
   stroke-opacity: 1;
   fill-opacity: 1;
-  stroke-width: 2.2px;
-  animation: pulseReverseMarker 1.15s ease-in-out infinite;
-}
-
-@keyframes pulseReverseLine {
-  0%,
-  100% {
-    stroke: var(--reverse-fill);
-    stroke-opacity: 1;
-  }
-  50% {
-    stroke: var(--reverse-stroke);
-    stroke-opacity: 0.45;
-  }
+  stroke-width: 2.4px;
+  animation: pulseReverseMarker 0.7s ease-in-out 2;
 }
 
 .reverse-target-line {
   stroke: var(--reverse-fill);
   stroke-opacity: 1;
-  stroke-width: calc(var(--map-line-w) * 1.55) !important;
-  animation: pulseReverseLine 1.15s ease-in-out infinite;
+  stroke-width: calc(var(--map-line-w) * 1.65) !important;
+  animation: pulseSvgTarget 0.7s ease-in-out 2;
 }
