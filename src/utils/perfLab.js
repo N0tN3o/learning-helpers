@@ -298,8 +298,9 @@ export function mountPerfLab({ dom, state, mapView }) {
   injectStyles();
 
   const hooks = mapView.getPerfHooks();
+  const isCanvasRenderer = hooks.renderer === 'canvas-2d';
   const svgNode = dom.svg.node();
-  const mapStage = svgNode?.parentElement;
+  const mapStage = svgNode?.closest('.map-stage') || svgNode?.parentElement;
 
   const panel = document.createElement('section');
   panel.id = PANEL_ID;
@@ -351,6 +352,10 @@ export function mountPerfLab({ dom, state, mapView }) {
   let lastReportJson = '';
 
   function applyNoHatch(enabled) {
+    if (isCanvasRenderer && typeof hooks.setPerfFlags === 'function') {
+      hooks.setPerfFlags({ noHatch: enabled });
+      return;
+    }
     if (!svgNode) return;
     if (enabled) {
       svgNode.querySelectorAll('.feature-region').forEach((el) => {
@@ -370,15 +375,43 @@ export function mountPerfLab({ dom, state, mapView }) {
     chkNoBg.checked = false;
     chk110m.checked = false;
     chkNoFeats.checked = false;
-    svgNode.classList.remove('perf-no-dash', 'perf-no-bg-lines', 'perf-no-features');
+    if (isCanvasRenderer && typeof hooks.setPerfFlags === 'function') {
+      hooks.setPerfFlags({
+        noHatch: false,
+        noDashed: false,
+        noBgLines: false,
+        noFeatures: false,
+      });
+    }
+    if (svgNode) {
+      svgNode.classList.remove('perf-no-dash', 'perf-no-bg-lines', 'perf-no-features');
+    }
     mapView.updateFeatureVisuals();
   }
 
   chkNoHatch.addEventListener('change', () => applyNoHatch(chkNoHatch.checked));
-  chkNoDash.addEventListener('change', () => svgNode.classList.toggle('perf-no-dash', chkNoDash.checked));
-  chkNoBg.addEventListener('change', () => svgNode.classList.toggle('perf-no-bg-lines', chkNoBg.checked));
+  chkNoDash.addEventListener('change', () => {
+    if (isCanvasRenderer && typeof hooks.setPerfFlags === 'function') {
+      hooks.setPerfFlags({ noDashed: chkNoDash.checked });
+    } else if (svgNode) {
+      svgNode.classList.toggle('perf-no-dash', chkNoDash.checked);
+    }
+  });
+  chkNoBg.addEventListener('change', () => {
+    if (isCanvasRenderer && typeof hooks.setPerfFlags === 'function') {
+      hooks.setPerfFlags({ noBgLines: chkNoBg.checked });
+    } else if (svgNode) {
+      svgNode.classList.toggle('perf-no-bg-lines', chkNoBg.checked);
+    }
+  });
   chk110m.addEventListener('change', () => hooks.setAtlasRes(chk110m.checked ? '110m' : '50m'));
-  chkNoFeats.addEventListener('change', () => svgNode.classList.toggle('perf-no-features', chkNoFeats.checked));
+  chkNoFeats.addEventListener('change', () => {
+    if (isCanvasRenderer && typeof hooks.setPerfFlags === 'function') {
+      hooks.setPerfFlags({ noFeatures: chkNoFeats.checked });
+    } else if (svgNode) {
+      svgNode.classList.toggle('perf-no-features', chkNoFeats.checked);
+    }
+  });
 
   btnCollapse.addEventListener('click', () => {
     const collapsed = panel.classList.toggle('is-collapsed');
@@ -525,77 +558,128 @@ export function mountPerfLab({ dom, state, mapView }) {
       hooks.syncZoomEnd();
 
       // 1. Idle baseline
-      await step('01_idle', '1/8 idle baseline', () => runRafSweep(600, null));
+      await step('01_idle', '1/6 idle baseline', () => runRafSweep(600, null));
 
-      // 2. SVG 110m zoom+pan
-      await hooks.setAtlasRes('110m');
-      svgNode.classList.add('is-interacting');
-      await step('02_svg_110m', '2/8 SVG 110m zoom+pan', () =>
-        runRafSweep(900, (p) => {
-          const { tx, ty, k } = computeSweepPose(p, geoCtx.width, geoCtx.height);
-          hooks.setRawTransform(tx, ty, k);
-        })
-      );
+      if (isCanvasRenderer) {
+        // 2. Live Canvas 2D 110m zoom+pan
+        await hooks.setAtlasRes('110m');
+        await step('02_canvas_110m', '2/6 Canvas 110m zoom+pan', () =>
+          runRafSweep(900, (p) => {
+            const { tx, ty, k } = computeSweepPose(p, geoCtx.width, geoCtx.height);
+            hooks.setRawTransform(tx, ty, k);
+          })
+        );
 
-      // 3. SVG 50m zoom+pan
-      elStatus.textContent = 'Loading 50m atlas...';
-      await hooks.setAtlasRes('50m');
-      await step('03_svg_50m', '3/8 SVG 50m zoom+pan', () =>
-        runRafSweep(900, (p) => {
-          const { tx, ty, k } = computeSweepPose(p, geoCtx.width, geoCtx.height);
-          hooks.setRawTransform(tx, ty, k);
-        })
-      );
+        // 3. Live Canvas 2D 50m zoom+pan (full hatch + 101 curved features)
+        elStatus.textContent = 'Loading 50m atlas...';
+        await hooks.setAtlasRes('50m');
+        await step('03_canvas_50m', '3/6 Canvas 50m zoom+pan', () =>
+          runRafSweep(900, (p) => {
+            const { tx, ty, k } = computeSweepPose(p, geoCtx.width, geoCtx.height);
+            hooks.setRawTransform(tx, ty, k);
+          })
+        );
 
-      // 4. SVG 50m without hatch pattern
-      applyNoHatch(true);
-      await step('04_svg_50m_no_hatch', '4/8 SVG 50m (no hatch)', () =>
-        runRafSweep(900, (p) => {
-          const { tx, ty, k } = computeSweepPose(p, geoCtx.width, geoCtx.height);
-          hooks.setRawTransform(tx, ty, k);
-        })
-      );
-      applyNoHatch(false);
+        // 4. Canvas 2D 50m without hatch pattern
+        hooks.setPerfFlags({ noHatch: true });
+        await step('04_canvas_50m_no_hatch', '4/6 Canvas 50m (no hatch)', () =>
+          runRafSweep(900, (p) => {
+            const { tx, ty, k } = computeSweepPose(p, geoCtx.width, geoCtx.height);
+            hooks.setRawTransform(tx, ty, k);
+          })
+        );
+        hooks.setPerfFlags({ noHatch: false });
 
-      // 5. SVG 50m without dashed strokes
-      svgNode.classList.add('perf-no-dash');
-      await step('05_svg_50m_no_dashed', '5/8 SVG 50m (no dashed)', () =>
-        runRafSweep(900, (p) => {
-          const { tx, ty, k } = computeSweepPose(p, geoCtx.width, geoCtx.height);
-          hooks.setRawTransform(tx, ty, k);
-        })
-      );
-      svgNode.classList.remove('perf-no-dash');
+        // 5. Canvas 2D 50m without dashed strokes
+        hooks.setPerfFlags({ noDashed: true });
+        await step('05_canvas_50m_no_dashed', '5/6 Canvas 50m (no dashed)', () =>
+          runRafSweep(900, (p) => {
+            const { tx, ty, k } = computeSweepPose(p, geoCtx.width, geoCtx.height);
+            hooks.setRawTransform(tx, ty, k);
+          })
+        );
+        hooks.setPerfFlags({ noDashed: false });
 
-      // 6. SVG 50m without landform features (basemap only)
-      svgNode.classList.add('perf-no-features');
-      await step('06_svg_50m_no_features', '6/8 SVG 50m (basemap only)', () =>
-        runRafSweep(900, (p) => {
-          const { tx, ty, k } = computeSweepPose(p, geoCtx.width, geoCtx.height);
-          hooks.setRawTransform(tx, ty, k);
-        })
-      );
-      svgNode.classList.remove('perf-no-features');
+        // 6. Canvas 2D 50m basemap only
+        hooks.setPerfFlags({ noFeatures: true });
+        await step('06_canvas_50m_no_features', '6/6 Canvas 50m (basemap only)', () =>
+          runRafSweep(900, (p) => {
+            const { tx, ty, k } = computeSweepPose(p, geoCtx.width, geoCtx.height);
+            hooks.setRawTransform(tx, ty, k);
+          })
+        );
+        hooks.setPerfFlags({ noFeatures: false });
+      } else {
+        // 2. SVG 110m zoom+pan
+        await hooks.setAtlasRes('110m');
+        svgNode.classList.add('is-interacting');
+        await step('02_svg_110m', '2/8 SVG 110m zoom+pan', () =>
+          runRafSweep(900, (p) => {
+            const { tx, ty, k } = computeSweepPose(p, geoCtx.width, geoCtx.height);
+            hooks.setRawTransform(tx, ty, k);
+          })
+        );
 
-      // 7. CSS GPU transform on SVG (no SVG <g> transform mutation)
-      hooks.setRawTransform(0, 0, 1);
-      svgNode.style.transformOrigin = '50% 50%';
-      svgNode.style.willChange = 'transform';
-      await step('07_css_transform_50m', '7/8 CSS GPU transform', () =>
-        runRafSweep(900, (p) => {
-          const k = p < 0.5 ? 1 + 3.8 * (p / 0.5) : 4.8;
-          const a = p < 0.5 ? 0 : ((p - 0.5) / 0.5) * Math.PI * 2;
-          const dx = Math.sin(a) * 60;
-          const dy = (1 - Math.cos(a)) * 30;
-          svgNode.style.transform = `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0) scale(${k.toFixed(3)})`;
-        })
-      );
-      svgNode.style.transform = '';
-      svgNode.style.transformOrigin = '';
-      svgNode.style.willChange = '';
+        // 3. SVG 50m zoom+pan
+        elStatus.textContent = 'Loading 50m atlas...';
+        await hooks.setAtlasRes('50m');
+        await step('03_svg_50m', '3/8 SVG 50m zoom+pan', () =>
+          runRafSweep(900, (p) => {
+            const { tx, ty, k } = computeSweepPose(p, geoCtx.width, geoCtx.height);
+            hooks.setRawTransform(tx, ty, k);
+          })
+        );
 
-      // 8. Canvas 2D full-DPR 50m + 101 curved features
-      await step('08_canvas_2d_50m', '8/8 Canvas 2D (50m + 101)', () => runCanvasCase(geoCtx));
+        // 4. SVG 50m without hatch pattern
+        applyNoHatch(true);
+        await step('04_svg_50m_no_hatch', '4/8 SVG 50m (no hatch)', () =>
+          runRafSweep(900, (p) => {
+            const { tx, ty, k } = computeSweepPose(p, geoCtx.width, geoCtx.height);
+            hooks.setRawTransform(tx, ty, k);
+          })
+        );
+        applyNoHatch(false);
+
+        // 5. SVG 50m without dashed strokes
+        svgNode.classList.add('perf-no-dash');
+        await step('05_svg_50m_no_dashed', '5/8 SVG 50m (no dashed)', () =>
+          runRafSweep(900, (p) => {
+            const { tx, ty, k } = computeSweepPose(p, geoCtx.width, geoCtx.height);
+            hooks.setRawTransform(tx, ty, k);
+          })
+        );
+        svgNode.classList.remove('perf-no-dash');
+
+        // 6. SVG 50m without landform features (basemap only)
+        svgNode.classList.add('perf-no-features');
+        await step('06_svg_50m_no_features', '6/8 SVG 50m (basemap only)', () =>
+          runRafSweep(900, (p) => {
+            const { tx, ty, k } = computeSweepPose(p, geoCtx.width, geoCtx.height);
+            hooks.setRawTransform(tx, ty, k);
+          })
+        );
+        svgNode.classList.remove('perf-no-features');
+
+        // 7. CSS GPU transform on SVG (no SVG <g> transform mutation)
+        hooks.setRawTransform(0, 0, 1);
+        svgNode.style.transformOrigin = '50% 50%';
+        svgNode.style.willChange = 'transform';
+        await step('07_css_transform_50m', '7/8 CSS GPU transform', () =>
+          runRafSweep(900, (p) => {
+            const k = p < 0.5 ? 1 + 3.8 * (p / 0.5) : 4.8;
+            const a = p < 0.5 ? 0 : ((p - 0.5) / 0.5) * Math.PI * 2;
+            const dx = Math.sin(a) * 60;
+            const dy = (1 - Math.cos(a)) * 30;
+            svgNode.style.transform = `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0) scale(${k.toFixed(3)})`;
+          })
+        );
+        svgNode.style.transform = '';
+        svgNode.style.transformOrigin = '';
+        svgNode.style.willChange = '';
+
+        // 8. Canvas 2D full-DPR 50m + 101 curved features
+        await step('08_canvas_2d_50m', '8/8 Canvas 2D (50m + 101)', () => runCanvasCase(geoCtx));
+      }
 
       const report = {
         timestamp: new Date().toISOString(),
@@ -608,6 +692,7 @@ export function mountPerfLab({ dom, state, mapView }) {
           memoryGB: navigator.deviceMemory || null,
         },
         app: {
+          renderer: hooks.renderer || 'svg',
           pack: state.pack.id,
           mode: state.mode,
           questionType: state.questionType,
@@ -634,10 +719,20 @@ export function mountPerfLab({ dom, state, mapView }) {
     } catch (err) {
       elStatus.textContent = `Benchmark error: ${err?.message || err}`;
     } finally {
-      svgNode.classList.remove('is-interacting', 'perf-no-dash', 'perf-no-bg-lines', 'perf-no-features');
-      svgNode.style.transform = '';
-      svgNode.style.transformOrigin = '';
-      svgNode.style.willChange = '';
+      if (isCanvasRenderer && typeof hooks.setPerfFlags === 'function') {
+        hooks.setPerfFlags({
+          noHatch: false,
+          noDashed: false,
+          noBgLines: false,
+          noFeatures: false,
+        });
+      }
+      if (svgNode) {
+        svgNode.classList.remove('is-interacting', 'perf-no-dash', 'perf-no-bg-lines', 'perf-no-features');
+        svgNode.style.transform = '';
+        svgNode.style.transformOrigin = '';
+        svgNode.style.willChange = '';
+      }
       await hooks.setAtlasRes(prevAtlas);
       hooks.syncZoomEnd();
       mapView.updateFeatureVisuals();

@@ -42,81 +42,86 @@ export function createMapView({
     .y((d) => d[1])
     .curve(d3.curveCatmullRom.alpha(0.5));
 
-  dom.svg
-    .attr('viewBox', `0 0 ${MAP_WIDTH} ${MAP_HEIGHT}`)
-    .attr('preserveAspectRatio', 'xMidYMid meet');
+  const svgNode = dom.svg.node();
+  const stageEl = svgNode?.parentElement || document.querySelector('.map-stage');
 
-  const defs = dom.svg.append('defs');
+  // Keep #map-svg in DOM (for ID/a11y compatibility) while rendering via full-DPR Canvas 2D
+  dom.svg.style('display', 'none').style('pointer-events', 'none');
 
-  function getPaletteOpts() {
-    return { colorblindMode: state.colorblindMode, theme: state.theme };
+  const canvas = document.createElement('canvas');
+  canvas.id = 'map-canvas';
+  canvas.className = 'map-canvas';
+  canvas.setAttribute('role', 'img');
+  canvas.setAttribute(
+    'aria-label',
+    svgNode?.getAttribute('aria-label') || t('map.ariaLabel')
+  );
+  if (svgNode && svgNode.parentNode) {
+    svgNode.parentNode.insertBefore(canvas, svgNode);
+  } else if (stageEl) {
+    stageEl.appendChild(canvas);
   }
 
-  function ensureHatchPatterns(activePack) {
-    defs.selectAll('pattern.cat-hatch-pattern').remove();
-    const isDark = state.theme === 'dark';
-    const opts = getPaletteOpts();
-    Object.values(activePack.categories || {}).forEach((cat) => {
-      if (cat.pattern !== 'hatch') return;
-      const colors = getCategoryColors(activePack, cat.id, null, opts);
-      const pat = defs
-        .append('pattern')
-        .attr('class', 'cat-hatch-pattern')
-        .attr('id', `hatch-${cat.id}`)
-        .attr('width', 7)
-        .attr('height', 7)
-        .attr('patternUnits', 'userSpaceOnUse')
-        .attr('patternTransform', 'rotate(45)');
-      pat
-        .append('rect')
-        .attr('width', 7)
-        .attr('height', 7)
-        .attr('fill', colors.color)
-        .attr('fill-opacity', isDark ? 0.28 : 0.35);
-      pat
-        .append('line')
-        .attr('x1', 0)
-        .attr('y1', 0)
-        .attr('x2', 0)
-        .attr('y2', 7)
-        .attr('stroke', colors.stroke || colors.color)
-        .attr('stroke-opacity', isDark ? 0.85 : 0.75)
-        .attr('stroke-width', 1.8);
-    });
-  }
+  const canvasSel = d3.select(canvas);
+  const ctx = canvas.getContext('2d', { alpha: false });
 
-  ensureHatchPatterns(currentPack);
-
-  const mapGroup = dom.svg.append('g').attr('id', 'map-zoom-layer');
-  const mapGroupNode = mapGroup.node();
-
-  // Base map layers
-  const graticuleLayer = mapGroup.append('g').attr('id', 'layer-graticule');
-  const landLayer = mapGroup.append('g').attr('id', 'layer-land');
-  const bordersLayer = mapGroup.append('g').attr('id', 'layer-borders');
-
-  let landPathEl = null;
-  let bordersPathEl = null;
+  // Cached basemap GeoJSON & Path2D geometry
+  const graticulePath = new Path2D(geoPath(d3.geoGraticule10()) || '');
   let land110Data = null;
   let borders110Data = null;
   let land50Data = null;
   let borders50Data = null;
-
-  // Dynamic pack-driven feature layers container
-  const featuresRoot = mapGroup.append('g').attr('id', 'layer-features');
-
-  graticuleLayer
-    .append('path')
-    .datum(d3.geoGraticule10())
-    .attr('class', 'graticule')
-    .attr('d', geoPath);
+  let land110Path = null;
+  let borders110Path = null;
+  let land50Path = null;
+  let borders50Path = null;
+  let activeAtlasRes = '110m';
 
   let highResLoaded = false;
   let highResPromise = null;
   let highResIdleTimer = null;
-  let markerNodes = [];
-  let lastMarkerK = 1;
   let interactEndTimer = null;
+  let isInteracting = false;
+  let bordersVisible = true;
+
+  // Cached pack layers in paint order: [{ catId, polygons, lines, points }]
+  let featureLayers = [];
+
+  // Cached CSS theme colors & diagonal hatch CanvasPatterns
+  let themeCache = null;
+  let hatchPatterns = new Map();
+
+  // Optional perf-lab toggles (no-op unless enabled via ?perf=1)
+  const perfFlags = {
+    noHatch: false,
+    noDashed: false,
+    noBgLines: false,
+    noFeatures: false,
+  };
+
+  // Finite pulse animations (stop RAF automatically when done -> 0% idle GPU)
+  let lastReverseTargetId = null;
+  let lastHintTargetId = null;
+  let reverseAnim = null;
+  let hintAnim = null;
+  let wrongFlashAnim = null;
+
+  // Viewport + zoom state (screen-space pixels on stationary canvas)
+  let currentTransform = d3.zoomIdentity;
+  let viewportFit = {
+    w: MAP_WIDTH,
+    h: MAP_HEIGHT,
+    dpr: 1,
+    fitScale: 1,
+    offX: 0,
+    offY: 0,
+    ready: false,
+  };
+  let suppressZoomEvents = false;
+  let pendingTransition = null;
+  let transitionToken = 0;
+
+  let rafId = 0;
 
   function isCoarsePointer() {
     return (
@@ -124,6 +129,88 @@ export function createMapView({
       typeof window.matchMedia === 'function' &&
       window.matchMedia('(pointer: coarse)').matches
     );
+  }
+
+  function getPaletteOpts() {
+    return { colorblindMode: state.colorblindMode, theme: state.theme };
+  }
+
+  function setAtlasAttr(res) {
+    activeAtlasRes = res;
+    canvas.setAttribute('data-atlas-res', res);
+    dom.svg.attr('data-atlas-res', res);
+  }
+
+  function buildHatchPattern(colors, isDark) {
+    if (!ctx) return colors.color;
+    try {
+      const size = 28;
+      const tile = document.createElement('canvas');
+      tile.width = size;
+      tile.height = size;
+      const tctx = tile.getContext('2d');
+      if (!tctx) return colors.color;
+
+      tctx.globalAlpha = isDark ? 0.28 : 0.35;
+      tctx.fillStyle = colors.color;
+      tctx.fillRect(0, 0, size, size);
+
+      tctx.globalAlpha = isDark ? 0.85 : 0.75;
+      tctx.strokeStyle = colors.stroke || colors.color;
+      tctx.lineWidth = 4.6;
+      tctx.beginPath();
+      tctx.moveTo(-4, 4);
+      tctx.lineTo(4, -4);
+      tctx.moveTo(-4, size + 4);
+      tctx.lineTo(size + 4, -4);
+      tctx.moveTo(size - 4, size + 4);
+      tctx.lineTo(size + 4, size - 4);
+      tctx.stroke();
+
+      const pat = ctx.createPattern(tile, 'repeat');
+      if (pat && typeof pat.setTransform === 'function' && typeof DOMMatrix === 'function') {
+        pat.setTransform(new DOMMatrix().scale(10 / size));
+      }
+      return pat || colors.color;
+    } catch (_) {
+      return colors.color;
+    }
+  }
+
+  function rebuildThemeCache() {
+    const cs = getComputedStyle(document.documentElement);
+    const read = (name, fallback) => cs.getPropertyValue(name).trim() || fallback;
+    themeCache = {
+      oceanBg: read('--ocean-bg', '#d4e4f4'),
+      landFill: read('--land-fill', '#f8f6f0'),
+      coastStroke: read('--coast-stroke', '#64748b'),
+      countryStroke: read('--country-stroke', '#94a3b8'),
+      graticuleStroke: read('--graticule-stroke', '#94a3b8'),
+      islandRingFill: read('--island-ring-fill', 'rgba(194, 65, 92, 0.08)'),
+      islandRingStroke: read('--island-ring-stroke', 'rgba(194, 65, 92, 0.55)'),
+      textStrong: read('--text-strong', '#0f172a'),
+      solvedFill: read('--solved-fill', '#10b981'),
+      solvedStroke: read('--solved-stroke', '#047857'),
+      missedFill: read('--missed-fill', '#ef4444'),
+      missedStroke: read('--missed-stroke', '#b91c1c'),
+      skippedFill: read('--skipped-fill', '#f59e0b'),
+      skippedStroke: read('--skipped-stroke', '#b45309'),
+      fuchsia600: read('--fuchsia-600', '#c026d3'),
+      fuchsia800: read('--fuchsia-800', '#86198f'),
+      errorRed: read('--error-red', '#dc2626'),
+      errorRedBright: read('--error-red-bright', '#f87171'),
+      reverseFill: read('--reverse-fill', '#f59e0b'),
+      reverseStroke: read('--reverse-stroke', '#9a3412'),
+    };
+
+    hatchPatterns = new Map();
+    const isDark = state.theme === 'dark';
+    const opts = getPaletteOpts();
+    Object.values(currentPack.categories || {}).forEach((cat) => {
+      if (cat.pattern !== 'hatch') return;
+      const colors = getCategoryColors(currentPack, cat.id, null, opts);
+      hatchPatterns.set(cat.id, buildHatchPattern(colors, isDark));
+    });
   }
 
   function setActiveZoomPill(key) {
@@ -138,127 +225,905 @@ export function createMapView({
     });
   }
 
-  function updateMarkerScales(k) {
-    const invScaleStr = (1 / Math.pow(k, 0.72)).toFixed(4);
-    for (let i = 0; i < markerNodes.length; i++) {
-      const el = markerNodes[i];
-      const d = el.__data__;
-      if (!d) continue;
-      let px = d._px;
-      let py = d._py;
-      if (px === undefined || py === undefined) {
-        [px, py] = projection(d.coords);
-        d._px = px;
-        d._py = py;
-      }
-      el.setAttribute('transform', `translate(${px}, ${py}) scale(${invScaleStr})`);
-    }
-  }
-
-  function updateZoomDependentStyles() {
-    const k = state.currentZoomK;
-    lastMarkerK = k;
-
-    const coarse = isCoarsePointer();
-    const svgNode = dom.svg.node();
-    if (svgNode) {
-      const s = svgNode.style;
-      s.setProperty('--map-land-w', `${Math.max(0.06, 0.65 / k).toFixed(3)}px`);
-      s.setProperty('--map-border-w', `${Math.max(0.05, 0.48 / k).toFixed(3)}px`);
-      s.setProperty('--map-region-w', `${Math.max(0.45, 1.25 / Math.pow(k, 0.65)).toFixed(3)}px`);
-      s.setProperty('--map-line-w', `${Math.max(0.75, 2.6 / Math.pow(k, 0.68)).toFixed(3)}px`);
-      s.setProperty(
-        '--map-line-hit-w',
-        `${Math.max(coarse ? 5.5 : 3.5, (coarse ? 18 : 12) / Math.pow(k, 0.78)).toFixed(2)}px`
-      );
-    }
-
-    // Grow point markers gently with zoom so volcanoes & lakes stay clear and tappable at max zoom
-    // while keeping tight pairs (e.g. Mauna Loa / Mauna Kea) separable
-    updateMarkerScales(k);
-
-    if (coarse) {
-      const markerHitR = Math.max(8.5, 13.5 - Math.max(0, k - 2) * 0.8);
-      featuresRoot.selectAll('.feature-marker-hit').attr('r', markerHitR.toFixed(2));
-    }
-  }
-
   function scheduleHighResUpgrade() {
     if (highResLoaded || highResPromise) return;
     clearTimeout(highResIdleTimer);
     highResIdleTimer = setTimeout(() => {
       highResIdleTimer = null;
-      if (!dom.svg.classed('is-interacting')) {
+      if (!isInteracting) {
         upgradeToHighResAtlas();
       }
     }, 150);
   }
 
+  function computeViewportFit() {
+    const w = canvas.clientWidth || stageEl?.clientWidth || MAP_WIDTH;
+    const h = canvas.clientHeight || stageEl?.clientHeight || MAP_HEIGHT;
+    const dpr = Math.min(3, window.devicePixelRatio || 1);
+    const fitScale = Math.min(w / MAP_WIDTH, h / MAP_HEIGHT);
+    const offX = (w - MAP_WIDTH * fitScale) / 2;
+    const offY = (h - MAP_HEIGHT * fitScale) / 2;
+    const ready = (canvas.clientWidth || stageEl?.clientWidth || 0) > 0 && (canvas.clientHeight || stageEl?.clientHeight || 0) > 0;
+    return { w, h, dpr, fitScale, offX, offY, ready };
+  }
+
+  function screenToMap(sx, sy) {
+    const { fitScale, offX, offY } = viewportFit;
+    const tr = currentTransform;
+    const mx = ((sx - tr.x) / tr.k - offX) / fitScale;
+    const my = ((sy - tr.y) / tr.k - offY) / fitScale;
+    return [mx, my];
+  }
+
+  function viewBoxToScreen(vx, vy, k) {
+    const { fitScale, offX, offY } = viewportFit;
+    const sx = vx * fitScale - offX * (k - 1);
+    const sy = vy * fitScale - offY * (k - 1);
+    return d3.zoomIdentity.translate(sx, sy).scale(k);
+  }
+
+  function getNormalizedSliderT() {
+    return Math.min(1, Math.max(0, (state.baseOpacity - 0.15) / 0.6));
+  }
+
+  function isExamMissed(f) {
+    return (
+      state.mode === 'exam' &&
+      state.examStatus === 'finished' &&
+      state.examWrongIds.has(f.id)
+    );
+  }
+
+  function isRoundSkipped(f) {
+    const roundFinished =
+      (state.mode === 'practice' && !state.currentTarget && !state.skippedReviewGate) ||
+      (state.mode === 'exam' && state.examStatus === 'finished');
+    return (
+      roundFinished &&
+      state.skippedIds.has(f.id) &&
+      !state.foundIds.has(f.id) &&
+      !state.examWrongIds.has(f.id)
+    );
+  }
+
+  function isReverseTarget(f) {
+    return (
+      isQuizLikeMode(state) &&
+      isReverseMode(state) &&
+      (state.mode === 'practice' || state.examStatus === 'running') &&
+      Boolean(state.currentTarget) &&
+      state.currentTarget.id === f.id
+    );
+  }
+
+  function buildVisualCtx() {
+    const opts = getPaletteOpts();
+    const isQuiz = isQuizLikeMode(state);
+    return {
+      opts,
+      status: getStatusColors(opts),
+      rules: getEffectiveRules(state),
+      sliderT: getNormalizedSliderT(),
+      isQuiz,
+      reverseActive: isQuiz && isReverseMode(state),
+      isDark: state.theme === 'dark',
+    };
+  }
+
+  function getFeatureFillStyle(f, vctx) {
+    if (isReverseTarget(f)) return themeCache.reverseFill || vctx.status.reverseFill;
+    if (isExamMissed(f)) return themeCache.missedFill || vctx.status.missedFill;
+    if (vctx.isQuiz && state.foundIds.has(f.id)) return themeCache.solvedFill || vctx.status.foundFill;
+    if (vctx.rules.uniformColor) {
+      if (vctx.isDark) {
+        return f.type === 'point' ? '#cbd5e1' : '#94a3b8';
+      }
+      return f.type === 'point' ? '#475569' : '#64748b';
+    }
+    const cat = currentPack.categories[f.cat];
+    if (cat?.pattern === 'hatch' && !perfFlags.noHatch && hatchPatterns.has(cat.id)) {
+      return hatchPatterns.get(cat.id);
+    }
+    return getCategoryColors(currentPack, f.cat, f.subcat, vctx.opts).color;
+  }
+
+  function getFeatureStrokeStyle(f, isHovered, vctx) {
+    if (isReverseTarget(f)) {
+      return f.type === 'point' ? (themeCache.reverseStroke || vctx.status.reverseStroke) : (themeCache.reverseStroke || vctx.status.reverseStroke);
+    }
+    if (isExamMissed(f)) {
+      return f.type === 'point' ? '#ffffff' : (themeCache.missedStroke || vctx.status.missedStroke);
+    }
+    if (vctx.isQuiz && state.foundIds.has(f.id)) {
+      return f.type === 'point' ? '#ffffff' : (themeCache.solvedStroke || vctx.status.foundStroke);
+    }
+    if (f.type === 'point') return '#ffffff';
+    if (f.type === 'line') {
+      if (isHovered) return vctx.isDark ? '#f8fafc' : '#0f172a';
+      return vctx.rules.uniformColor
+        ? vctx.isDark
+          ? '#cbd5e1'
+          : '#64748b'
+        : getCategoryColors(currentPack, f.cat, f.subcat, vctx.opts).color;
+    }
+    if (isHovered) return vctx.isDark ? '#f8fafc' : '#1e293b';
+    if (vctx.rules.uniformColor) return vctx.isDark ? '#cbd5e1' : '#334155';
+    return getCategoryColors(currentPack, f.cat, f.subcat, vctx.opts).stroke;
+  }
+
+  function getFeatureStrokeOpacity(f, isHovered, vctx) {
+    if (f.type === 'point') return 1;
+    if (isReverseTarget(f)) return 1;
+    if (f.type === 'line') {
+      if (isHovered) return 1;
+      return 0.48 + vctx.sliderT * 0.52;
+    }
+    if (isHovered) return 0.96;
+    const baseOpacity = vctx.rules.uniformColor
+      ? 0.68
+      : (currentPack.categories[f.cat]?.strokeOpacity ?? 0.65);
+    return vctx.isDark ? Math.max(0.82, baseOpacity) : baseOpacity;
+  }
+
+  function getFeatureFillOpacity(f, isHovered, vctx) {
+    if (isReverseTarget(f)) {
+      return f.type === 'point' ? 1 : 0.78;
+    }
+    if (isExamMissed(f)) {
+      return f.type === 'point' ? 0.96 : isHovered ? 0.68 : 0.54;
+    }
+    if (f.type === 'point') {
+      if (vctx.isQuiz && state.foundIds.has(f.id)) return 0.95;
+      if (isHovered) return 1.0;
+      return 0.54 + vctx.sliderT * 0.46;
+    }
+    if (vctx.isQuiz && state.foundIds.has(f.id)) return isHovered ? 0.68 : 0.52;
+
+    const catScale = vctx.rules.uniformColor ? 1 : (currentPack.categories[f.cat]?.opacityScale ?? 1);
+    let base = state.baseOpacity * catScale;
+    if (isHovered) base += 0.18;
+    return Math.min(0.92, Math.max(0.1, base));
+  }
+
+  function getAnimWave(anim, now) {
+    if (!anim) return null;
+    const total = anim.durationMs * anim.iterations;
+    const elapsed = now - anim.startMs;
+    if (elapsed < 0 || elapsed >= total) return null;
+    const phase = (elapsed % anim.durationMs) / anim.durationMs;
+    return 0.5 - 0.5 * Math.cos(phase * Math.PI * 2);
+  }
+
+  function drawFrame(now = performance.now()) {
+    rafId = 0;
+    if (!ctx) return;
+    if (!themeCache) rebuildThemeCache();
+    if (!viewportFit.ready) {
+      const fit = computeViewportFit();
+      if (fit.ready) {
+        viewportFit = fit;
+        const targetW = Math.max(1, Math.round(fit.w * fit.dpr));
+        const targetH = Math.max(1, Math.round(fit.h * fit.dpr));
+        if (canvas.width !== targetW || canvas.height !== targetH) {
+          canvas.width = targetW;
+          canvas.height = targetH;
+        }
+      }
+    }
+
+    const { w, h, dpr, fitScale, offX, offY } = viewportFit;
+    const tr = currentTransform;
+    const k = tr.k;
+
+    // 1. Clear with ocean fill
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalAlpha = 1;
+    ctx.setLineDash([]);
+    ctx.fillStyle = themeCache.oceanBg;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    // 2. Apply exact map-data -> device-pixel transform
+    const s = k * fitScale * dpr;
+    const ox = (tr.x + k * offX) * dpr;
+    const oy = (tr.y + k * offY) * dpr;
+    ctx.setTransform(s, 0, 0, s, ox, oy);
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+
+    // Visible viewport bounds in map-data space for frustum culling
+    const pad = 28 / Math.max(1, k);
+    const visMinX = ((0 - tr.x) / k - offX) / fitScale - pad;
+    const visMaxX = ((w - tr.x) / k - offX) / fitScale + pad;
+    const visMinY = ((0 - tr.y) / k - offY) / fitScale - pad;
+    const visMaxY = ((h - tr.y) / k - offY) / fitScale + pad;
+
+    // 3. Graticule
+    if (!perfFlags.noBgLines) {
+      ctx.strokeStyle = themeCache.graticuleStroke;
+      ctx.lineWidth = 0.6;
+      ctx.globalAlpha = 1;
+      if (!perfFlags.noDashed) ctx.setLineDash([2, 3]);
+      ctx.stroke(graticulePath);
+      ctx.setLineDash([]);
+    }
+
+    // 4. Land + coastline stroke
+    const landPath = activeAtlasRes === '50m' && land50Path ? land50Path : land110Path;
+    if (landPath) {
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = themeCache.landFill;
+      ctx.fill(landPath);
+      ctx.strokeStyle = themeCache.coastStroke;
+      ctx.lineWidth = Math.max(0.06, 0.65 / k);
+      ctx.stroke(landPath);
+    }
+
+    // 5. Country borders
+    const bordersPath = activeAtlasRes === '50m' && borders50Path ? borders50Path : borders110Path;
+    if (bordersVisible && !perfFlags.noBgLines && bordersPath) {
+      ctx.globalAlpha = 0.64;
+      ctx.strokeStyle = themeCache.countryStroke;
+      ctx.lineWidth = Math.max(0.05, 0.48 / k);
+      ctx.stroke(bordersPath);
+    }
+
+    // 6. Feature layers
+    let hasRunningAnim = false;
+    if (!perfFlags.noFeatures && featureLayers.length > 0) {
+      const vctx = buildVisualCtx();
+      const { rules, isQuiz, reverseActive } = vctx;
+      const dimUnmatched = state.focusMode && isSubsetFilterActive(state);
+      const hintTargetId =
+        isQuiz && !reverseActive && rules.allowHint && state.hintActive && state.currentTarget
+          ? state.currentTarget.id
+          : null;
+
+      const revWave = !isInteracting ? getAnimWave(reverseAnim, now) : null;
+      const hintWave = !isInteracting ? getAnimWave(hintAnim, now) : null;
+      const wrongWave = !isInteracting ? getAnimWave(wrongFlashAnim, now) : null;
+
+      if (revWave !== null || hintWave !== null || wrongWave !== null) {
+        hasRunningAnim = true;
+      } else if (!isInteracting) {
+        if (reverseAnim && now - reverseAnim.startMs >= reverseAnim.durationMs * reverseAnim.iterations) {
+          reverseAnim = null;
+        }
+        if (hintAnim && now - hintAnim.startMs >= hintAnim.durationMs * hintAnim.iterations) {
+          hintAnim = null;
+        }
+        if (wrongFlashAnim && now - wrongFlashAnim.startMs >= wrongFlashAnim.durationMs * wrongFlashAnim.iterations) {
+          wrongFlashAnim = null;
+        }
+      }
+
+      const regionW = Math.max(0.45, 1.25 / Math.pow(k, 0.65));
+      const lineW = Math.max(0.75, 2.6 / Math.pow(k, 0.68));
+      const invScale = 1 / Math.pow(k, 0.72);
+      const allowHoverScale = !isCoarsePointer();
+
+      for (let li = 0; li < featureLayers.length; li++) {
+        const layer = featureLayers[li];
+
+        // --- Polygons ---
+        const polys = layer.polygons;
+        for (let i = 0; i < polys.length; i++) {
+          const item = polys[i];
+          const [minX, minY, maxX, maxY] = item.bbox;
+          if (maxX < visMinX || minX > visMaxX || maxY < visMinY || minY > visMaxY) continue;
+
+          const f = item.feature;
+          const isDim = dimUnmatched && !matchesFilter(state, f);
+          const isRev = isReverseTarget(f);
+          const isFound = isQuiz && state.foundIds.has(f.id) && !isRev;
+          const isMissed = isExamMissed(f);
+          const isSkipped = isRoundSkipped(f);
+          const isHint = hintTargetId === f.id;
+          const isStudySel = state.mode === 'study' && state.selectedStudyId === f.id;
+          const isHovered = !isDim && state.hoveredId === f.id;
+          const isWrong = wrongWave !== null && wrongFlashAnim?.id === f.id;
+
+          let groupAlpha = isDim ? 0.18 : 1;
+          if (isRev && revWave !== null && reverseAnim?.id === f.id) {
+            groupAlpha *= 1 - 0.58 * revWave;
+          } else if (isHint && hintWave !== null && hintAnim?.id === f.id) {
+            groupAlpha *= 1 - 0.58 * hintWave;
+          }
+
+          let fillStyle = getFeatureFillStyle(f, vctx);
+          let fillAlpha = getFeatureFillOpacity(f, isHovered, vctx);
+          let strokeStyle = getFeatureStrokeStyle(f, isHovered, vctx);
+          let strokeAlpha = getFeatureStrokeOpacity(f, isHovered, vctx);
+          let sw = regionW;
+          let dash = !rules.uniformColor && f.subcat && currentPack.subcategories?.[f.subcat]?.dashed ? [3.5, 2] : null;
+
+          if (isSkipped) {
+            fillStyle = themeCache.skippedFill;
+            strokeStyle = themeCache.skippedStroke;
+            fillAlpha = 0.45;
+            strokeAlpha = 0.92;
+            dash = [5, 3];
+          }
+          if (isMissed) {
+            fillStyle = themeCache.missedFill;
+            strokeStyle = themeCache.missedStroke;
+            fillAlpha = 0.5;
+            strokeAlpha = 0.95;
+          }
+          if (isFound) {
+            fillStyle = themeCache.solvedFill;
+            strokeStyle = themeCache.solvedStroke;
+            fillAlpha = 0.48;
+            strokeAlpha = 0.95;
+          }
+          if (isStudySel) {
+            strokeStyle = themeCache.textStrong;
+            strokeAlpha = 0.95;
+            sw = regionW * 1.75;
+          }
+          if (isHint) {
+            fillStyle = themeCache.fuchsia600;
+            strokeStyle = themeCache.fuchsia800;
+            fillAlpha = 0.62;
+            strokeAlpha = 1;
+            sw = regionW * 1.75;
+          }
+          if (isRev) {
+            fillStyle = themeCache.reverseFill;
+            strokeStyle = themeCache.reverseStroke;
+            fillAlpha = 0.78;
+            strokeAlpha = 1;
+            sw = regionW * 1.85;
+          }
+          if (isWrong) {
+            strokeStyle = wrongWave > 0.5 ? themeCache.errorRedBright : themeCache.errorRed;
+            strokeAlpha = 1;
+            sw = regionW * 1.65;
+            if (wrongWave > 0.25) {
+              fillStyle = themeCache.errorRedBright;
+              fillAlpha = Math.max(fillAlpha, 0.55 * wrongWave);
+            }
+          }
+
+          ctx.globalAlpha = fillAlpha * groupAlpha;
+          ctx.fillStyle = fillStyle;
+          ctx.fill(item.path);
+
+          ctx.globalAlpha = strokeAlpha * groupAlpha;
+          ctx.strokeStyle = strokeStyle;
+          ctx.lineWidth = sw;
+          ctx.setLineDash(!perfFlags.noDashed && dash ? dash : []);
+          ctx.stroke(item.path);
+          if (dash) ctx.setLineDash([]);
+        }
+
+        // --- Lines (Rivers / Straits) ---
+        const lines = layer.lines;
+        for (let i = 0; i < lines.length; i++) {
+          const item = lines[i];
+          const [minX, minY, maxX, maxY] = item.bbox;
+          if (maxX < visMinX || minX > visMaxX || maxY < visMinY || minY > visMaxY) continue;
+
+          const f = item.feature;
+          const isDim = dimUnmatched && !matchesFilter(state, f);
+          const isRev = isReverseTarget(f);
+          const isFound = isQuiz && state.foundIds.has(f.id) && !isRev;
+          const isMissed = isExamMissed(f);
+          const isSkipped = isRoundSkipped(f);
+          const isHint = hintTargetId === f.id;
+          const isStudySel = state.mode === 'study' && state.selectedStudyId === f.id;
+          const isHovered = !isDim && state.hoveredId === f.id;
+          const isWrong = wrongWave !== null && wrongFlashAnim?.id === f.id;
+
+          let groupAlpha = isDim ? 0.18 : 1;
+          if (isRev && revWave !== null && reverseAnim?.id === f.id) {
+            groupAlpha *= 1 - 0.58 * revWave;
+          } else if (isHint && hintWave !== null && hintAnim?.id === f.id) {
+            groupAlpha *= 1 - 0.58 * hintWave;
+          }
+
+          let strokeStyle = getFeatureStrokeStyle(f, isHovered, vctx);
+          let strokeAlpha =
+            isRev || isFound || isMissed || isSkipped
+              ? 0.98
+              : getFeatureStrokeOpacity(f, isHovered, vctx);
+          let sw = isHovered ? lineW * 1.25 : lineW;
+          let dash = null;
+
+          if (isSkipped) {
+            strokeStyle = themeCache.skippedFill;
+            strokeAlpha = 0.92;
+            dash = [5, 3];
+          }
+          if (isMissed) {
+            strokeStyle = themeCache.missedFill;
+            strokeAlpha = 0.96;
+          }
+          if (isFound) {
+            strokeStyle = themeCache.solvedFill;
+            strokeAlpha = 0.96;
+          }
+          if (isStudySel) {
+            strokeStyle = themeCache.textStrong;
+            strokeAlpha = 1;
+            sw = lineW * 1.45;
+          }
+          if (isHint) {
+            strokeStyle = themeCache.fuchsia600;
+            strokeAlpha = 1;
+            sw = lineW * 1.6;
+          }
+          if (isRev) {
+            strokeStyle = themeCache.reverseFill;
+            strokeAlpha = 1;
+            sw = lineW * 1.65;
+          }
+          if (isWrong) {
+            strokeStyle = wrongWave > 0.5 ? themeCache.errorRedBright : themeCache.errorRed;
+            strokeAlpha = 1 - 0.65 * wrongWave;
+            sw = lineW * 1.4;
+          }
+
+          ctx.globalAlpha = strokeAlpha * groupAlpha;
+          ctx.strokeStyle = strokeStyle;
+          ctx.lineWidth = sw;
+          ctx.setLineDash(!perfFlags.noDashed && dash ? dash : []);
+          ctx.stroke(item.path);
+          if (dash) ctx.setLineDash([]);
+        }
+
+        // --- Point Markers (Volcanoes / Circles) ---
+        const pts = layer.points;
+        const markerMargin = 16 * invScale;
+        for (let i = 0; i < pts.length; i++) {
+          const item = pts[i];
+          if (
+            item.px + markerMargin < visMinX ||
+            item.px - markerMargin > visMaxX ||
+            item.py + markerMargin < visMinY ||
+            item.py - markerMargin > visMaxY
+          ) {
+            continue;
+          }
+
+          const f = item.feature;
+          const isDim = dimUnmatched && !matchesFilter(state, f);
+          const isRev = isReverseTarget(f);
+          const isFound = isQuiz && state.foundIds.has(f.id) && !isRev;
+          const isMissed = isExamMissed(f);
+          const isSkipped = isRoundSkipped(f);
+          const isHint = hintTargetId === f.id;
+          const isStudySel = state.mode === 'study' && state.selectedStudyId === f.id;
+          const isHovered = !isDim && state.hoveredId === f.id;
+          const isWrong = wrongWave !== null && wrongFlashAnim?.id === f.id;
+
+          let groupAlpha = isDim ? 0.18 : 1;
+          let extraScale = isHovered && allowHoverScale ? 1.18 : 1;
+          if (isRev && revWave !== null && reverseAnim?.id === f.id) {
+            extraScale *= 1 + 0.22 * revWave;
+            groupAlpha *= 1 - 0.22 * revWave;
+          } else if (isHint && hintWave !== null && hintAnim?.id === f.id) {
+            groupAlpha *= 1 - 0.58 * hintWave;
+          }
+
+          let fillStyle = getFeatureFillStyle(f, vctx);
+          let fillAlpha = isRev ? 1 : isFound ? 0.95 : getFeatureFillOpacity(f, isHovered, vctx);
+          let strokeStyle = isHint ? themeCache.fuchsia800 : '#ffffff';
+          let sw = item.markerShape === 'circle' ? 1.8 : 1.7;
+          let dash = null;
+
+          if (isSkipped) {
+            fillStyle = themeCache.skippedFill;
+            strokeStyle = '#ffffff';
+            fillAlpha = 0.92;
+            dash = [2.5, 1.5];
+          }
+          if (isMissed) {
+            fillStyle = themeCache.missedFill;
+            strokeStyle = '#ffffff';
+            fillAlpha = 0.96;
+          }
+          if (isFound) {
+            fillStyle = themeCache.solvedFill;
+            strokeStyle = '#ffffff';
+            fillAlpha = 0.95;
+          }
+          if (isStudySel) {
+            strokeStyle = themeCache.textStrong;
+            sw = 2.4;
+          }
+          if (isHint) {
+            fillStyle = themeCache.fuchsia600;
+            strokeStyle = themeCache.fuchsia800;
+            fillAlpha = 0.96;
+            sw = 2.2;
+          }
+          if (isRev) {
+            fillStyle = themeCache.reverseFill;
+            strokeStyle = themeCache.reverseStroke;
+            fillAlpha = 1;
+            sw = 2.4;
+          }
+          if (isWrong) {
+            strokeStyle = wrongWave > 0.5 ? themeCache.errorRedBright : themeCache.errorRed;
+            fillStyle = wrongWave > 0.35 ? themeCache.errorRedBright : fillStyle;
+            sw = 2.4;
+          }
+
+          const ms = invScale;
+          ctx.save();
+          ctx.translate(item.px, item.py);
+          ctx.scale(ms, ms);
+
+          if (item.islandRing) {
+            ctx.globalAlpha = groupAlpha;
+            ctx.fillStyle = themeCache.islandRingFill;
+            ctx.strokeStyle = themeCache.islandRingStroke;
+            ctx.lineWidth = 0.9;
+            ctx.beginPath();
+            ctx.arc(0, 0, 10.5, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.setLineDash(!perfFlags.noDashed ? [2.2, 1.8] : []);
+            ctx.stroke();
+            ctx.setLineDash([]);
+          }
+
+          if (extraScale !== 1) ctx.scale(extraScale, extraScale);
+
+          if (item.markerShape === 'circle') {
+            ctx.beginPath();
+            ctx.arc(0, 0, 6.2, 0, Math.PI * 2);
+            ctx.globalAlpha = fillAlpha * groupAlpha;
+            ctx.fillStyle = fillStyle;
+            ctx.fill();
+            ctx.globalAlpha = groupAlpha;
+            ctx.strokeStyle = strokeStyle;
+            ctx.lineWidth = sw;
+            ctx.setLineDash(!perfFlags.noDashed && dash ? dash : []);
+            ctx.stroke();
+            if (dash) ctx.setLineDash([]);
+
+            ctx.beginPath();
+            ctx.arc(0, 0, 2.0, 0, Math.PI * 2);
+            ctx.fillStyle = '#ffffff';
+            ctx.fill();
+          } else {
+            ctx.beginPath();
+            ctx.moveTo(0, -8);
+            ctx.lineTo(7.5, 5.6);
+            ctx.lineTo(-7.5, 5.6);
+            ctx.closePath();
+            ctx.globalAlpha = fillAlpha * groupAlpha;
+            ctx.fillStyle = fillStyle;
+            ctx.fill();
+            ctx.globalAlpha = groupAlpha;
+            ctx.strokeStyle = strokeStyle;
+            ctx.lineWidth = sw;
+            ctx.setLineDash(!perfFlags.noDashed && dash ? dash : []);
+            ctx.stroke();
+            if (dash) ctx.setLineDash([]);
+
+            ctx.beginPath();
+            ctx.arc(0, 1.6, 1.5, 0, Math.PI * 2);
+            ctx.fillStyle = '#0f172a';
+            ctx.fill();
+          }
+
+          ctx.restore();
+        }
+      }
+    }
+
+    ctx.globalAlpha = 1;
+    ctx.setLineDash([]);
+
+    if (hasRunningAnim && !isInteracting) {
+      requestRender();
+    }
+  }
+
+  function requestRender() {
+    if (rafId) return;
+    rafId = requestAnimationFrame(drawFrame);
+  }
+
+  function hitTest(screenX, screenY) {
+    if (!ctx || featureLayers.length === 0) return null;
+    const [mx, my] = screenToMap(screenX, screenY);
+    const k = currentTransform.k;
+    const dimUnmatched = state.focusMode && isSubsetFilterActive(state);
+    const coarse = isCoarsePointer();
+
+    // 1. Point markers first (pick closest marker within scaled touch/mouse radius)
+    const invScale = 1 / Math.pow(k, 0.72);
+    const hitR = (coarse ? Math.max(8.5, 13.5 - Math.max(0, k - 2) * 0.8) : 8.5) * invScale;
+    const hitR2 = hitR * hitR;
+    let bestPoint = null;
+    let bestDist2 = hitR2;
+    for (let li = featureLayers.length - 1; li >= 0; li--) {
+      const pts = featureLayers[li].points;
+      for (let i = pts.length - 1; i >= 0; i--) {
+        const item = pts[i];
+        if (dimUnmatched && !matchesFilter(state, item.feature)) continue;
+        const dx = mx - item.px;
+        const dy = my - item.py;
+        const d2 = dx * dx + dy * dy;
+        if (d2 <= bestDist2) {
+          bestDist2 = d2;
+          bestPoint = item.feature;
+        }
+      }
+    }
+    if (bestPoint) return bestPoint;
+
+    // Reset CTM to identity so isPointInStroke / isPointInPath operate directly in map-data space
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+
+    try {
+      // 2. Lines (rivers / straits) in reverse paint order
+      const lineHitW = Math.max(
+        coarse ? 5.5 : 3.5,
+        (coarse ? 18 : 12) / Math.pow(k, 0.78)
+      );
+      ctx.lineWidth = lineHitW;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      const linePad = lineHitW * 0.65;
+      for (let li = featureLayers.length - 1; li >= 0; li--) {
+        const lines = featureLayers[li].lines;
+        for (let i = lines.length - 1; i >= 0; i--) {
+          const item = lines[i];
+          if (dimUnmatched && !matchesFilter(state, item.feature)) continue;
+          const [minX, minY, maxX, maxY] = item.bbox;
+          if (mx < minX - linePad || mx > maxX + linePad || my < minY - linePad || my > maxY + linePad) {
+            continue;
+          }
+          if (ctx.isPointInStroke(item.path, mx, my)) {
+            return item.feature;
+          }
+        }
+      }
+
+      // 3. Polygons in reverse paint order (top layer & smallest area first!)
+      for (let li = featureLayers.length - 1; li >= 0; li--) {
+        const polys = featureLayers[li].polygons;
+        for (let i = polys.length - 1; i >= 0; i--) {
+          const item = polys[i];
+          if (dimUnmatched && !matchesFilter(state, item.feature)) continue;
+          const [minX, minY, maxX, maxY] = item.bbox;
+          if (mx < minX || mx > maxX || my < minY || my > maxY) continue;
+          if (ctx.isPointInPath(item.path, mx, my)) {
+            return item.feature;
+          }
+        }
+      }
+    } finally {
+      ctx.restore();
+    }
+
+    return null;
+  }
+
+  // ==================== D3 ZOOM + RESIZE ====================
   const zoom = d3
     .zoom()
     .scaleExtent([1, 22])
-    .translateExtent([
-      [-150, -100],
-      [MAP_WIDTH + 150, MAP_HEIGHT + 150],
-    ])
-    .on('start', () => {
+    .on('start', (event) => {
+      if (suppressZoomEvents) return;
+      if (event?.sourceEvent) pendingTransition = null;
       clearTimeout(interactEndTimer);
       clearTimeout(highResIdleTimer);
       highResIdleTimer = null;
-      dom.svg.classed('is-interacting', true);
-      onFeatureHover(null, null, false);
+      isInteracting = true;
+      if (!viewportFit.ready) syncViewportFit(false);
+      if (state.hoveredId !== null) {
+        state.hoveredId = null;
+        onFeatureHover(null, null, false);
+      }
     })
     .on('zoom', (event) => {
-      const tr = event.transform;
-      if (mapGroupNode) {
-        mapGroupNode.setAttribute('transform', tr.toString());
-      } else {
-        mapGroup.attr('transform', tr);
-      }
-      const k = tr.k;
-      state.currentZoomK = k;
+      if (suppressZoomEvents) return;
+      currentTransform = event.transform;
+      state.currentZoomK = event.transform.k;
       if (event.sourceEvent) {
         setActiveZoomPill(null);
       }
-      if (Math.abs(k - lastMarkerK) / Math.max(1, lastMarkerK) >= 0.08) {
-        lastMarkerK = k;
-        updateMarkerScales(k);
-      }
+      requestRender();
     })
     .on('end', () => {
-      updateZoomDependentStyles();
+      if (suppressZoomEvents) return;
       clearTimeout(interactEndTimer);
       interactEndTimer = setTimeout(() => {
-        dom.svg.classed('is-interacting', false);
+        isInteracting = false;
+        requestRender();
         if (state.currentZoomK >= 2.2 && !highResLoaded) {
           scheduleHighResUpgrade();
         }
       }, 90);
     });
 
-  // Disable double-click zoom so rapid quiz clicks don't jump the viewport
-  dom.svg.call(zoom).on('dblclick.zoom', null);
+  function syncViewportFit(preserveCenter = true) {
+    const nextFit = computeViewportFit();
+    if (!nextFit.ready) return;
 
-  dom.svg.on('click', () => {
-    onFeatureHover(null, null, false);
-  });
+    const prevFit = viewportFit;
+    let centerU = MAP_WIDTH / 2;
+    let centerV = MAP_HEIGHT / 2;
+    const prevK = currentTransform.k;
+    const hadTransform =
+      prevFit.ready &&
+      (prevK > 1.001 || Math.abs(currentTransform.x) > 0.5 || Math.abs(currentTransform.y) > 0.5);
 
-  function zoomToProjected(px, py, scale = 1.05, duration = 600) {
-    if (scale <= 1.06) {
-      dom.svg.transition().duration(duration).call(zoom.transform, d3.zoomIdentity);
+    if (preserveCenter && hadTransform) {
+      const bx = (prevFit.w / 2 - currentTransform.x) / prevK;
+      const by = (prevFit.h / 2 - currentTransform.y) / prevK;
+      centerU = (bx - prevFit.offX) / prevFit.fitScale;
+      centerV = (by - prevFit.offY) / prevFit.fitScale;
+    }
+
+    viewportFit = nextFit;
+    const targetW = Math.max(1, Math.round(nextFit.w * nextFit.dpr));
+    const targetH = Math.max(1, Math.round(nextFit.h * nextFit.dpr));
+    if (canvas.width !== targetW || canvas.height !== targetH) {
+      canvas.width = targetW;
+      canvas.height = targetH;
+    }
+
+    const { w, h, fitScale, offX, offY } = nextFit;
+    zoom
+      .extent([
+        [0, 0],
+        [w, h],
+      ])
+      .translateExtent([
+        [offX - 150 * fitScale, offY - 100 * fitScale],
+        [offX + (MAP_WIDTH + 150) * fitScale, offY + (MAP_HEIGHT + 150) * fitScale],
+      ]);
+
+    const activeTransition = pendingTransition;
+    if (activeTransition) {
+      const elapsed = performance.now() - activeTransition.startedAt;
+      const remaining = Math.max(80, activeTransition.duration - elapsed);
+      zoomToProjected(activeTransition.px, activeTransition.py, activeTransition.scale, remaining);
       return;
     }
-    const tx = MAP_WIDTH / 2 - px * scale;
-    const ty = MAP_HEIGHT / 2 - py * scale;
-    dom.svg
+
+    let nextTr = d3.zoomIdentity;
+    if (preserveCenter && hadTransform) {
+      const nextSx = w / 2 - (offX + centerU * fitScale) * prevK;
+      const nextSy = h / 2 - (offY + centerV * fitScale) * prevK;
+      nextTr = d3.zoomIdentity.translate(nextSx, nextSy).scale(prevK);
+    }
+
+    suppressZoomEvents = true;
+    try {
+      currentTransform = nextTr;
+      state.currentZoomK = nextTr.k;
+      canvasSel.call(zoom.transform, nextTr);
+    } finally {
+      suppressZoomEvents = false;
+    }
+    requestRender();
+  }
+
+  // Disable double-click zoom so rapid quiz clicks don't jump the viewport
+  canvasSel.call(zoom).on('dblclick.zoom', null);
+  syncViewportFit(false);
+
+  if (typeof ResizeObserver === 'function' && stageEl) {
+    const resizeObs = new ResizeObserver(() => {
+      syncViewportFit(true);
+    });
+    resizeObs.observe(stageEl);
+  } else {
+    window.addEventListener('resize', () => syncViewportFit(true));
+  }
+
+  // ==================== POINTER & CLICK INTERACTION ====================
+  const activePointers = new Set();
+  let downX = 0;
+  let downY = 0;
+  let hadMultiTouch = false;
+  let dragMovedFar = false;
+
+  canvas.addEventListener('pointerdown', (e) => {
+    activePointers.add(e.pointerId);
+    if (activePointers.size > 1) {
+      hadMultiTouch = true;
+    } else {
+      hadMultiTouch = false;
+      dragMovedFar = false;
+      downX = e.clientX;
+      downY = e.clientY;
+    }
+  });
+
+  canvas.addEventListener('pointermove', (e) => {
+    if (activePointers.has(e.pointerId)) {
+      if (Math.hypot(e.clientX - downX, e.clientY - downY) > 6) {
+        dragMovedFar = true;
+      }
+      return;
+    }
+    if (isCoarsePointer() || isInteracting) return;
+
+    const rect = canvas.getBoundingClientRect();
+    const hit = hitTest(e.clientX - rect.left, e.clientY - rect.top);
+    const reverseActive = isQuizLikeMode(state) && isReverseMode(state);
+    canvas.style.cursor = hit && !reverseActive ? 'pointer' : 'grab';
+
+    const hitId = hit ? hit.id : null;
+    if (hitId !== state.hoveredId) {
+      state.hoveredId = hitId;
+      onFeatureHover(hit, hit ? e : null, Boolean(hit));
+      requestRender();
+    } else if (hit) {
+      onTooltipMove(e);
+    }
+  });
+
+  function releasePointer(e) {
+    activePointers.delete(e.pointerId);
+  }
+  canvas.addEventListener('pointerup', releasePointer);
+  canvas.addEventListener('pointercancel', releasePointer);
+
+  canvas.addEventListener('pointerleave', () => {
+    if (isCoarsePointer()) return;
+    canvas.style.cursor = 'grab';
+    if (state.hoveredId !== null) {
+      state.hoveredId = null;
+      onFeatureHover(null, null, false);
+      requestRender();
+    }
+  });
+
+  canvas.addEventListener('click', (e) => {
+    if (e.defaultPrevented || hadMultiTouch || dragMovedFar) {
+      hadMultiTouch = false;
+      dragMovedFar = false;
+      return;
+    }
+    const rect = canvas.getBoundingClientRect();
+    const hit = hitTest(e.clientX - rect.left, e.clientY - rect.top);
+    if (hit) {
+      e.stopPropagation();
+      onFeatureClick(hit, e);
+    } else {
+      onFeatureHover(null, null, false);
+    }
+  });
+
+  // ==================== CAMERA NAVIGATION ====================
+  function zoomToProjected(px, py, scale = 1.05, duration = 600) {
+    if (!viewportFit.ready) syncViewportFit(false);
+    const token = ++transitionToken;
+    pendingTransition = { token, px, py, scale, duration, startedAt: performance.now() };
+    const targetTr =
+      scale <= 1.06
+        ? d3.zoomIdentity
+        : (() => {
+            const { w, h, fitScale, offX, offY } = viewportFit;
+            const bx = offX + px * fitScale;
+            const by = offY + py * fitScale;
+            const sx = w / 2 - bx * scale;
+            const sy = h / 2 - by * scale;
+            return d3.zoomIdentity.translate(sx, sy).scale(scale);
+          })();
+    canvasSel
       .transition()
       .duration(duration)
-      .call(zoom.transform, d3.zoomIdentity.translate(tx, ty).scale(scale));
+      .on('end', () => {
+        if (pendingTransition && pendingTransition.token === token) {
+          pendingTransition = null;
+        }
+      })
+      .call(zoom.transform, targetTr);
   }
 
   function zoomToLonLat(lon, lat, scale = 1.05, duration = 600) {
     if (scale <= 1.06) {
-      dom.svg.transition().duration(duration).call(zoom.transform, d3.zoomIdentity);
+      zoomToProjected(MAP_WIDTH / 2, MAP_HEIGHT / 2, 1, duration);
       return;
     }
     const [px, py] = projection([lon, lat]);
@@ -318,440 +1183,140 @@ export function createMapView({
 
   function zoomIn() {
     setActiveZoomPill(null);
-    dom.svg.transition().duration(280).call(zoom.scaleBy, 1.55);
+    canvasSel.transition().duration(280).call(zoom.scaleBy, 1.55);
   }
 
   function zoomOut() {
     setActiveZoomPill(null);
-    dom.svg.transition().duration(280).call(zoom.scaleBy, 1 / 1.55);
+    canvasSel.transition().duration(280).call(zoom.scaleBy, 1 / 1.55);
   }
 
   function zoomReset() {
     setActiveZoomPill('world');
-    dom.svg.transition().duration(500).call(zoom.transform, d3.zoomIdentity);
+    zoomToProjected(MAP_WIDTH / 2, MAP_HEIGHT / 2, 1, 500);
   }
 
-  function getNormalizedSliderT() {
-    return Math.min(1, Math.max(0, (state.baseOpacity - 0.15) / 0.6));
-  }
-
-  function isExamMissed(f) {
-    return (
-      state.mode === 'exam' &&
-      state.examStatus === 'finished' &&
-      state.examWrongIds.has(f.id)
-    );
-  }
-
-  function isRoundSkipped(f) {
-    const roundFinished =
-      (state.mode === 'practice' && !state.currentTarget && !state.skippedReviewGate) ||
-      (state.mode === 'exam' && state.examStatus === 'finished');
-    return (
-      roundFinished &&
-      state.skippedIds.has(f.id) &&
-      !state.foundIds.has(f.id) &&
-      !state.examWrongIds.has(f.id)
-    );
-  }
-
-  function isReverseTarget(f) {
-    return (
-      isQuizLikeMode(state) &&
-      isReverseMode(state) &&
-      (state.mode === 'practice' || state.examStatus === 'running') &&
-      Boolean(state.currentTarget) &&
-      state.currentTarget.id === f.id
-    );
-  }
-
-  function buildVisualCtx() {
-    const opts = getPaletteOpts();
-    const isQuiz = isQuizLikeMode(state);
-    return {
-      opts,
-      status: getStatusColors(opts),
-      rules: getEffectiveRules(state),
-      sliderT: getNormalizedSliderT(),
-      isQuiz,
-      reverseActive: isQuiz && isReverseMode(state),
-      isDark: state.theme === 'dark',
-    };
-  }
-
-  function getFeatureFill(f, ctx = buildVisualCtx()) {
-    if (isReverseTarget(f)) return ctx.status.reverseFill;
-    if (isExamMissed(f)) return ctx.status.missedFill;
-    if (ctx.isQuiz && state.foundIds.has(f.id)) return ctx.status.foundFill;
-    if (ctx.rules.uniformColor) {
-      if (ctx.isDark) {
-        return f.type === 'point' ? '#cbd5e1' : '#94a3b8';
-      }
-      return f.type === 'point' ? '#475569' : '#64748b';
-    }
-    const cat = currentPack.categories[f.cat];
-    if (cat?.pattern === 'hatch') return `url(#hatch-${cat.id})`;
-    return getCategoryColors(currentPack, f.cat, f.subcat, ctx.opts).color;
-  }
-
-  function getFeatureStroke(f, isHovered = false, ctx = buildVisualCtx()) {
-    if (isReverseTarget(f)) {
-      return f.type === 'point' ? '#ffffff' : ctx.status.reverseStroke;
-    }
-    if (isExamMissed(f)) {
-      return f.type === 'point' ? '#ffffff' : ctx.status.missedStroke;
-    }
-    if (ctx.isQuiz && state.foundIds.has(f.id)) {
-      return f.type === 'point' ? '#ffffff' : ctx.status.foundStroke;
-    }
-    if (f.type === 'point') return '#ffffff';
-    if (f.type === 'line') {
-      if (isHovered) return ctx.isDark ? '#f8fafc' : '#0f172a';
-      return ctx.rules.uniformColor
-        ? ctx.isDark
-          ? '#cbd5e1'
-          : '#64748b'
-        : getCategoryColors(currentPack, f.cat, f.subcat, ctx.opts).color;
-    }
-    if (isHovered) return ctx.isDark ? '#f8fafc' : '#1e293b';
-    if (ctx.rules.uniformColor) return ctx.isDark ? '#cbd5e1' : '#334155';
-    return getCategoryColors(currentPack, f.cat, f.subcat, ctx.opts).stroke;
-  }
-
-  function getFeatureStrokeOpacity(f, isHovered = false, ctx = buildVisualCtx()) {
-    if (f.type === 'point') return 1;
-    if (isReverseTarget(f)) return 1;
-    if (f.type === 'line') {
-      if (isHovered) return 1;
-      return 0.48 + ctx.sliderT * 0.52;
-    }
-    if (isHovered) return 0.96;
-    const baseOpacity = ctx.rules.uniformColor
-      ? 0.68
-      : (currentPack.categories[f.cat]?.strokeOpacity ?? 0.65);
-    return ctx.isDark ? Math.max(0.82, baseOpacity) : baseOpacity;
-  }
-
-  function getFeatureOpacity(f, isHovered = false, ctx = buildVisualCtx()) {
-    if (isReverseTarget(f)) {
-      return f.type === 'point' ? 1 : 0.72;
-    }
-    if (isExamMissed(f)) {
-      return f.type === 'point' ? 0.96 : isHovered ? 0.68 : 0.54;
-    }
-    if (f.type === 'point') {
-      if (ctx.isQuiz && state.foundIds.has(f.id)) return 0.94;
-      if (isHovered) return 1.0;
-      return 0.54 + ctx.sliderT * 0.46;
-    }
-    if (ctx.isQuiz && state.foundIds.has(f.id)) return isHovered ? 0.68 : 0.52;
-
-    const catScale = ctx.rules.uniformColor ? 1 : (currentPack.categories[f.cat]?.opacityScale ?? 1);
-    let base = state.baseOpacity * catScale;
-    if (isHovered) base += 0.18;
-    return Math.min(0.92, Math.max(0.1, base));
-  }
-
-  function getRegionDashArray(f, rules) {
-    if (rules.uniformColor) return null;
-    return f.subcat && currentPack.subcategories?.[f.subcat]?.dashed ? '3.5,2' : null;
-  }
-
-  function updateFeatureVisuals() {
-    const dimUnmatched = state.focusMode && isSubsetFilterActive(state);
-    const ctx = buildVisualCtx();
-    const { rules, isQuiz, reverseActive } = ctx;
-    const hintTargetId =
-      isQuiz && !reverseActive && rules.allowHint && state.hintActive && state.currentTarget
-        ? state.currentTarget.id
-        : null;
-
-    dom.svg.classed('is-reverse-mode', reverseActive);
-    setBordersVisible(rules.showBorders);
-
-    featuresRoot
-      .selectAll('.feature-region')
-      .classed('dimmed-feature', (d) => dimUnmatched && !matchesFilter(state, d))
-      .classed('correct-found', (d) => isQuiz && state.foundIds.has(d.id) && !isReverseTarget(d))
-      .classed('exam-missed', (d) => isExamMissed(d))
-      .classed('practice-skipped', (d) => isRoundSkipped(d))
-      .classed('reverse-target', (d) => isReverseTarget(d))
-      .classed('hint-pulse', (d) => hintTargetId === d.id)
-      .classed('study-selected', (d) => state.mode === 'study' && state.selectedStudyId === d.id)
-      .attr('fill', (d) => getFeatureFill(d, ctx))
-      .attr('fill-opacity', (d) => getFeatureOpacity(d, state.hoveredId === d.id, ctx))
-      .attr('stroke', (d) => getFeatureStroke(d, state.hoveredId === d.id, ctx))
-      .attr('stroke-opacity', (d) => getFeatureStrokeOpacity(d, state.hoveredId === d.id, ctx))
-      .attr('stroke-dasharray', (d) => getRegionDashArray(d, rules));
-
-    featuresRoot.selectAll('.feature-line-group').each(function (d) {
-      const g = d3.select(this);
-      const isDim = dimUnmatched && !matchesFilter(state, d);
-      const isRev = isReverseTarget(d);
-      const isFound = isQuiz && state.foundIds.has(d.id) && !isRev;
-      const isMissed = isExamMissed(d);
-      const isSkipped = isRoundSkipped(d);
-      const isHint = hintTargetId === d.id;
-      const isStudySel = state.mode === 'study' && state.selectedStudyId === d.id;
-      const isHovered = state.hoveredId === d.id && !isDim;
-
-      g.classed('dimmed-feature', isDim);
-      g.select('.feature-line')
-        .classed('is-hovered', isHovered)
-        .classed('correct-found-line', isFound)
-        .classed('exam-missed-line', isMissed)
-        .classed('practice-skipped-line', isSkipped)
-        .classed('reverse-target-line', isRev)
-        .classed('hint-pulse-line', isHint)
-        .classed('study-selected-line', isStudySel)
-        .attr('stroke', getFeatureStroke(d, isHovered, ctx))
-        .attr(
-          'stroke-opacity',
-          isRev || isFound || isMissed || isSkipped
-            ? 0.98
-            : getFeatureStrokeOpacity(d, isHovered, ctx)
-        );
-    });
-
-    featuresRoot.selectAll('.feature-marker-group').each(function (d) {
-      const g = d3.select(this);
-      const isDim = dimUnmatched && !matchesFilter(state, d);
-      const isRev = isReverseTarget(d);
-      const isFound = isQuiz && state.foundIds.has(d.id) && !isRev;
-      const isMissed = isExamMissed(d);
-      const isSkipped = isRoundSkipped(d);
-      const isHint = hintTargetId === d.id;
-      const isStudySel = state.mode === 'study' && state.selectedStudyId === d.id;
-      const isHovered = state.hoveredId === d.id && !isDim;
-
-      g.classed('dimmed-feature', isDim);
-      g.select('.feature-marker-shape')
-        .classed('correct-found', isFound)
-        .classed('exam-missed', isMissed)
-        .classed('practice-skipped', isSkipped)
-        .classed('reverse-target', isRev)
-        .classed('hint-pulse', isHint)
-        .classed('study-selected', isStudySel)
-        .attr('fill', getFeatureFill(d, ctx))
-        .attr('fill-opacity', isRev ? 1 : isFound ? 0.94 : getFeatureOpacity(d, isHovered, ctx))
-        .attr('stroke', isHint ? '#86198f' : '#ffffff');
-    });
-  }
-
-  function refreshPalette() {
-    ensureHatchPatterns(currentPack);
-    updateFeatureVisuals();
-  }
-
-  function renderPolygonFeatures(layer, polygons) {
-    const sorted = polygons.slice().sort((a, b) => b._area - a._area);
-    layer
-      .selectAll('path.feature-region')
-      .data(sorted, (d) => d.id)
-      .enter()
-      .append('path')
-      .attr('class', 'feature-region')
-      .attr('data-id', (d) => d.id)
-      .attr('d', (d) => polygonLine(d.coords.map((c) => projection(c))))
-      .attr('fill', (d) => getFeatureFill(d))
-      .attr('fill-opacity', (d) => getFeatureOpacity(d, false))
-      .attr('stroke', (d) => getFeatureStroke(d, false))
-      .attr('stroke-opacity', (d) => getFeatureStrokeOpacity(d, false))
-      .attr('stroke-dasharray', (d) => getRegionDashArray(d, getEffectiveRules(state)))
-      .on('click', (event, d) => {
-        event.stopPropagation();
-        onFeatureClick(d, event);
-      })
-      .on('mouseenter', function (event, d) {
-        if (isCoarsePointer()) return;
-        state.hoveredId = d.id;
-        d3.select(this)
-          .attr('fill-opacity', getFeatureOpacity(d, true))
-          .attr('stroke', getFeatureStroke(d, true))
-          .attr('stroke-opacity', getFeatureStrokeOpacity(d, true));
-        onFeatureHover(d, event, true);
-      })
-      .on('mousemove', (event) => {
-        if (isCoarsePointer()) return;
-        onTooltipMove(event);
-      })
-      .on('mouseleave', function (_event, d) {
-        if (isCoarsePointer()) return;
-        state.hoveredId = null;
-        d3.select(this)
-          .attr('fill-opacity', getFeatureOpacity(d, false))
-          .attr('stroke', getFeatureStroke(d, false))
-          .attr('stroke-opacity', getFeatureStrokeOpacity(d, false));
-        onFeatureHover(null, null, false);
-      });
-  }
-
-  function renderLineFeatures(layer, lines) {
-    const sorted = lines.slice().sort((a, b) => b._length - a._length);
-    const groups = layer
-      .selectAll('g.feature-line-group')
-      .data(sorted, (d) => d.id)
-      .enter()
-      .append('g')
-      .attr('class', 'feature-line-group')
-      .attr('data-id', (d) => d.id)
-      .on('click', (event, d) => {
-        event.stopPropagation();
-        onFeatureClick(d, event);
-      })
-      .on('mouseenter', function (event, d) {
-        if (isCoarsePointer()) return;
-        state.hoveredId = d.id;
-        d3.select(this)
-          .select('.feature-line')
-          .classed('is-hovered', true)
-          .attr('stroke', getFeatureStroke(d, true))
-          .attr('stroke-opacity', getFeatureStrokeOpacity(d, true));
-        onFeatureHover(d, event, true);
-      })
-      .on('mousemove', (event) => {
-        if (isCoarsePointer()) return;
-        onTooltipMove(event);
-      })
-      .on('mouseleave', function (_event, d) {
-        if (isCoarsePointer()) return;
-        state.hoveredId = null;
-        d3.select(this)
-          .select('.feature-line')
-          .classed('is-hovered', false)
-          .attr('stroke', getFeatureStroke(d, false))
-          .attr('stroke-opacity', getFeatureStrokeOpacity(d, false));
-        onFeatureHover(null, null, false);
-      });
-
-    groups
-      .append('path')
-      .attr('class', 'feature-line-hit')
-      .attr('d', (d) => openLine(d.coords.map((c) => projection(c))));
-
-    groups
-      .append('path')
-      .attr('class', 'feature-line')
-      .attr('d', (d) => openLine(d.coords.map((c) => projection(c))))
-      .attr('stroke', (d) => getFeatureStroke(d, false))
-      .attr('stroke-opacity', (d) => getFeatureStrokeOpacity(d, false));
-  }
-
-  function renderPointFeatures(layer, points, catId) {
-    const markerShape = currentPack.categories[catId]?.markerShape || 'triangle';
-    for (const pt of points) {
-      const [px, py] = projection(pt.coords);
-      pt._px = px;
-      pt._py = py;
-    }
-    const groups = layer
-      .selectAll('g.feature-marker-group')
-      .data(points, (d) => d.id)
-      .enter()
-      .append('g')
-      .attr('class', 'feature-marker-group')
-      .attr('data-id', (d) => d.id)
-      .on('click', (event, d) => {
-        event.stopPropagation();
-        onFeatureClick(d, event);
-      })
-      .on('mouseenter', function (event, d) {
-        if (isCoarsePointer()) return;
-        state.hoveredId = d.id;
-        d3.select(this)
-          .select('.feature-marker-shape')
-          .attr('fill-opacity', getFeatureOpacity(d, true));
-        onFeatureHover(d, event, true);
-      })
-      .on('mousemove', (event) => {
-        if (isCoarsePointer()) return;
-        onTooltipMove(event);
-      })
-      .on('mouseleave', function (_event, d) {
-        if (isCoarsePointer()) return;
-        state.hoveredId = null;
-        const isFound = isQuizLikeMode(state) && state.foundIds.has(d.id);
-        d3.select(this)
-          .select('.feature-marker-shape')
-          .attr('fill-opacity', isFound ? 0.94 : getFeatureOpacity(d, false));
-        onFeatureHover(null, null, false);
-      });
-
-    groups
-      .filter((d) => d.islandRing)
-      .append('circle')
-      .attr('class', 'island-ring')
-      .attr('r', 10.5);
-
-    // Wider touch hit target at overview zoom; narrows at high zoom so close twin volcanoes stay distinct
-    const hitR = isCoarsePointer() ? 13.5 : 8.5;
-    groups
-      .append('circle')
-      .attr('class', 'feature-marker-hit')
-      .attr('r', hitR)
-      .attr('fill', 'transparent');
-
-    if (markerShape === 'circle') {
-      groups
-        .append('circle')
-        .attr('class', 'feature-marker-shape')
-        .attr('r', 6.2)
-        .attr('fill', (d) => getFeatureFill(d))
-        .attr('fill-opacity', (d) => getFeatureOpacity(d, false))
-        .attr('stroke', '#ffffff')
-        .attr('stroke-width', 1.8);
-
-      groups
-        .append('circle')
-        .attr('cx', 0)
-        .attr('cy', 0)
-        .attr('r', 2.0)
-        .attr('fill', '#ffffff')
-        .attr('pointer-events', 'none');
-    } else {
-      groups
-        .append('polygon')
-        .attr('class', 'feature-marker-shape')
-        .attr('points', '0,-8 7.5,5.6 -7.5,5.6')
-        .attr('fill', (d) => getFeatureFill(d))
-        .attr('fill-opacity', (d) => getFeatureOpacity(d, false))
-        .attr('stroke', '#ffffff')
-        .attr('stroke-width', 1.7)
-        .attr('stroke-linejoin', 'round');
-
-      groups
-        .append('circle')
-        .attr('cx', 0)
-        .attr('cy', 1.6)
-        .attr('r', 1.5)
-        .attr('fill', '#0f172a')
-        .attr('pointer-events', 'none');
-    }
-  }
-
+  // ==================== FEATURE CACHING & STATE UPDATES ====================
   function renderAllFeatures() {
     state.hoveredId = null;
-    ensureHatchPatterns(currentPack);
-    featuresRoot.selectAll('*').remove();
+    rebuildThemeCache();
 
     const layerOrder = currentPack.layerOrder || currentPack.categoryOrder;
+    const built = [];
+
     layerOrder.forEach((catId) => {
       const catFeatures = state.features.filter((f) => f.cat === catId);
       if (catFeatures.length === 0) return;
 
-      const layer = featuresRoot.append('g').attr('id', `layer-${catId}`);
-      const polygons = catFeatures.filter((f) => f.type === 'polygon');
-      const lines = catFeatures.filter((f) => f.type === 'line');
-      const points = catFeatures.filter((f) => f.type === 'point');
+      const polygons = catFeatures
+        .filter((f) => f.type === 'polygon')
+        .slice()
+        .sort((a, b) => b._area - a._area)
+        .map((f) => {
+          const pts = f.coords.map((c) => projection(c));
+          let minX = Infinity;
+          let maxX = -Infinity;
+          let minY = Infinity;
+          let maxY = -Infinity;
+          for (const [x, y] of pts) {
+            if (x < minX) minX = x;
+            if (x > maxX) maxX = x;
+            if (y < minY) minY = y;
+            if (y > maxY) maxY = y;
+          }
+          const d = polygonLine(pts) || '';
+          // Add slight Catmull-Rom overshoot padding to bbox
+          return {
+            feature: f,
+            path: new Path2D(d),
+            bbox: [minX - 6, minY - 6, maxX + 6, maxY + 6],
+          };
+        });
 
-      if (polygons.length > 0) renderPolygonFeatures(layer, polygons);
-      if (lines.length > 0) renderLineFeatures(layer, lines);
-      if (points.length > 0) renderPointFeatures(layer, points, catId);
+      const lines = catFeatures
+        .filter((f) => f.type === 'line')
+        .slice()
+        .sort((a, b) => b._length - a._length)
+        .map((f) => {
+          const pts = f.coords.map((c) => projection(c));
+          let minX = Infinity;
+          let maxX = -Infinity;
+          let minY = Infinity;
+          let maxY = -Infinity;
+          for (const [x, y] of pts) {
+            if (x < minX) minX = x;
+            if (x > maxX) maxX = x;
+            if (y < minY) minY = y;
+            if (y > maxY) maxY = y;
+          }
+          const d = openLine(pts) || '';
+          return {
+            feature: f,
+            path: new Path2D(d),
+            bbox: [minX - 6, minY - 6, maxX + 6, maxY + 6],
+          };
+        });
+
+      const markerShape = currentPack.categories[catId]?.markerShape || 'triangle';
+      const points = catFeatures
+        .filter((f) => f.type === 'point')
+        .map((f) => {
+          const [px, py] = projection(f.coords);
+          f._px = px;
+          f._py = py;
+          return {
+            feature: f,
+            px,
+            py,
+            markerShape,
+            islandRing: Boolean(f.islandRing),
+          };
+        });
+
+      built.push({ catId, polygons, lines, points });
     });
 
-    markerNodes = featuresRoot.selectAll('.feature-marker-group').nodes();
+    featureLayers = built;
     updateFeatureVisuals();
-    updateZoomDependentStyles();
+  }
+
+  function updateFeatureVisuals() {
+    const vctx = buildVisualCtx();
+    const { rules, isQuiz, reverseActive } = vctx;
+
+    setBordersVisible(rules.showBorders);
+
+    const activeReverseId =
+      isQuiz &&
+      reverseActive &&
+      (state.mode === 'practice' || state.examStatus === 'running') &&
+      state.currentTarget
+        ? state.currentTarget.id
+        : null;
+    if (activeReverseId !== lastReverseTargetId) {
+      lastReverseTargetId = activeReverseId;
+      reverseAnim = activeReverseId
+        ? { id: activeReverseId, startMs: performance.now(), durationMs: 700, iterations: 2 }
+        : null;
+    }
+
+    const activeHintId =
+      isQuiz && !reverseActive && rules.allowHint && state.hintActive && state.currentTarget
+        ? state.currentTarget.id
+        : null;
+    if (activeHintId !== lastHintTargetId) {
+      lastHintTargetId = activeHintId;
+      hintAnim = activeHintId
+        ? { id: activeHintId, startMs: performance.now(), durationMs: 750, iterations: 3 }
+        : null;
+    }
+
+    requestRender();
+  }
+
+  function refreshPalette() {
+    rebuildThemeCache();
+    updateFeatureVisuals();
   }
 
   function setPack(newPack) {
@@ -760,28 +1325,22 @@ export function createMapView({
   }
 
   function flashWrongElement(feature) {
-    if (feature.type === 'line') {
-      const el = featuresRoot.select(`.feature-line-group[data-id="${feature.id}"] .feature-line`);
-      el.classed('wrong-flash-line', false);
-      void el.node()?.getBoundingClientRect();
-      el.classed('wrong-flash-line', true);
-      setTimeout(() => el.classed('wrong-flash-line', false), 750);
-      return;
-    }
-
-    const sel =
-      feature.type === 'point'
-        ? `.feature-marker-group[data-id="${feature.id}"] .feature-marker-shape`
-        : `.feature-region[data-id="${feature.id}"]`;
-    const el = featuresRoot.select(sel);
-    el.classed('wrong-flash', false);
-    void el.node()?.getBoundingClientRect();
-    el.classed('wrong-flash', true);
-    setTimeout(() => el.classed('wrong-flash', false), 750);
+    if (!feature) return;
+    wrongFlashAnim = {
+      id: feature.id,
+      startMs: performance.now(),
+      durationMs: 360,
+      iterations: 2,
+    };
+    requestRender();
   }
 
   function setBordersVisible(visible) {
-    bordersLayer.style('opacity', visible ? 1 : 0);
+    const next = Boolean(visible);
+    if (bordersVisible !== next) {
+      bordersVisible = next;
+      requestRender();
+    }
   }
 
   function upgradeToHighResAtlas() {
@@ -792,11 +1351,11 @@ export function createMapView({
         const { default: world50 } = await import('world-atlas/countries-50m.json');
         land50Data = topojson.feature(world50, world50.objects.land);
         borders50Data = topojson.mesh(world50, world50.objects.countries, (a, b) => a !== b);
-
-        if (landPathEl) landPathEl.datum(land50Data).attr('d', geoPath);
-        if (bordersPathEl) bordersPathEl.datum(borders50Data).attr('d', geoPath);
-        dom.svg.attr('data-atlas-res', '50m');
+        land50Path = new Path2D(geoPath(land50Data) || '');
+        borders50Path = new Path2D(geoPath(borders50Data) || '');
+        setAtlasAttr('50m');
         highResLoaded = true;
+        requestRender();
       } catch (err) {
         highResPromise = null;
         console.warn('50m world atlas upgrade skipped; staying on 110m:', err);
@@ -808,14 +1367,14 @@ export function createMapView({
   async function setAtlasRes(res) {
     if (res === '50m') {
       await upgradeToHighResAtlas();
-      if (land50Data && landPathEl) landPathEl.datum(land50Data).attr('d', geoPath);
-      if (borders50Data && bordersPathEl) bordersPathEl.datum(borders50Data).attr('d', geoPath);
-      if (land50Data) dom.svg.attr('data-atlas-res', '50m');
+      if (land50Path) {
+        setAtlasAttr('50m');
+        requestRender();
+      }
       return;
     }
-    if (land110Data && landPathEl) landPathEl.datum(land110Data).attr('d', geoPath);
-    if (borders110Data && bordersPathEl) bordersPathEl.datum(borders110Data).attr('d', geoPath);
-    dom.svg.attr('data-atlas-res', '110m');
+    setAtlasAttr('110m');
+    requestRender();
   }
 
   async function init() {
@@ -823,21 +1382,16 @@ export function createMapView({
       const { default: world110 } = await import('world-atlas/countries-110m.json');
       land110Data = topojson.feature(world110, world110.objects.land);
       borders110Data = topojson.mesh(world110, world110.objects.countries, (a, b) => a !== b);
+      land110Path = new Path2D(geoPath(land110Data) || '');
+      borders110Path = new Path2D(geoPath(borders110Data) || '');
+      setAtlasAttr('110m');
 
-      landPathEl = landLayer.append('path').datum(land110Data).attr('class', 'land').attr('d', geoPath);
-      bordersPathEl = bordersLayer
-        .append('path')
-        .datum(borders110Data)
-        .attr('class', 'country-borders')
-        .attr('d', geoPath);
-      dom.svg.attr('data-atlas-res', '110m');
-
-      setBordersVisible(getEffectiveRules(state).showBorders);
+      bordersVisible = Boolean(getEffectiveRules(state).showBorders);
+      syncViewportFit(false);
       renderAllFeatures();
+      drawFrame();
       dom.loadingOverlay.classList.add('is-hidden');
 
-      // On desktop, progressively upgrade coastlines & borders to 50m on idle.
-      // On coarse-pointer phones, stay on lightweight 110m at world overview and lazily upgrade at zoom >= 2.2.
       if (!isCoarsePointer()) {
         if (typeof window.requestIdleCallback === 'function') {
           window.requestIdleCallback(() => {
@@ -860,25 +1414,30 @@ export function createMapView({
 
   function getPerfHooks() {
     return {
+      renderer: 'canvas-2d',
       setAtlasRes,
-      getAtlasRes: () => dom.svg.attr('data-atlas-res') || '110m',
+      getAtlasRes: () => activeAtlasRes,
       upgradeToHighResAtlas,
-      setRawTransform(x, y, k) {
-        if (mapGroupNode) {
-          mapGroupNode.setAttribute('transform', `translate(${x},${y}) scale(${k})`);
-        } else {
-          mapGroup.attr('transform', d3.zoomIdentity.translate(x, y).scale(k));
-        }
+      setPerfFlags(next = {}) {
+        Object.assign(perfFlags, next);
+        requestRender();
+      },
+      setRawTransform(vx, vy, k) {
+        if (!viewportFit.ready) syncViewportFit(false);
+        currentTransform = viewBoxToScreen(vx, vy, k);
         state.currentZoomK = k;
-        if (Math.abs(k - lastMarkerK) / Math.max(1, lastMarkerK) >= 0.08) {
-          lastMarkerK = k;
-          updateMarkerScales(k);
-        }
+        drawFrame();
       },
       syncZoomEnd() {
-        dom.svg.call(zoom.transform, d3.zoomIdentity);
-        state.currentZoomK = 1;
-        updateZoomDependentStyles();
+        suppressZoomEvents = true;
+        try {
+          currentTransform = d3.zoomIdentity;
+          state.currentZoomK = 1;
+          canvasSel.call(zoom.transform, d3.zoomIdentity);
+        } finally {
+          suppressZoomEvents = false;
+        }
+        drawFrame();
       },
       getGeoContext() {
         return {

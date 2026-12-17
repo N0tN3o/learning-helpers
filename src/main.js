@@ -1012,7 +1012,7 @@ function bindEvents() {
   });
 
   document.addEventListener('pointerdown', (e) => {
-    if (e.target.closest('#map-svg')) {
+    if (e.target.closest('#map-svg, #map-canvas')) {
       hud.closeSkippedPopover();
       hud.closeGiveUpPopover();
       hud.closeOpacityPopover();

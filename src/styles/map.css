@@ -32,7 +32,23 @@
   }
 }
 
-/* ==================== MAP SVG CANVAS ==================== */
+/* ==================== MAP SVG / CANVAS ==================== */
+.map-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  background-color: var(--ocean-bg);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  display: block;
+}
+
+.map-canvas:active {
+  cursor: grabbing;
+}
+
 #map-svg {
   --map-land-w: 0.65px;
   --map-border-w: 0.48px;
