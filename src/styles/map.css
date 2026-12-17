@@ -52,10 +52,6 @@
   cursor: grabbing;
 }
 
-#map-svg.is-interacting #map-zoom-layer {
-  will-change: transform;
-}
-
 #map-svg.is-interacting .feature-region,
 #map-svg.is-interacting .feature-line,
 #map-svg.is-interacting .feature-marker-group,

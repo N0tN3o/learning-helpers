@@ -88,6 +88,7 @@ export function createMapView({
   ensureHatchPatterns(currentPack);
 
   const mapGroup = dom.svg.append('g').attr('id', 'map-zoom-layer');
+  const mapGroupNode = mapGroup.node();
 
   // Base map layers
   const graticuleLayer = mapGroup.append('g').attr('id', 'layer-graticule');
@@ -108,9 +109,9 @@ export function createMapView({
 
   let highResLoaded = false;
   let highResPromise = null;
-  let lastStyledK = 1;
-  let pendingTransform = null;
-  let zoomRafId = null;
+  let highResIdleTimer = null;
+  let markerNodes = [];
+  let lastMarkerK = 1;
   let interactEndTimer = null;
 
   function isCoarsePointer() {
@@ -133,12 +134,26 @@ export function createMapView({
     });
   }
 
-  function updateZoomDependentStyles(force = false) {
-    const k = state.currentZoomK;
-    if (!force && Math.abs(k - lastStyledK) / Math.max(1, lastStyledK) < 0.04) {
-      return;
+  function updateMarkerScales(k) {
+    const invScaleStr = (1 / Math.pow(k, 0.72)).toFixed(4);
+    for (let i = 0; i < markerNodes.length; i++) {
+      const el = markerNodes[i];
+      const d = el.__data__;
+      if (!d) continue;
+      let px = d._px;
+      let py = d._py;
+      if (px === undefined || py === undefined) {
+        [px, py] = projection(d.coords);
+        d._px = px;
+        d._py = py;
+      }
+      el.setAttribute('transform', `translate(${px}, ${py}) scale(${invScaleStr})`);
     }
-    lastStyledK = k;
+  }
+
+  function updateZoomDependentStyles() {
+    const k = state.currentZoomK;
+    lastMarkerK = k;
 
     const coarse = isCoarsePointer();
     const svgNode = dom.svg.node();
@@ -156,19 +171,7 @@ export function createMapView({
 
     // Grow point markers gently with zoom so volcanoes & lakes stay clear and tappable at max zoom
     // while keeping tight pairs (e.g. Mauna Loa / Mauna Kea) separable
-    const invScale = 1 / Math.pow(k, 0.72);
-    const invScaleStr = invScale.toFixed(4);
-
-    featuresRoot.selectAll('.feature-marker-group').each(function (d) {
-      let px = d._px;
-      let py = d._py;
-      if (px === undefined || py === undefined) {
-        [px, py] = projection(d.coords);
-        d._px = px;
-        d._py = py;
-      }
-      this.setAttribute('transform', `translate(${px}, ${py}) scale(${invScaleStr})`);
-    });
+    updateMarkerScales(k);
 
     if (coarse) {
       const markerHitR = Math.max(8.5, 13.5 - Math.max(0, k - 2) * 0.8);
@@ -176,21 +179,15 @@ export function createMapView({
     }
   }
 
-  function flushZoomFrame() {
-    zoomRafId = null;
-    if (!pendingTransform) return;
-    const tr = pendingTransform;
-    pendingTransform = null;
-
-    mapGroup.attr('transform', tr);
-    const prevK = state.currentZoomK;
-    state.currentZoomK = tr.k;
-    if (tr.k !== prevK) {
-      updateZoomDependentStyles(false);
-      if (tr.k >= 2.2) {
+  function scheduleHighResUpgrade() {
+    if (highResLoaded || highResPromise) return;
+    clearTimeout(highResIdleTimer);
+    highResIdleTimer = setTimeout(() => {
+      highResIdleTimer = null;
+      if (!dom.svg.classed('is-interacting')) {
         upgradeToHighResAtlas();
       }
-    }
+    }, 150);
   }
 
   const zoom = d3
@@ -202,30 +199,36 @@ export function createMapView({
     ])
     .on('start', () => {
       clearTimeout(interactEndTimer);
+      clearTimeout(highResIdleTimer);
+      highResIdleTimer = null;
       dom.svg.classed('is-interacting', true);
       onFeatureHover(null, null, false);
     })
     .on('zoom', (event) => {
-      pendingTransform = event.transform;
+      const tr = event.transform;
+      if (mapGroupNode) {
+        mapGroupNode.setAttribute('transform', tr.toString());
+      } else {
+        mapGroup.attr('transform', tr);
+      }
+      const k = tr.k;
+      state.currentZoomK = k;
       if (event.sourceEvent) {
         setActiveZoomPill(null);
       }
-      if (!zoomRafId) {
-        zoomRafId = requestAnimationFrame(flushZoomFrame);
+      if (Math.abs(k - lastMarkerK) / Math.max(1, lastMarkerK) >= 0.08) {
+        lastMarkerK = k;
+        updateMarkerScales(k);
       }
     })
     .on('end', () => {
-      if (zoomRafId) {
-        cancelAnimationFrame(zoomRafId);
-        flushZoomFrame();
-      }
-      updateZoomDependentStyles(true);
-      if (state.currentZoomK >= 2.2) {
-        upgradeToHighResAtlas();
-      }
+      updateZoomDependentStyles();
       clearTimeout(interactEndTimer);
       interactEndTimer = setTimeout(() => {
         dom.svg.classed('is-interacting', false);
+        if (state.currentZoomK >= 2.2 && !highResLoaded) {
+          scheduleHighResUpgrade();
+        }
       }, 90);
     });
 
@@ -742,8 +745,9 @@ export function createMapView({
       if (points.length > 0) renderPointFeatures(layer, points, catId);
     });
 
+    markerNodes = featuresRoot.selectAll('.feature-marker-group').nodes();
     updateFeatureVisuals();
-    updateZoomDependentStyles(true);
+    updateZoomDependentStyles();
   }
 
   function setPack(newPack) {
