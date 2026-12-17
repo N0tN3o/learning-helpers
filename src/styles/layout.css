@@ -5,6 +5,7 @@
   box-shadow: var(--shadow-sm);
   z-index: var(--z-header);
   flex-shrink: 0;
+  contain: layout style;
 }
 
 .header-main {
@@ -96,6 +97,7 @@
   transform: translateX(-100%);
   visibility: hidden;
   transition: transform 0.28s ease, visibility 0s linear 0.28s;
+  will-change: transform;
   box-shadow: var(--shadow-xl);
 }
 
@@ -238,6 +240,7 @@
   overflow: hidden;
   min-height: 0;
   user-select: none;
+  contain: layout paint style;
 }
 
 /* ==================== BOTTOM LEGEND FOOTER ==================== */
@@ -348,6 +351,7 @@
     transform: none;
     visibility: visible;
     transition: none;
+    will-change: auto;
     box-shadow: none;
     flex-shrink: 0;
   }

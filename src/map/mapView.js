@@ -106,6 +106,13 @@ export function createMapView({
     .attr('class', 'graticule')
     .attr('d', geoPath);
 
+  let highResLoaded = false;
+  let highResPromise = null;
+  let lastStyledK = 1;
+  let pendingTransform = null;
+  let zoomRafId = null;
+  let interactEndTimer = null;
+
   function isCoarsePointer() {
     return (
       typeof window !== 'undefined' &&
@@ -126,35 +133,64 @@ export function createMapView({
     });
   }
 
-  function updateZoomDependentStyles() {
+  function updateZoomDependentStyles(force = false) {
     const k = state.currentZoomK;
+    if (!force && Math.abs(k - lastStyledK) / Math.max(1, lastStyledK) < 0.04) {
+      return;
+    }
+    lastStyledK = k;
+
+    const coarse = isCoarsePointer();
+    const svgNode = dom.svg.node();
+    if (svgNode) {
+      const s = svgNode.style;
+      s.setProperty('--map-land-w', `${Math.max(0.06, 0.65 / k).toFixed(3)}px`);
+      s.setProperty('--map-border-w', `${Math.max(0.05, 0.48 / k).toFixed(3)}px`);
+      s.setProperty('--map-region-w', `${Math.max(0.45, 1.25 / Math.pow(k, 0.65)).toFixed(3)}px`);
+      s.setProperty('--map-line-w', `${Math.max(0.75, 2.6 / Math.pow(k, 0.68)).toFixed(3)}px`);
+      s.setProperty(
+        '--map-line-hit-w',
+        `${Math.max(coarse ? 5.5 : 3.5, (coarse ? 18 : 12) / Math.pow(k, 0.78)).toFixed(2)}px`
+      );
+    }
+
     // Grow point markers gently with zoom so volcanoes & lakes stay clear and tappable at max zoom
     // while keeping tight pairs (e.g. Mauna Loa / Mauna Kea) separable
     const invScale = 1 / Math.pow(k, 0.72);
-    const coarse = isCoarsePointer();
+    const invScaleStr = invScale.toFixed(4);
 
     featuresRoot.selectAll('.feature-marker-group').each(function (d) {
-      const [px, py] = projection(d.coords);
-      d3.select(this).attr('transform', `translate(${px}, ${py}) scale(${invScale})`);
+      let px = d._px;
+      let py = d._py;
+      if (px === undefined || py === undefined) {
+        [px, py] = projection(d.coords);
+        d._px = px;
+        d._py = py;
+      }
+      this.setAttribute('transform', `translate(${px}, ${py}) scale(${invScaleStr})`);
     });
 
-    const markerHitR = coarse ? Math.max(8.5, 13.5 - Math.max(0, k - 2) * 0.8) : 8.5;
-    featuresRoot.selectAll('.feature-marker-hit').attr('r', markerHitR);
+    if (coarse) {
+      const markerHitR = Math.max(8.5, 13.5 - Math.max(0, k - 2) * 0.8);
+      featuresRoot.selectAll('.feature-marker-hit').attr('r', markerHitR.toFixed(2));
+    }
+  }
 
-    featuresRoot
-      .selectAll('.feature-region')
-      .style('stroke-width', `${Math.max(0.45, 1.25 / Math.pow(k, 0.65))}px`);
+  function flushZoomFrame() {
+    zoomRafId = null;
+    if (!pendingTransform) return;
+    const tr = pendingTransform;
+    pendingTransform = null;
 
-    featuresRoot
-      .selectAll('.feature-line')
-      .style('stroke-width', `${Math.max(0.75, 2.6 / Math.pow(k, 0.68))}px`);
-
-    featuresRoot
-      .selectAll('.feature-line-hit')
-      .style(
-        'stroke-width',
-        `${Math.max(coarse ? 5.5 : 3.5, (coarse ? 18 : 12) / Math.pow(k, 0.78))}px`
-      );
+    mapGroup.attr('transform', tr);
+    const prevK = state.currentZoomK;
+    state.currentZoomK = tr.k;
+    if (tr.k !== prevK) {
+      updateZoomDependentStyles(false);
+      if (tr.k >= 2.2) {
+        upgradeToHighResAtlas();
+      }
+    }
   }
 
   const zoom = d3
@@ -165,18 +201,32 @@ export function createMapView({
       [MAP_WIDTH + 150, MAP_HEIGHT + 150],
     ])
     .on('start', () => {
+      clearTimeout(interactEndTimer);
+      dom.svg.classed('is-interacting', true);
       onFeatureHover(null, null, false);
     })
     .on('zoom', (event) => {
-      mapGroup.attr('transform', event.transform);
-      const zoomChanged = event.transform.k !== state.currentZoomK;
-      state.currentZoomK = event.transform.k;
+      pendingTransform = event.transform;
       if (event.sourceEvent) {
         setActiveZoomPill(null);
       }
-      if (zoomChanged) {
-        updateZoomDependentStyles();
+      if (!zoomRafId) {
+        zoomRafId = requestAnimationFrame(flushZoomFrame);
       }
+    })
+    .on('end', () => {
+      if (zoomRafId) {
+        cancelAnimationFrame(zoomRafId);
+        flushZoomFrame();
+      }
+      updateZoomDependentStyles(true);
+      if (state.currentZoomK >= 2.2) {
+        upgradeToHighResAtlas();
+      }
+      clearTimeout(interactEndTimer);
+      interactEndTimer = setTimeout(() => {
+        dom.svg.classed('is-interacting', false);
+      }, 90);
     });
 
   // Disable double-click zoom so rapid quiz clicks don't jump the viewport
@@ -308,67 +358,74 @@ export function createMapView({
     );
   }
 
-  function getFeatureFill(f) {
+  function buildVisualCtx() {
     const opts = getPaletteOpts();
-    const status = getStatusColors(opts);
-    if (isReverseTarget(f)) return status.reverseFill;
-    if (isExamMissed(f)) return status.missedFill;
-    if (isQuizLikeMode(state) && state.foundIds.has(f.id)) return status.foundFill;
-    const rules = getEffectiveRules(state);
-    if (rules.uniformColor) {
-      if (state.theme === 'dark') {
+    const isQuiz = isQuizLikeMode(state);
+    return {
+      opts,
+      status: getStatusColors(opts),
+      rules: getEffectiveRules(state),
+      sliderT: getNormalizedSliderT(),
+      isQuiz,
+      reverseActive: isQuiz && isReverseMode(state),
+      isDark: state.theme === 'dark',
+    };
+  }
+
+  function getFeatureFill(f, ctx = buildVisualCtx()) {
+    if (isReverseTarget(f)) return ctx.status.reverseFill;
+    if (isExamMissed(f)) return ctx.status.missedFill;
+    if (ctx.isQuiz && state.foundIds.has(f.id)) return ctx.status.foundFill;
+    if (ctx.rules.uniformColor) {
+      if (ctx.isDark) {
         return f.type === 'point' ? '#cbd5e1' : '#94a3b8';
       }
       return f.type === 'point' ? '#475569' : '#64748b';
     }
     const cat = currentPack.categories[f.cat];
     if (cat?.pattern === 'hatch') return `url(#hatch-${cat.id})`;
-    return getCategoryColors(currentPack, f.cat, f.subcat, opts).color;
+    return getCategoryColors(currentPack, f.cat, f.subcat, ctx.opts).color;
   }
 
-  function getFeatureStroke(f, isHovered = false) {
-    const opts = getPaletteOpts();
-    const status = getStatusColors(opts);
+  function getFeatureStroke(f, isHovered = false, ctx = buildVisualCtx()) {
     if (isReverseTarget(f)) {
-      return f.type === 'point' ? '#ffffff' : status.reverseStroke;
+      return f.type === 'point' ? '#ffffff' : ctx.status.reverseStroke;
     }
     if (isExamMissed(f)) {
-      return f.type === 'point' ? '#ffffff' : status.missedStroke;
+      return f.type === 'point' ? '#ffffff' : ctx.status.missedStroke;
     }
-    if (isQuizLikeMode(state) && state.foundIds.has(f.id)) {
-      return f.type === 'point' ? '#ffffff' : status.foundStroke;
+    if (ctx.isQuiz && state.foundIds.has(f.id)) {
+      return f.type === 'point' ? '#ffffff' : ctx.status.foundStroke;
     }
     if (f.type === 'point') return '#ffffff';
-    const rules = getEffectiveRules(state);
     if (f.type === 'line') {
-      if (isHovered) return state.theme === 'dark' ? '#f8fafc' : '#0f172a';
-      return rules.uniformColor
-        ? state.theme === 'dark'
+      if (isHovered) return ctx.isDark ? '#f8fafc' : '#0f172a';
+      return ctx.rules.uniformColor
+        ? ctx.isDark
           ? '#cbd5e1'
           : '#64748b'
-        : getCategoryColors(currentPack, f.cat, f.subcat, opts).color;
+        : getCategoryColors(currentPack, f.cat, f.subcat, ctx.opts).color;
     }
-    if (isHovered) return state.theme === 'dark' ? '#f8fafc' : '#1e293b';
-    if (rules.uniformColor) return state.theme === 'dark' ? '#cbd5e1' : '#334155';
-    return getCategoryColors(currentPack, f.cat, f.subcat, opts).stroke;
+    if (isHovered) return ctx.isDark ? '#f8fafc' : '#1e293b';
+    if (ctx.rules.uniformColor) return ctx.isDark ? '#cbd5e1' : '#334155';
+    return getCategoryColors(currentPack, f.cat, f.subcat, ctx.opts).stroke;
   }
 
-  function getFeatureStrokeOpacity(f, isHovered = false) {
+  function getFeatureStrokeOpacity(f, isHovered = false, ctx = buildVisualCtx()) {
     if (f.type === 'point') return 1;
     if (isReverseTarget(f)) return 1;
     if (f.type === 'line') {
       if (isHovered) return 1;
-      return 0.48 + getNormalizedSliderT() * 0.52;
+      return 0.48 + ctx.sliderT * 0.52;
     }
     if (isHovered) return 0.96;
-    const rules = getEffectiveRules(state);
-    const baseOpacity = rules.uniformColor
+    const baseOpacity = ctx.rules.uniformColor
       ? 0.68
       : (currentPack.categories[f.cat]?.strokeOpacity ?? 0.65);
-    return state.theme === 'dark' ? Math.max(0.82, baseOpacity) : baseOpacity;
+    return ctx.isDark ? Math.max(0.82, baseOpacity) : baseOpacity;
   }
 
-  function getFeatureOpacity(f, isHovered = false) {
+  function getFeatureOpacity(f, isHovered = false, ctx = buildVisualCtx()) {
     if (isReverseTarget(f)) {
       return f.type === 'point' ? 1 : 0.72;
     }
@@ -376,14 +433,13 @@ export function createMapView({
       return f.type === 'point' ? 0.96 : isHovered ? 0.68 : 0.54;
     }
     if (f.type === 'point') {
-      if (isQuizLikeMode(state) && state.foundIds.has(f.id)) return 0.94;
+      if (ctx.isQuiz && state.foundIds.has(f.id)) return 0.94;
       if (isHovered) return 1.0;
-      return 0.54 + getNormalizedSliderT() * 0.46;
+      return 0.54 + ctx.sliderT * 0.46;
     }
-    if (isQuizLikeMode(state) && state.foundIds.has(f.id)) return isHovered ? 0.68 : 0.52;
+    if (ctx.isQuiz && state.foundIds.has(f.id)) return isHovered ? 0.68 : 0.52;
 
-    const rules = getEffectiveRules(state);
-    const catScale = rules.uniformColor ? 1 : (currentPack.categories[f.cat]?.opacityScale ?? 1);
+    const catScale = ctx.rules.uniformColor ? 1 : (currentPack.categories[f.cat]?.opacityScale ?? 1);
     let base = state.baseOpacity * catScale;
     if (isHovered) base += 0.18;
     return Math.min(0.92, Math.max(0.1, base));
@@ -396,9 +452,12 @@ export function createMapView({
 
   function updateFeatureVisuals() {
     const dimUnmatched = state.focusMode && isSubsetFilterActive(state);
-    const rules = getEffectiveRules(state);
-    const isQuiz = isQuizLikeMode(state);
-    const reverseActive = isQuiz && isReverseMode(state);
+    const ctx = buildVisualCtx();
+    const { rules, isQuiz, reverseActive } = ctx;
+    const hintTargetId =
+      isQuiz && !reverseActive && rules.allowHint && state.hintActive && state.currentTarget
+        ? state.currentTarget.id
+        : null;
 
     dom.svg.classed('is-reverse-mode', reverseActive);
     setBordersVisible(rules.showBorders);
@@ -410,21 +469,12 @@ export function createMapView({
       .classed('exam-missed', (d) => isExamMissed(d))
       .classed('practice-skipped', (d) => isRoundSkipped(d))
       .classed('reverse-target', (d) => isReverseTarget(d))
-      .classed(
-        'hint-pulse',
-        (d) =>
-          isQuiz &&
-          !reverseActive &&
-          rules.allowHint &&
-          state.hintActive &&
-          state.currentTarget &&
-          state.currentTarget.id === d.id
-      )
+      .classed('hint-pulse', (d) => hintTargetId === d.id)
       .classed('study-selected', (d) => state.mode === 'study' && state.selectedStudyId === d.id)
-      .attr('fill', (d) => getFeatureFill(d))
-      .attr('fill-opacity', (d) => getFeatureOpacity(d, state.hoveredId === d.id))
-      .attr('stroke', (d) => getFeatureStroke(d, state.hoveredId === d.id))
-      .attr('stroke-opacity', (d) => getFeatureStrokeOpacity(d, state.hoveredId === d.id))
+      .attr('fill', (d) => getFeatureFill(d, ctx))
+      .attr('fill-opacity', (d) => getFeatureOpacity(d, state.hoveredId === d.id, ctx))
+      .attr('stroke', (d) => getFeatureStroke(d, state.hoveredId === d.id, ctx))
+      .attr('stroke-opacity', (d) => getFeatureStrokeOpacity(d, state.hoveredId === d.id, ctx))
       .attr('stroke-dasharray', (d) => getRegionDashArray(d, rules));
 
     featuresRoot.selectAll('.feature-line-group').each(function (d) {
@@ -434,13 +484,7 @@ export function createMapView({
       const isFound = isQuiz && state.foundIds.has(d.id) && !isRev;
       const isMissed = isExamMissed(d);
       const isSkipped = isRoundSkipped(d);
-      const isHint =
-        isQuiz &&
-        !reverseActive &&
-        rules.allowHint &&
-        state.hintActive &&
-        state.currentTarget &&
-        state.currentTarget.id === d.id;
+      const isHint = hintTargetId === d.id;
       const isStudySel = state.mode === 'study' && state.selectedStudyId === d.id;
       const isHovered = state.hoveredId === d.id && !isDim;
 
@@ -453,10 +497,12 @@ export function createMapView({
         .classed('reverse-target-line', isRev)
         .classed('hint-pulse-line', isHint)
         .classed('study-selected-line', isStudySel)
-        .attr('stroke', getFeatureStroke(d, isHovered))
+        .attr('stroke', getFeatureStroke(d, isHovered, ctx))
         .attr(
           'stroke-opacity',
-          isRev || isFound || isMissed || isSkipped ? 0.98 : getFeatureStrokeOpacity(d, isHovered)
+          isRev || isFound || isMissed || isSkipped
+            ? 0.98
+            : getFeatureStrokeOpacity(d, isHovered, ctx)
         );
     });
 
@@ -467,13 +513,7 @@ export function createMapView({
       const isFound = isQuiz && state.foundIds.has(d.id) && !isRev;
       const isMissed = isExamMissed(d);
       const isSkipped = isRoundSkipped(d);
-      const isHint =
-        isQuiz &&
-        !reverseActive &&
-        rules.allowHint &&
-        state.hintActive &&
-        state.currentTarget &&
-        state.currentTarget.id === d.id;
+      const isHint = hintTargetId === d.id;
       const isStudySel = state.mode === 'study' && state.selectedStudyId === d.id;
       const isHovered = state.hoveredId === d.id && !isDim;
 
@@ -485,8 +525,8 @@ export function createMapView({
         .classed('reverse-target', isRev)
         .classed('hint-pulse', isHint)
         .classed('study-selected', isStudySel)
-        .attr('fill', getFeatureFill(d))
-        .attr('fill-opacity', isRev ? 1 : isFound ? 0.94 : getFeatureOpacity(d, isHovered))
+        .attr('fill', getFeatureFill(d, ctx))
+        .attr('fill-opacity', isRev ? 1 : isFound ? 0.94 : getFeatureOpacity(d, isHovered, ctx))
         .attr('stroke', isHint ? '#86198f' : '#ffffff');
     });
   }
@@ -516,6 +556,7 @@ export function createMapView({
         onFeatureClick(d, event);
       })
       .on('mouseenter', function (event, d) {
+        if (isCoarsePointer()) return;
         state.hoveredId = d.id;
         d3.select(this)
           .attr('fill-opacity', getFeatureOpacity(d, true))
@@ -523,8 +564,12 @@ export function createMapView({
           .attr('stroke-opacity', getFeatureStrokeOpacity(d, true));
         onFeatureHover(d, event, true);
       })
-      .on('mousemove', (event) => onTooltipMove(event))
+      .on('mousemove', (event) => {
+        if (isCoarsePointer()) return;
+        onTooltipMove(event);
+      })
       .on('mouseleave', function (_event, d) {
+        if (isCoarsePointer()) return;
         state.hoveredId = null;
         d3.select(this)
           .attr('fill-opacity', getFeatureOpacity(d, false))
@@ -548,6 +593,7 @@ export function createMapView({
         onFeatureClick(d, event);
       })
       .on('mouseenter', function (event, d) {
+        if (isCoarsePointer()) return;
         state.hoveredId = d.id;
         d3.select(this)
           .select('.feature-line')
@@ -556,8 +602,12 @@ export function createMapView({
           .attr('stroke-opacity', getFeatureStrokeOpacity(d, true));
         onFeatureHover(d, event, true);
       })
-      .on('mousemove', (event) => onTooltipMove(event))
+      .on('mousemove', (event) => {
+        if (isCoarsePointer()) return;
+        onTooltipMove(event);
+      })
       .on('mouseleave', function (_event, d) {
+        if (isCoarsePointer()) return;
         state.hoveredId = null;
         d3.select(this)
           .select('.feature-line')
@@ -582,6 +632,11 @@ export function createMapView({
 
   function renderPointFeatures(layer, points, catId) {
     const markerShape = currentPack.categories[catId]?.markerShape || 'triangle';
+    for (const pt of points) {
+      const [px, py] = projection(pt.coords);
+      pt._px = px;
+      pt._py = py;
+    }
     const groups = layer
       .selectAll('g.feature-marker-group')
       .data(points, (d) => d.id)
@@ -594,14 +649,19 @@ export function createMapView({
         onFeatureClick(d, event);
       })
       .on('mouseenter', function (event, d) {
+        if (isCoarsePointer()) return;
         state.hoveredId = d.id;
         d3.select(this)
           .select('.feature-marker-shape')
           .attr('fill-opacity', getFeatureOpacity(d, true));
         onFeatureHover(d, event, true);
       })
-      .on('mousemove', (event) => onTooltipMove(event))
+      .on('mousemove', (event) => {
+        if (isCoarsePointer()) return;
+        onTooltipMove(event);
+      })
       .on('mouseleave', function (_event, d) {
+        if (isCoarsePointer()) return;
         state.hoveredId = null;
         const isFound = isQuizLikeMode(state) && state.foundIds.has(d.id);
         d3.select(this)
@@ -683,7 +743,7 @@ export function createMapView({
     });
 
     updateFeatureVisuals();
-    updateZoomDependentStyles();
+    updateZoomDependentStyles(true);
   }
 
   function setPack(newPack) {
@@ -716,18 +776,25 @@ export function createMapView({
     bordersLayer.style('opacity', visible ? 1 : 0);
   }
 
-  async function upgradeToHighResAtlas() {
-    try {
-      const { default: world50 } = await import('world-atlas/countries-50m.json');
-      const land50 = topojson.feature(world50, world50.objects.land);
-      const borders50 = topojson.mesh(world50, world50.objects.countries, (a, b) => a !== b);
+  function upgradeToHighResAtlas() {
+    if (highResLoaded) return Promise.resolve();
+    if (highResPromise) return highResPromise;
+    highResPromise = (async () => {
+      try {
+        const { default: world50 } = await import('world-atlas/countries-50m.json');
+        const land50 = topojson.feature(world50, world50.objects.land);
+        const borders50 = topojson.mesh(world50, world50.objects.countries, (a, b) => a !== b);
 
-      if (landPathEl) landPathEl.datum(land50).attr('d', geoPath);
-      if (bordersPathEl) bordersPathEl.datum(borders50).attr('d', geoPath);
-      dom.svg.attr('data-atlas-res', '50m');
-    } catch (err) {
-      console.warn('50m world atlas upgrade skipped; staying on 110m:', err);
-    }
+        if (landPathEl) landPathEl.datum(land50).attr('d', geoPath);
+        if (bordersPathEl) bordersPathEl.datum(borders50).attr('d', geoPath);
+        dom.svg.attr('data-atlas-res', '50m');
+        highResLoaded = true;
+      } catch (err) {
+        highResPromise = null;
+        console.warn('50m world atlas upgrade skipped; staying on 110m:', err);
+      }
+    })();
+    return highResPromise;
   }
 
   async function init() {
@@ -748,15 +815,18 @@ export function createMapView({
       renderAllFeatures();
       dom.loadingOverlay.classList.add('is-hidden');
 
-      // Progressively upgrade coastlines & borders to crisp 50m resolution after first paint
-      if (typeof window.requestIdleCallback === 'function') {
-        window.requestIdleCallback(() => {
-          upgradeToHighResAtlas();
-        }, { timeout: 600 });
-      } else {
-        setTimeout(() => {
-          upgradeToHighResAtlas();
-        }, 60);
+      // On desktop, progressively upgrade coastlines & borders to 50m on idle.
+      // On coarse-pointer phones, stay on lightweight 110m at world overview and lazily upgrade at zoom >= 2.2.
+      if (!isCoarsePointer()) {
+        if (typeof window.requestIdleCallback === 'function') {
+          window.requestIdleCallback(() => {
+            upgradeToHighResAtlas();
+          }, { timeout: 600 });
+        } else {
+          setTimeout(() => {
+            upgradeToHighResAtlas();
+          }, 60);
+        }
       }
 
       return true;
