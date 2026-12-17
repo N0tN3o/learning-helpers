@@ -18,9 +18,28 @@ export function setLocale(code) {
   return false;
 }
 
+export function isTouchDevice() {
+  return (
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(pointer: coarse)').matches
+  );
+}
+
 export function t(key, params = {}) {
   const dict = LOCALES[currentLocale] || LOCALES.hu;
-  let template = dict[key];
+  let template;
+  if (isTouchDevice()) {
+    const touchKey = `${key}.touch`;
+    if (typeof dict[touchKey] === 'string') {
+      template = dict[touchKey];
+    } else if (typeof LOCALES.hu[touchKey] === 'string') {
+      template = LOCALES.hu[touchKey];
+    }
+  }
+  if (typeof template !== 'string') {
+    template = dict[key];
+  }
   if (typeof template !== 'string') {
     template = LOCALES.hu[key] ?? key;
   }
