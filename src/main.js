@@ -1378,6 +1378,12 @@ async function init() {
 
   bindEvents();
 
+  if (new URLSearchParams(window.location.search).has('perf')) {
+    import('./utils/perfLab.js').then(({ mountPerfLab }) => {
+      mountPerfLab({ dom, state, mapView });
+    });
+  }
+
   if (state.mode === 'exam') {
     quizEngine.prepareExamIdle();
     if (sharedDeckOnBoot) {

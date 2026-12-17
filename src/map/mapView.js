@@ -97,6 +97,10 @@ export function createMapView({
 
   let landPathEl = null;
   let bordersPathEl = null;
+  let land110Data = null;
+  let borders110Data = null;
+  let land50Data = null;
+  let borders50Data = null;
 
   // Dynamic pack-driven feature layers container
   const featuresRoot = mapGroup.append('g').attr('id', 'layer-features');
@@ -786,11 +790,11 @@ export function createMapView({
     highResPromise = (async () => {
       try {
         const { default: world50 } = await import('world-atlas/countries-50m.json');
-        const land50 = topojson.feature(world50, world50.objects.land);
-        const borders50 = topojson.mesh(world50, world50.objects.countries, (a, b) => a !== b);
+        land50Data = topojson.feature(world50, world50.objects.land);
+        borders50Data = topojson.mesh(world50, world50.objects.countries, (a, b) => a !== b);
 
-        if (landPathEl) landPathEl.datum(land50).attr('d', geoPath);
-        if (bordersPathEl) bordersPathEl.datum(borders50).attr('d', geoPath);
+        if (landPathEl) landPathEl.datum(land50Data).attr('d', geoPath);
+        if (bordersPathEl) bordersPathEl.datum(borders50Data).attr('d', geoPath);
         dom.svg.attr('data-atlas-res', '50m');
         highResLoaded = true;
       } catch (err) {
@@ -801,16 +805,29 @@ export function createMapView({
     return highResPromise;
   }
 
+  async function setAtlasRes(res) {
+    if (res === '50m') {
+      await upgradeToHighResAtlas();
+      if (land50Data && landPathEl) landPathEl.datum(land50Data).attr('d', geoPath);
+      if (borders50Data && bordersPathEl) bordersPathEl.datum(borders50Data).attr('d', geoPath);
+      if (land50Data) dom.svg.attr('data-atlas-res', '50m');
+      return;
+    }
+    if (land110Data && landPathEl) landPathEl.datum(land110Data).attr('d', geoPath);
+    if (borders110Data && bordersPathEl) bordersPathEl.datum(borders110Data).attr('d', geoPath);
+    dom.svg.attr('data-atlas-res', '110m');
+  }
+
   async function init() {
     try {
       const { default: world110 } = await import('world-atlas/countries-110m.json');
-      const land110 = topojson.feature(world110, world110.objects.land);
-      const borders110 = topojson.mesh(world110, world110.objects.countries, (a, b) => a !== b);
+      land110Data = topojson.feature(world110, world110.objects.land);
+      borders110Data = topojson.mesh(world110, world110.objects.countries, (a, b) => a !== b);
 
-      landPathEl = landLayer.append('path').datum(land110).attr('class', 'land').attr('d', geoPath);
+      landPathEl = landLayer.append('path').datum(land110Data).attr('class', 'land').attr('d', geoPath);
       bordersPathEl = bordersLayer
         .append('path')
-        .datum(borders110)
+        .datum(borders110Data)
         .attr('class', 'country-borders')
         .attr('d', geoPath);
       dom.svg.attr('data-atlas-res', '110m');
@@ -841,6 +858,43 @@ export function createMapView({
     }
   }
 
+  function getPerfHooks() {
+    return {
+      setAtlasRes,
+      getAtlasRes: () => dom.svg.attr('data-atlas-res') || '110m',
+      upgradeToHighResAtlas,
+      setRawTransform(x, y, k) {
+        if (mapGroupNode) {
+          mapGroupNode.setAttribute('transform', `translate(${x},${y}) scale(${k})`);
+        } else {
+          mapGroup.attr('transform', d3.zoomIdentity.translate(x, y).scale(k));
+        }
+        state.currentZoomK = k;
+        if (Math.abs(k - lastMarkerK) / Math.max(1, lastMarkerK) >= 0.08) {
+          lastMarkerK = k;
+          updateMarkerScales(k);
+        }
+      },
+      syncZoomEnd() {
+        dom.svg.call(zoom.transform, d3.zoomIdentity);
+        state.currentZoomK = 1;
+        updateZoomDependentStyles();
+      },
+      getGeoContext() {
+        return {
+          projection,
+          geoPath,
+          polygonLine,
+          openLine,
+          width: MAP_WIDTH,
+          height: MAP_HEIGHT,
+          getLand: (res) => (res === '50m' ? land50Data : land110Data),
+          getBorders: (res) => (res === '50m' ? borders50Data : borders110Data),
+        };
+      },
+    };
+  }
+
   return {
     init,
     setPack,
@@ -854,5 +908,6 @@ export function createMapView({
     zoomIn,
     zoomOut,
     zoomReset,
+    getPerfHooks,
   };
 }
