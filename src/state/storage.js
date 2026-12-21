@@ -2,6 +2,9 @@ import { isValidEducationLevel } from '../data/educationLevels.js';
 import {
   EXAM_TIERS,
   detectPracticeTier,
+  sanitizeExamFixedTimeSec,
+  sanitizeExamQuestionCount,
+  sanitizeExamTimerMode,
   sanitizePracticeRules,
 } from '../quiz/difficulty.js';
 
@@ -120,8 +123,17 @@ export function loadSettings(pack) {
     out.examTier = raw.examTier;
   }
 
-  if (typeof raw.examTimerEnabled === 'boolean') {
-    out.examTimerEnabled = raw.examTimerEnabled;
+  if (raw.examTimerMode !== undefined || typeof raw.examTimerEnabled === 'boolean') {
+    out.examTimerMode = sanitizeExamTimerMode(raw.examTimerMode, raw.examTimerEnabled);
+    out.examTimerEnabled = out.examTimerMode !== 'off';
+  }
+
+  if (raw.examQuestionCount !== undefined) {
+    out.examQuestionCount = sanitizeExamQuestionCount(raw.examQuestionCount);
+  }
+
+  if (raw.examFixedTimeSec !== undefined) {
+    out.examFixedTimeSec = sanitizeExamFixedTimeSec(raw.examFixedTimeSec);
   }
 
   for (const boolKey of ['focusMode', 'soundEnabled', 'smartOrder', 'colorblindMode']) {
@@ -149,7 +161,10 @@ export function saveSettings(state) {
     practiceTier: state.practiceTier,
     practiceRules: { ...state.practiceRules },
     examTier: state.examTier,
-    examTimerEnabled: state.examTimerEnabled,
+    examTimerMode: sanitizeExamTimerMode(state.examTimerMode, state.examTimerEnabled),
+    examTimerEnabled: sanitizeExamTimerMode(state.examTimerMode, state.examTimerEnabled) !== 'off',
+    examQuestionCount: sanitizeExamQuestionCount(state.examQuestionCount),
+    examFixedTimeSec: sanitizeExamFixedTimeSec(state.examFixedTimeSec),
     smartOrder: state.smartOrder,
     focusMode: state.focusMode,
     soundEnabled: state.soundEnabled,

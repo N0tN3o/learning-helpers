@@ -29,6 +29,7 @@ export const RELEASE_CONFIG = {
     'world-landforms-101': 'prod',
     'world-landforms-erettsegi': 'prod',
     'world-hydrography-20': 'prod',
+    'world-erettsegi-combined': 'prod',
   },
 };
 

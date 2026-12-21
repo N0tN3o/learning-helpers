@@ -7,10 +7,11 @@ import {
   matchFeatureAnswer,
 } from './answerMatcher.js';
 import {
-  computeExamTimeLimit,
   computeHungarianGrade,
   getEffectiveRules,
+  resolveExamTimeLimitSec,
 } from './difficulty.js';
+import { sampleExamPool } from './examSampler.js';
 import { buildSmartQueue } from './spacedRepetition.js';
 import {
   getFilteredFeatures,
@@ -630,13 +631,18 @@ export function createQuizEngine({
     mapView.updateFeatureVisuals();
   }
 
-  function startExam() {
+  function startExam(options = {}) {
     if (isExamRunning(state)) return false;
-    const pool = getFilteredFeatures(state);
-    if (pool.length === 0) {
+    const availablePool = getFilteredFeatures(state);
+    if (availablePool.length === 0) {
       hud.showToast('wrong', t('exam.setupEmpty'), '', 2400);
       return false;
     }
+
+    const sampledPool = sampleExamPool(
+      availablePool,
+      options.questionCount ?? state.examQuestionCount
+    );
 
     clearTimers();
     roundChoicesByTargetId.clear();
@@ -648,9 +654,13 @@ export function createQuizEngine({
     state.skippedSubsetMode = false;
     state.quizFiltersDirty = false;
     state.examStatus = 'running';
+    state.examActivePresetLabel =
+      typeof options.presetLabel === 'string' && options.presetLabel.trim()
+        ? options.presetLabel.trim()
+        : null;
 
-    state.roundPool = pool.slice();
-    state.queue = shuffle(pool);
+    state.roundPool = sampledPool.slice();
+    state.queue = sampledPool.slice();
     state.skippedQueue = [];
     state.skippedReviewGate = false;
     state.skippedReviewStarted = false;
@@ -666,9 +676,13 @@ export function createQuizEngine({
     state.streak = 0;
     state.maxStreak = 0;
 
-    state.examTimeLimitSec = state.examTimerEnabled
-      ? computeExamTimeLimit(pool.length, state.examTier)
-      : 0;
+    state.examTimeLimitSec = resolveExamTimeLimitSec({
+      itemCount: sampledPool.length,
+      tierId: state.examTier,
+      timerMode: state.examTimerMode,
+      timerEnabled: state.examTimerEnabled,
+      fixedTimeSec: state.examFixedTimeSec,
+    });
     state.examRemainingSec = state.examTimeLimitSec;
     state.examElapsedSec = 0;
     state.currentTarget = state.queue.shift() || null;

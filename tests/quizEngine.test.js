@@ -367,4 +367,44 @@ describe('quizEngine', () => {
     expect(freshState.foundIds.has(solved.id)).toBe(true);
     expect(freshState.currentTarget.id).toBe(activeAfterOne.id);
   });
+
+  it('supports sampled exams with fixed, untimed, and legacy timerEnabled:false settings', () => {
+    const sampledState = createState(FIXTURE_PACK, {
+      mode: 'exam',
+      questionType: 'find',
+      examTier: 'medium',
+      examQuestionCount: 3,
+      examTimerMode: 'fixed',
+      examFixedTimeSec: 1200,
+      soundEnabled: false,
+    });
+    const engine1 = createQuizEngine({ state: sampledState, ...createMocks() });
+    expect(engine1.startExam({ presetLabel: 'Érettségi I. feladatlap' })).toBe(true);
+    expect(sampledState.roundPool).toHaveLength(3);
+    expect(sampledState.examTimeLimitSec).toBe(1200);
+    expect(sampledState.examActivePresetLabel).toBe('Érettségi I. feladatlap');
+    engine1.abortExam(true);
+    expect(sampledState.examActivePresetLabel).toBeNull();
+
+    const untimedState = createState(FIXTURE_PACK, {
+      mode: 'exam',
+      examTimerMode: 'off',
+      soundEnabled: false,
+    });
+    const engine2 = createQuizEngine({ state: untimedState, ...createMocks() });
+    expect(engine2.startExam()).toBe(true);
+    expect(untimedState.examTimeLimitSec).toBe(0);
+    engine2.abortExam(true);
+
+    const legacyOffState = createState(FIXTURE_PACK, {
+      mode: 'exam',
+      examTimerEnabled: false,
+      soundEnabled: false,
+    });
+    const engine3 = createQuizEngine({ state: legacyOffState, ...createMocks() });
+    expect(engine3.startExam()).toBe(true);
+    expect(legacyOffState.examTimerMode).toBe('off');
+    expect(legacyOffState.examTimeLimitSec).toBe(0);
+    engine3.abortExam(true);
+  });
 });

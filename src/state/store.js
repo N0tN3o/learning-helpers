@@ -6,6 +6,9 @@ import {
   DEFAULT_PRACTICE_RULES,
   EXAM_TIERS,
   detectPracticeTier,
+  sanitizeExamFixedTimeSec,
+  sanitizeExamQuestionCount,
+  sanitizeExamTimerMode,
   sanitizePracticeRules,
 } from '../quiz/difficulty.js';
 import { computeLineLength, computePolygonArea } from '../utils/geo.js';
@@ -30,6 +33,9 @@ export const DEFAULT_SETTINGS = {
   practiceRules: { ...DEFAULT_PRACTICE_RULES },
   examTier: 'medium',
   examTimerEnabled: true,
+  examQuestionCount: 'all',
+  examTimerMode: 'auto',
+  examFixedTimeSec: 1200,
   smartOrder: false,
   focusMode: true,
   soundEnabled: true,
@@ -125,6 +131,13 @@ export function createState(pack, savedSettings = {}, savedProgress = null, init
   });
   const practiceTier = detectPracticeTier(practiceRules);
   const examTier = EXAM_TIERS[cleanSettings.examTier] ? cleanSettings.examTier : DEFAULT_SETTINGS.examTier;
+  const examQuestionCount = sanitizeExamQuestionCount(cleanSettings.examQuestionCount);
+  const examTimerMode = sanitizeExamTimerMode(
+    cleanSettings.examTimerMode,
+    cleanSettings.examTimerEnabled
+  );
+  const examFixedTimeSec = sanitizeExamFixedTimeSec(cleanSettings.examFixedTimeSec);
+  const examTimerEnabled = examTimerMode !== 'off';
   const mode = resolveMode(cleanSettings.mode);
   const questionType = resolveQuestionType(cleanSettings.questionType);
   const selectedLevel = activeDeck?.isShared
@@ -154,6 +167,10 @@ export function createState(pack, savedSettings = {}, savedProgress = null, init
     practiceRules,
     practiceTier,
     examTier,
+    examQuestionCount,
+    examTimerMode,
+    examFixedTimeSec,
+    examTimerEnabled,
 
     roundPool: [],
     queue: [],
@@ -186,6 +203,7 @@ export function createState(pack, savedSettings = {}, savedProgress = null, init
     examTimeLimitSec: 0,
     examRemainingSec: 0,
     examFinishedByTimeout: false,
+    examActivePresetLabel: null,
 
     itemStats: cloneItemStats(savedProgress?.itemStats),
     lifetime: {
@@ -208,6 +226,7 @@ export function resetExamRuntimeState(state) {
   state.examTimeLimitSec = 0;
   state.examRemainingSec = 0;
   state.examFinishedByTimeout = false;
+  state.examActivePresetLabel = null;
   state.pendingSpellcheck = null;
   state.skippedQueue = [];
   state.skippedReviewGate = false;

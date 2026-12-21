@@ -186,4 +186,26 @@ describe('deckService & storage', () => {
     expect(loadSettings(TEST_PACK).theme).toBe('dark');
     expect(loadSavedDecks(TEST_PACK.id, TEST_PACK)).toHaveLength(1);
   });
+
+  it('persists flexible exam settings and migrates legacy examTimerEnabled:false', () => {
+    const state = createState(TEST_PACK, {
+      examQuestionCount: 20,
+      examTimerMode: 'fixed',
+      examFixedTimeSec: 1200,
+    });
+    saveSettings(state);
+    const reloaded = loadSettings(TEST_PACK);
+    expect(reloaded.examQuestionCount).toBe(20);
+    expect(reloaded.examTimerMode).toBe('fixed');
+    expect(reloaded.examFixedTimeSec).toBe(1200);
+    expect(reloaded.examTimerEnabled).toBe(true);
+
+    localStorage.setItem(
+      'lh:v1:settings',
+      JSON.stringify({ activePackId: TEST_PACK.id, examTimerEnabled: false })
+    );
+    const migrated = loadSettings(TEST_PACK);
+    expect(migrated.examTimerMode).toBe('off');
+    expect(migrated.examTimerEnabled).toBe(false);
+  });
 });

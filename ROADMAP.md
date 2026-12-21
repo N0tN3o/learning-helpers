@@ -80,8 +80,7 @@ Current packs in `src/data/packs/*.js` already include `id` and `subject: 'geogr
 - [x] Build Subject Hub / Suite Landing shell, strict allow-listed hash router (`Option B` smart 2-level entry while 1 subject is live), `subjectRegistry` + `examTracks` (*Magyar Érettségi — Földrajz*), centered Exam Confirmation dialog, and contextual same-`packGroup` workspace switcher (gated behind `features.suiteHub: 'dev'` in `release.config.js`)
 - [x] Expand World Hydrography to 68 official Érettségi items (rivers, lakes, seas/gulfs, straits/canals) and add separate 109-item `world-landforms-erettsegi` pack while keeping original `world-landforms-101` intact (101 items) as the default pack
 - [x] Add Education Level curriculum tagging & filtering (`Teljes` / `Általános iskola` / `Középszintű érettségi` / `Emelt szintű érettségi`) across Hub, Workspace sidebar, and Exam Confirmation modal (Step A)
-- [ ] Add combined Érettségi I. feladatlap simulation (20 random items / 20 minutes mixing Landforms + Hydrography at Közép or Emelt level) (Step B)
-- [ ] Add lightweight "What's New / Update Changelog" modal (`lh:v1:lastSeenVersion`) to notify returning users of pack/feature updates before retiring legacy packs like `world-landforms-101`
+- [x] Add combined physical geography pack (`world-erettsegi-combined`, 177 items reusing Landforms + Hydrography) and flexible configurable exam simulator (stratified sampling, custom item counts, auto/fixed/untimed timers, track presets including Érettségi I. 20/20) (Step B)
 - [ ] Expand regional/political geography packs (Europe / Hungary regional packs, countries & capitals)
 - [ ] Verify performance budgets (`>= 30 FPS`, fast cold load) on Galaxy A54-class mobile hardware
 
@@ -93,6 +92,7 @@ Current packs in `src/data/packs/*.js` already include `id` and `subject: 'geogr
 - Ship the second visual learning module using the shared quiz/SRS/deck engine.
 - Finalize suite branding, custom domain, migration off GitHub Pages, and licensing model.
 - Add optional accounts, cross-device progress sync, and paid expansion packs once the suite has multiple subjects.
+- Add a broader "What's New / Update Changelog" system to notify returning users of pack/feature updates before retiring legacy packs like `world-landforms-101` (deferred from Phase 1).
 
 ### Deferred Platform Architecture Decisions (Tracked for Phase 2+)
 

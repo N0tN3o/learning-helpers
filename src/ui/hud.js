@@ -1,11 +1,13 @@
+import { EDUCATION_LEVELS } from '../data/educationLevels.js';
 import { t } from '../i18n/index.js';
 import { buildTypeSuggestions } from '../quiz/answerMatcher.js';
 import {
   EXAM_TIERS,
-  computeExamTimeLimit,
   computeHungarianGrade,
   formatDuration,
   getEffectiveRules,
+  resolveEffectiveExamCount,
+  resolveExamTimeLimitSec,
 } from '../quiz/difficulty.js';
 import { getFilteredFeatures, isReverseMode, isSubsetFilterActive } from '../state/store.js';
 import { playSound } from '../utils/audio.js';
@@ -577,6 +579,13 @@ export function createHud({ dom, state }) {
         : t('scope.practiceMissed', { count: state.practiceSubsetIds.size });
     }
     const parts = [];
+    if (state.mode === 'exam' && state.examActivePresetLabel) {
+      parts.push(state.examActivePresetLabel);
+    }
+    if (state.mode === 'exam' && state.selectedLevel && state.selectedLevel !== 'all') {
+      const levelMeta = EDUCATION_LEVELS[state.selectedLevel];
+      if (levelMeta) parts.push(t(levelMeta.shortKey));
+    }
     if (state.activeDeck) {
       parts.push(t('scope.deck', { name: state.activeDeck.name }));
     }
@@ -634,6 +643,7 @@ export function createHud({ dom, state }) {
 
   function buildExamSetupRulesText(poolCount) {
     const tier = EXAM_TIERS[state.examTier] || EXAM_TIERS.medium;
+    const effectiveCount = resolveEffectiveExamCount(poolCount, state.examQuestionCount);
     const items = [
       getQuestionTypeLabel(state.questionType),
       tier.uniformColor ? t('exam.ruleMonochrome') : t('exam.ruleColored'),
@@ -643,8 +653,16 @@ export function createHud({ dom, state }) {
     if (state.questionType === 'identify-type') {
       items.push(getTypeAssistRuleLabel(tier.typeAssistMode));
     }
-    if (state.examTimerEnabled && poolCount > 0) {
-      const limit = computeExamTimeLimit(poolCount, state.examTier);
+    const limit = resolveExamTimeLimitSec({
+      itemCount: effectiveCount,
+      tierId: state.examTier,
+      timerMode: state.examTimerMode,
+      timerEnabled: state.examTimerEnabled,
+      fixedTimeSec: state.examFixedTimeSec,
+    });
+    if (limit > 0 && state.examTimerMode === 'fixed') {
+      items.push(t('exam.ruleFixedTime', { total: formatDuration(limit) }));
+    } else if (limit > 0) {
       items.push(formatDuration(limit));
     } else {
       items.push(t('exam.ruleUntimed'));
@@ -759,10 +777,15 @@ export function createHud({ dom, state }) {
       dom.examSetupTitle.textContent = t('exam.setupPrefix', {
         tier: t(`tier.${state.examTier}`),
       });
+      const effectiveExamCount = resolveEffectiveExamCount(filteredCount, state.examQuestionCount);
+      const countDisplay =
+        effectiveExamCount > 0 && effectiveExamCount < filteredCount
+          ? `${effectiveExamCount} / ${filteredCount}`
+          : filteredCount;
       dom.examSetupMeta.textContent =
         filteredCount > 0
           ? t('exam.setupSummary', {
-              count: filteredCount,
+              count: countDisplay,
               rules: buildExamSetupRulesText(filteredCount),
             })
           : t('exam.setupEmpty');
@@ -1189,6 +1212,9 @@ export function createHud({ dom, state }) {
       const pct = total > 0 ? Math.round((state.foundIds.size / total) * 100) : 0;
       const gradeInfo = computeHungarianGrade(pct);
       const tierLabel = t(`tier.${state.examTier}`);
+      const labelPrefix = state.examActivePresetLabel
+        ? `${state.examActivePresetLabel} • ${tierLabel}`
+        : tierLabel;
       const dur = formatDuration(state.examElapsedSec);
 
       dom.summaryModalHeader.classList.add('modal-header--exam');
@@ -1197,10 +1223,17 @@ export function createHud({ dom, state }) {
         gradeInfo.grade >= 4 ? 'trophy' : gradeInfo.grade >= 2 ? 'clipboard' : 'book'
       );
       dom.summaryModalTitle.textContent = t('exam.summaryTitle');
-      dom.summaryModalSubtitle.textContent = t('exam.summarySubtitle', {
-        tier: tierLabel,
-        duration: dur,
-      });
+      dom.summaryModalSubtitle.textContent =
+        state.examTimeLimitSec > 0
+          ? t('exam.summarySubtitleWithLimit', {
+              tier: labelPrefix,
+              duration: dur,
+              limit: formatDuration(state.examTimeLimitSec),
+            })
+          : t('exam.summarySubtitle', {
+              tier: labelPrefix,
+              duration: dur,
+            });
 
       dom.summaryExamHero.classList.remove('is-hidden');
       dom.summaryGradeBadge.className = `exam-grade-badge ${gradeInfo.cssClass}`;
@@ -1230,7 +1263,40 @@ export function createHud({ dom, state }) {
       dom.btnPlayAgain.classList.add('btn--primary');
     }
 
-    dom.summaryCatBreakdown.innerHTML = pack.categoryOrder
+    let topicBreakdownHtml = '';
+    if (pack.isCombined && Array.isArray(pack.sourcePacks)) {
+      const presentSources = pack.sourcePacks
+        .map((sp) => {
+          const inSource = state.roundPool.filter((f) => f.sourcePackId === sp.id);
+          return { sp, inSource };
+        })
+        .filter((entry) => entry.inSource.length > 0);
+      if (presentSources.length >= 2) {
+        const rows = presentSources
+          .map(({ sp, inSource }) => {
+            const first = inSource.filter((f) => state.firstTryIds.has(f.id)).length;
+            const pct = Math.round((first / inSource.length) * 100);
+            const scoreClass =
+              pct === 100 ? 'breakdown-score breakdown-score--perfect' : 'breakdown-score';
+            return `
+              <div class="breakdown-row">
+                <span class="breakdown-label">
+                  <span class="truncate">${escapeHtml(sp.title)}</span>
+                </span>
+                <span class="${scoreClass}">${first} / ${inSource.length} (${pct}%)</span>
+              </div>
+            `;
+          })
+          .join('');
+        topicBreakdownHtml = `
+          <div class="breakdown-group-heading">${escapeHtml(t('exam.topicBreakdownHeading'))}</div>
+          ${rows}
+          <div class="breakdown-divider"></div>
+        `;
+      }
+    }
+
+    const catBreakdownHtml = pack.categoryOrder
       .map((cid) => {
         const inRound = state.roundPool.filter((f) => f.cat === cid);
         if (inRound.length === 0) return '';
@@ -1254,6 +1320,8 @@ export function createHud({ dom, state }) {
         `;
       })
       .join('');
+
+    dom.summaryCatBreakdown.innerHTML = `${topicBreakdownHtml}${catBreakdownHtml}`;
 
     const missed = state.roundPool.filter((f) => state.missedIds.has(f.id));
     const skipped = isExam

@@ -7,6 +7,11 @@ import {
   detectPracticeTier,
   formatDuration,
   getEffectiveRules,
+  resolveEffectiveExamCount,
+  resolveExamTimeLimitSec,
+  sanitizeExamFixedTimeSec,
+  sanitizeExamQuestionCount,
+  sanitizeExamTimerMode,
   sanitizePracticeRules,
 } from '../src/quiz/difficulty.js';
 
@@ -84,5 +89,53 @@ describe('difficulty & grading', () => {
     expect(formatDuration(3661)).toBe('61:01');
     expect(formatDuration(-10)).toBe('00:00');
     expect(formatDuration(NaN)).toBe('00:00');
+  });
+
+  it('sanitizes flexible exam count, timer mode, and fixed duration options', () => {
+    expect(sanitizeExamQuestionCount('all')).toBe('all');
+    expect(sanitizeExamQuestionCount(null)).toBe('all');
+    expect(sanitizeExamQuestionCount(0)).toBe('all');
+    expect(sanitizeExamQuestionCount(20)).toBe(20);
+    expect(sanitizeExamQuestionCount(999)).toBe(500);
+    expect(sanitizeExamQuestionCount(12.8)).toBe(12);
+
+    expect(sanitizeExamTimerMode('fixed')).toBe('fixed');
+    expect(sanitizeExamTimerMode('auto')).toBe('auto');
+    expect(sanitizeExamTimerMode('off')).toBe('off');
+    expect(sanitizeExamTimerMode(undefined, false)).toBe('off');
+    expect(sanitizeExamTimerMode(undefined, true)).toBe('auto');
+
+    expect(sanitizeExamFixedTimeSec(1200)).toBe(1200);
+    expect(sanitizeExamFixedTimeSec(10)).toBe(60);
+    expect(sanitizeExamFixedTimeSec(99999)).toBe(10800);
+    expect(sanitizeExamFixedTimeSec(NaN)).toBe(1200);
+
+    expect(resolveEffectiveExamCount(0, 20)).toBe(0);
+    expect(resolveEffectiveExamCount(150, 'all')).toBe(150);
+    expect(resolveEffectiveExamCount(150, 20)).toBe(20);
+    expect(resolveEffectiveExamCount(12, 30)).toBe(12);
+
+    expect(
+      resolveExamTimeLimitSec({ itemCount: 20, tierId: 'medium', timerMode: 'auto' })
+    ).toBe(280);
+    expect(
+      resolveExamTimeLimitSec({
+        itemCount: 20,
+        tierId: 'medium',
+        timerMode: 'fixed',
+        fixedTimeSec: 1200,
+      })
+    ).toBe(1200);
+    expect(
+      resolveExamTimeLimitSec({ itemCount: 20, tierId: 'medium', timerMode: 'off' })
+    ).toBe(0);
+    expect(
+      resolveExamTimeLimitSec({
+        itemCount: 20,
+        tierId: 'medium',
+        timerMode: undefined,
+        timerEnabled: false,
+      })
+    ).toBe(0);
   });
 });

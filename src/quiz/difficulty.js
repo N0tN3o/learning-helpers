@@ -171,6 +171,51 @@ export function computeExamTimeLimit(poolSize, tierId) {
   return Math.max(30, Math.round(n * tier.secPerItem));
 }
 
+export const EXAM_COUNT_PRESETS = [10, 20, 30, 50, 'all'];
+export const EXAM_FIXED_MINUTE_PRESETS = [10, 15, 20, 30];
+
+export function sanitizeExamQuestionCount(raw) {
+  if (raw === 'all' || raw === null || raw === undefined || raw === '') return 'all';
+  const n = Number(raw);
+  if (!Number.isFinite(n) || n <= 0) return 'all';
+  return Math.min(500, Math.max(1, Math.floor(n)));
+}
+
+export function sanitizeExamTimerMode(raw, legacyEnabled = true) {
+  if (raw === 'auto' || raw === 'fixed' || raw === 'off') return raw;
+  return legacyEnabled === false ? 'off' : 'auto';
+}
+
+export function sanitizeExamFixedTimeSec(raw) {
+  const n = Number(raw);
+  if (!Number.isFinite(n) || n <= 0) return 1200;
+  return Math.min(10800, Math.max(60, Math.floor(n)));
+}
+
+export function resolveEffectiveExamCount(availableCount, requestedCount = 'all') {
+  const avail = Number(availableCount);
+  if (!Number.isFinite(avail) || avail <= 0) return 0;
+  const safeAvail = Math.floor(avail);
+  const sanitized = sanitizeExamQuestionCount(requestedCount);
+  if (sanitized === 'all') return safeAvail;
+  return Math.min(safeAvail, sanitized);
+}
+
+export function resolveExamTimeLimitSec({
+  itemCount,
+  tierId,
+  timerMode,
+  timerEnabled = true,
+  fixedTimeSec = 1200,
+}) {
+  const count = Number(itemCount);
+  if (!Number.isFinite(count) || count <= 0) return 0;
+  const resolvedMode = sanitizeExamTimerMode(timerMode, timerEnabled);
+  if (resolvedMode === 'off') return 0;
+  if (resolvedMode === 'fixed') return sanitizeExamFixedTimeSec(fixedTimeSec);
+  return computeExamTimeLimit(count, tierId);
+}
+
 export function computeHungarianGrade(pct) {
   const score = Number.isFinite(pct) ? pct : 0;
   if (score >= 90) return { grade: 5, key: 'grade5', cssClass: 'grade--5' };

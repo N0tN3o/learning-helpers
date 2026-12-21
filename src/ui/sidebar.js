@@ -6,8 +6,9 @@ import {
 import { t } from '../i18n/index.js';
 import {
   EXAM_TIERS,
-  computeExamTimeLimit,
   formatDuration,
+  resolveEffectiveExamCount,
+  resolveExamTimeLimitSec,
 } from '../quiz/difficulty.js';
 import { getWeakFeatures } from '../quiz/spacedRepetition.js';
 import {
@@ -148,9 +149,20 @@ export function createSidebar({ dom, state, onFilterChange, onStudySelect }) {
     }
 
     if (dom.examTimerBudget) {
-      const poolCount = getFilteredFeatures(state).length;
-      if (state.examTimerEnabled && poolCount > 0) {
-        const totalSec = computeExamTimeLimit(poolCount, state.examTier);
+      const availableCount = getFilteredFeatures(state).length;
+      const effectiveCount = resolveEffectiveExamCount(availableCount, state.examQuestionCount);
+      const totalSec = resolveExamTimeLimitSec({
+        itemCount: effectiveCount,
+        tierId: state.examTier,
+        timerMode: state.examTimerMode,
+        timerEnabled: state.examTimerEnabled,
+        fixedTimeSec: state.examFixedTimeSec,
+      });
+      if (totalSec > 0 && state.examTimerMode === 'fixed') {
+        dom.examTimerBudget.textContent = t('exam.ruleFixedTime', {
+          total: formatDuration(totalSec),
+        });
+      } else if (totalSec > 0) {
         dom.examTimerBudget.textContent = t('exam.ruleTimed', {
           sec: tier.secPerItem,
           total: formatDuration(totalSec),

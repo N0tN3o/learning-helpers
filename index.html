@@ -837,6 +837,11 @@
         <p id="exam-confirm-subtitle" class="modal-subtitle"></p>
       </div>
       <div class="modal-body exam-confirm-body">
+        <div id="exam-confirm-preset-group" class="exam-confirm-group is-hidden">
+          <span class="section-label section-label--indigo" data-i18n="examPreset.label">Gyors sablon</span>
+          <div id="exam-confirm-preset-bar" class="tier-bar tier-bar--exam tier-bar--presets" role="group"></div>
+        </div>
+
         <div id="exam-confirm-pack-group" class="exam-confirm-group is-hidden">
           <label for="exam-confirm-pack-select" class="section-label" data-i18n="examModal.packLabel">Témakör</label>
           <select id="exam-confirm-pack-select" class="select-input"></select>
@@ -844,11 +849,27 @@
 
         <div class="exam-confirm-group">
           <span class="section-label" data-i18n="examModal.levelLabel">Oktatási szint</span>
-          <div id="exam-confirm-level-bar" class="tier-bar" role="group">
+          <div id="exam-confirm-level-bar" class="tier-bar tier-bar--4" role="group">
             <button type="button" class="tier-pill" data-edu-level="all" aria-pressed="false" data-i18n="level.allShort">Teljes</button>
             <button type="button" class="tier-pill" data-edu-level="altalanos" aria-pressed="false" data-i18n="level.altalanosShort">Általános</button>
             <button type="button" class="tier-pill" data-edu-level="kozep" aria-pressed="false" data-i18n="level.kozepShort">Középszint</button>
             <button type="button" class="tier-pill" data-edu-level="emelt" aria-pressed="false" data-i18n="level.emeltShort">Emelt szint</button>
+          </div>
+        </div>
+
+        <div class="exam-confirm-group">
+          <span class="section-label" data-i18n="examModal.countLabel">Kérdések száma</span>
+          <div id="exam-confirm-count-bar" class="tier-bar tier-bar--counts" role="group">
+            <button type="button" class="tier-pill" data-exam-count="10" aria-pressed="false">10</button>
+            <button type="button" class="tier-pill" data-exam-count="20" aria-pressed="false">20</button>
+            <button type="button" class="tier-pill" data-exam-count="30" aria-pressed="false">30</button>
+            <button type="button" class="tier-pill" data-exam-count="50" aria-pressed="false">50</button>
+            <button type="button" class="tier-pill" data-exam-count="all" aria-pressed="false" data-i18n="examModal.countAll">Mind</button>
+            <button type="button" class="tier-pill" data-exam-count="custom" aria-pressed="false" data-i18n="examModal.countCustom">Egyéni</button>
+          </div>
+          <div id="exam-confirm-custom-count-row" class="exam-inline-input-row is-hidden">
+            <label for="exam-confirm-custom-count" id="exam-confirm-custom-count-label" class="exam-inline-label" data-i18n="examModal.customCountLabel">Elemek száma:</label>
+            <input id="exam-confirm-custom-count" type="number" min="1" max="500" inputmode="numeric" class="text-input exam-num-input" value="20" />
           </div>
         </div>
 
@@ -871,13 +892,30 @@
           <div id="exam-confirm-rules" class="exam-confirm-rules"></div>
         </div>
 
-        <label class="toggle-row toggle-row--exam-timer">
-          <span>
-            <span data-i18n="sidebar.settingExamTimer">Időkorlát bekapcsolása</span>
+        <div class="exam-confirm-group">
+          <div class="exam-confirm-group-head">
+            <span class="section-label" data-i18n="examModal.timerLabel">Időkorlát</span>
             <span id="exam-confirm-timer-budget" class="exam-timer-budget"></span>
-          </span>
-          <input type="checkbox" id="toggle-exam-confirm-timer" class="toggle-checkbox" checked />
-        </label>
+          </div>
+          <div id="exam-confirm-timer-bar" class="tier-bar" role="group">
+            <button type="button" class="tier-pill" data-timer-mode="auto" aria-pressed="false" data-i18n="examModal.timerAuto">Automatikus</button>
+            <button type="button" class="tier-pill" data-timer-mode="fixed" aria-pressed="false" data-i18n="examModal.timerFixed">Fix idő</button>
+            <button type="button" class="tier-pill" data-timer-mode="off" aria-pressed="false" data-i18n="examModal.timerOff">Nincs</button>
+          </div>
+          <div id="exam-confirm-fixed-time-row" class="exam-inline-input-row exam-inline-input-row--timer is-hidden">
+            <div id="exam-confirm-fixed-mins-bar" class="tier-bar tier-bar--fixed-mins" role="group">
+              <button type="button" class="tier-pill" data-fixed-mins="10" aria-pressed="false">10 p</button>
+              <button type="button" class="tier-pill" data-fixed-mins="15" aria-pressed="false">15 p</button>
+              <button type="button" class="tier-pill" data-fixed-mins="20" aria-pressed="false">20 p</button>
+              <button type="button" class="tier-pill" data-fixed-mins="30" aria-pressed="false">30 p</button>
+            </div>
+            <div class="exam-custom-mins-wrap">
+              <label for="exam-confirm-fixed-minutes" class="exam-inline-label" data-i18n="examModal.fixedMinutesLabel">Időtartam:</label>
+              <input id="exam-confirm-fixed-minutes" type="number" min="1" max="180" inputmode="numeric" class="text-input exam-num-input" value="20" />
+              <span class="exam-inline-label" data-i18n="examModal.fixedMinutesUnit">perc</span>
+            </div>
+          </div>
+        </div>
       </div>
       <div class="modal-footer">
         <button id="btn-exam-confirm-cancel" type="button" class="btn btn--secondary" data-i18n="examModal.cancelBtn">

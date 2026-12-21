@@ -227,6 +227,14 @@ export function createHubView({
                 const trackPacks = track.packIds
                   .map((pid) => (packRegistry.hasPack(pid) ? packRegistry.getPackById(pid) : null))
                   .filter(Boolean);
+                const combinedPack =
+                  track.combinedPackId && packRegistry.hasPack(track.combinedPackId)
+                    ? packRegistry.getPackById(track.combinedPackId)
+                    : null;
+                const combinedSummary = combinedPack
+                  ? summarizePackProgress(combinedPack, trackLevel)
+                  : null;
+                const bestGrade = combinedSummary?.progress?.lifetime?.bestExamGrade || 0;
                 const totalItems = trackPacks.reduce(
                   (s, p) => s + summarizePackProgress(p, trackLevel).total,
                   0
@@ -245,7 +253,10 @@ export function createHubView({
                         <h3 class="hub-card-title">${escapeHtml(track.title)}</h3>
                         <p class="hub-card-sub">${escapeHtml(track.subtitle)}</p>
                       </div>
-                      <span class="hub-pill hub-pill--indigo">${escapeHtml(t(EDUCATION_LEVELS[trackLevel].shortKey))}</span>
+                      <div class="hub-card-badges">
+                        ${bestGrade > 0 ? `<span class="hub-pill hub-pill--good">${escapeHtml(t('hub.packBestGrade', { grade: bestGrade }))}</span>` : ''}
+                        <span class="hub-pill hub-pill--indigo">${escapeHtml(t(EDUCATION_LEVELS[trackLevel].shortKey))}</span>
+                      </div>
                     </div>
                     <div class="hub-progress-wrap">
                       <div class="hub-progress-meta">
@@ -257,6 +268,19 @@ export function createHubView({
                       </div>
                     </div>
                     <div class="hub-track-list" role="list">
+                      ${
+                        combinedPack && combinedSummary
+                          ? `
+                            <button type="button" class="hub-track-row hub-track-row--combined" data-hub-action="open-pack" data-pack-id="${escapeHtml(combinedPack.id)}">
+                              <span class="hub-track-row-main">
+                                <span class="hub-track-row-title truncate">${escapeHtml(t('hub.trackCombinedTitle'))}</span>
+                                <span class="hub-track-row-meta">${escapeHtml(t('hub.trackCombinedSub'))} • ${escapeHtml(t('hub.packProgressLabel', { practiced: combinedSummary.practiced, total: combinedSummary.total }))} (${combinedSummary.pct}%)</span>
+                              </span>
+                              <span class="hub-track-row-arrow" aria-hidden="true">&rarr;</span>
+                            </button>
+                          `
+                          : ''
+                      }
                       ${trackPacks
                         .map((p) => {
                           const pSum = summarizePackProgress(p, trackLevel);
@@ -274,7 +298,7 @@ export function createHubView({
                     </div>
                     <div class="hub-track-footer">
                       <button type="button" class="btn btn--exam" data-hub-action="open-exam-confirm" data-track-id="${escapeHtml(track.id)}">
-                        ${escapeHtml(t('hub.examTrackExamBtn'))}
+                        ${escapeHtml(t('hub.trackExamBtn'))}
                       </button>
                     </div>
                   </article>
@@ -326,7 +350,10 @@ export function createHubView({
                     <h3 class="hub-card-title">${escapeHtml(pack.title)}</h3>
                     <p class="hub-card-sub">${escapeHtml(pack.subtitle || '')}</p>
                   </div>
-                  <span class="hub-pill">${escapeHtml(t('hub.packItemsBadge', { count: sum.total }))}</span>
+                  <div class="hub-card-badges">
+                    ${pack.isCombined ? `<span class="hub-pill hub-pill--combined">${escapeHtml(t('hub.packCombinedBadge'))}</span>` : ''}
+                    <span class="hub-pill">${escapeHtml(t('hub.packItemsBadge', { count: sum.total }))}</span>
+                  </div>
                 </div>
                 <div class="hub-cat-list">${catItems}</div>
                 <div class="hub-progress-wrap">

@@ -1460,6 +1460,21 @@ html[data-theme='dark'][data-palette='colorblind'] .progress-seg--deferred {
   color: var(--emerald-700);
 }
 
+.breakdown-group-heading {
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-secondary);
+  margin-top: 0.1rem;
+}
+
+.breakdown-divider {
+  height: 1px;
+  background-color: var(--border-subtle);
+  margin: 0.25rem 0;
+}
+
 .missed-list {
   max-height: 9rem;
   overflow-y: auto;

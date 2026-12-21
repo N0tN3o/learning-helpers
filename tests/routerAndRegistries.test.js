@@ -131,6 +131,7 @@ describe('registries & contextual pack grouping', () => {
       'world-landforms-101',
       'world-landforms-erettsegi',
       'world-hydrography-20',
+      'world-erettsegi-combined',
     ]);
   });
 
@@ -149,6 +150,25 @@ describe('registries & contextual pack grouping', () => {
         expect(packRegistry.hasPack(pid)).toBe(true);
         expect(packRegistry.getPackById(pid).subject).toBe(track.subject);
       }
+      if (track.combinedPackId) {
+        expect(packRegistry.hasPack(track.combinedPackId)).toBe(true);
+        expect(packRegistry.getPackById(track.combinedPackId).isCombined).toBe(true);
+        expect(
+          examTracks.getExamTracksForPack(track.combinedPackId).map((t) => t.id)
+        ).toContain(track.id);
+      }
+      if (Array.isArray(track.presets)) {
+        expect(track.presets.length).toBeGreaterThan(0);
+        for (const preset of track.presets) {
+          if (preset.packId) {
+            expect(packRegistry.hasPack(preset.packId)).toBe(true);
+          }
+        }
+      }
     }
+    expect(
+      examTracks.getExamTracksForPack('world-landforms-erettsegi').map((t) => t.id)
+    ).toContain('hu-erettsegi-geo');
+    expect(examTracks.GENERIC_EXAM_PRESETS.length).toBeGreaterThanOrEqual(3);
   });
 });

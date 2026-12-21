@@ -22,12 +22,18 @@ import {
   loadDeck,
 } from './deck/deckService.js';
 import {
+  EXAM_COUNT_PRESETS,
+  EXAM_FIXED_MINUTE_PRESETS,
   EXAM_TIERS,
   PRACTICE_PRESETS,
-  computeExamTimeLimit,
   detectPracticeTier,
   formatDuration,
   getEffectiveRules,
+  resolveEffectiveExamCount,
+  resolveExamTimeLimitSec,
+  sanitizeExamFixedTimeSec,
+  sanitizeExamQuestionCount,
+  sanitizeExamTimerMode,
 } from './quiz/difficulty.js';
 import { getWeakFeatures } from './quiz/spacedRepetition.js';
 import {
@@ -205,7 +211,7 @@ function syncControlsFromState() {
   dom.toggleUniformColor.checked = state.practiceRules.uniformColor;
   dom.toggleAutoHint.checked = state.practiceRules.autoHintOnWrong;
   dom.toggleSmartOrder.checked = state.smartOrder;
-  dom.toggleExamTimer.checked = state.examTimerEnabled;
+  dom.toggleExamTimer.checked = state.examTimerMode !== 'off';
   dom.toggleFocusMode.checked = state.focusMode;
   dom.toggleSound.checked = state.soundEnabled;
   dom.toggleDarkMode.checked = state.theme === 'dark';
@@ -867,6 +873,7 @@ async function enterWorkspace({
   deck = null,
   reason = null,
   examTier = null,
+  examPresetLabel = null,
   autoStartExam = false,
   isInitialBoot = false,
 } = {}) {
@@ -906,7 +913,7 @@ async function enterWorkspace({
     }
     switchPack(targetPackId, { deck, reason, shouldClearHash: false });
     if (autoStartExam && state.mode === 'exam') {
-      quizEngine.startExam();
+      quizEngine.startExam({ presetLabel: examPresetLabel });
     }
     return;
   }
@@ -918,7 +925,7 @@ async function enterWorkspace({
     }
     activateDeck(deck, reason || 'local');
     if (autoStartExam && state.mode === 'exam') {
-      quizEngine.startExam();
+      quizEngine.startExam({ presetLabel: examPresetLabel });
     }
     return;
   }
@@ -926,13 +933,13 @@ async function enterWorkspace({
   if (mode && mode !== state.mode) {
     setMode(mode);
     if (autoStartExam && state.mode === 'exam') {
-      quizEngine.startExam();
+      quizEngine.startExam({ presetLabel: examPresetLabel });
     }
     return;
   }
 
   if (autoStartExam && state.mode === 'exam') {
-    quizEngine.startExam();
+    quizEngine.startExam({ presetLabel: examPresetLabel });
     return;
   }
 
@@ -955,29 +962,124 @@ function closeExamConfirmModal() {
   }
 }
 
+function getPresetsForPack(packId, track = null) {
+  const activeTrack = track || examTracks.getExamTracksForPack(packId)[0] || null;
+  if (activeTrack && Array.isArray(activeTrack.presets) && activeTrack.presets.length > 0) {
+    return activeTrack.presets;
+  }
+  return examTracks.GENERIC_EXAM_PRESETS;
+}
+
+function findMatchingPreset(draft) {
+  if (!draft || !Array.isArray(draft.presets)) return null;
+  for (const preset of draft.presets) {
+    if (preset.packId && preset.packId !== draft.packId) continue;
+    if (
+      Array.isArray(preset.allowedLevels) &&
+      preset.allowedLevels.length > 0 &&
+      !preset.allowedLevels.includes(draft.selectedLevel)
+    ) {
+      continue;
+    }
+    if (sanitizeExamQuestionCount(preset.questionCount) !== draft.questionCount) continue;
+    if (preset.timerMode && sanitizeExamTimerMode(preset.timerMode) !== draft.timerMode) continue;
+    if (
+      preset.timerMode === 'fixed' &&
+      preset.fixedTimeSec &&
+      sanitizeExamFixedTimeSec(preset.fixedTimeSec) !== draft.fixedTimeSec
+    ) {
+      continue;
+    }
+    if (preset.examTier && preset.examTier !== draft.examTier) continue;
+    return preset;
+  }
+  return null;
+}
+
+function syncDraftPresetMatch() {
+  if (!examConfirmDraft) return;
+  const matched = findMatchingPreset(examConfirmDraft);
+  examConfirmDraft.activePresetId = matched ? matched.id : null;
+  examConfirmDraft.presetLabel = matched?.summaryLabelKey ? t(matched.summaryLabelKey) : null;
+}
+
+function applyPresetToDraft(preset) {
+  if (!examConfirmDraft || !preset) return;
+  if (preset.packId && packRegistry.hasPack(preset.packId)) {
+    examConfirmDraft.packId = preset.packId;
+    if (!examConfirmDraft.availablePacks.some((p) => p.id === preset.packId)) {
+      examConfirmDraft.availablePacks.unshift(packRegistry.getPackById(preset.packId));
+    }
+  }
+  if (preset.defaultLevel && isValidEducationLevel(preset.defaultLevel)) {
+    if (Array.isArray(preset.allowedLevels) && preset.allowedLevels.length > 0) {
+      if (!preset.allowedLevels.includes(examConfirmDraft.selectedLevel)) {
+        examConfirmDraft.selectedLevel = preset.defaultLevel;
+      }
+    } else if (examConfirmDraft.selectedLevel === 'all') {
+      examConfirmDraft.selectedLevel = preset.defaultLevel;
+    }
+  }
+  examConfirmDraft.questionCount = sanitizeExamQuestionCount(preset.questionCount);
+  examConfirmDraft.customCountActive = false;
+  if (preset.timerMode) {
+    examConfirmDraft.timerMode = sanitizeExamTimerMode(preset.timerMode);
+  }
+  if (preset.fixedTimeSec) {
+    examConfirmDraft.fixedTimeSec = sanitizeExamFixedTimeSec(preset.fixedTimeSec);
+  }
+  if (preset.examTier && EXAM_TIERS[preset.examTier]) {
+    examConfirmDraft.examTier = preset.examTier;
+  }
+  examConfirmDraft.activePresetId = preset.id;
+  examConfirmDraft.presetLabel = preset.summaryLabelKey ? t(preset.summaryLabelKey) : null;
+}
+
 function syncExamConfirmModal() {
   if (!examConfirmDraft || !dom.examConfirmModal) return;
   const targetPack = packRegistry.getPackById(examConfirmDraft.packId);
   const draftLevel = examConfirmDraft.selectedLevel || 'all';
-  const poolCount =
+  const availableCount =
     !examConfirmDraft.fromHub && targetPack.id === state.pack.id
       ? getFilteredFeatures({ ...state, selectedLevel: draftLevel }).length
       : targetPack.features.filter((f) => featureMatchesLevel(f, draftLevel)).length;
+  const effectiveCount = resolveEffectiveExamCount(availableCount, examConfirmDraft.questionCount);
 
   if (dom.examConfirmSubtitle) {
-    dom.examConfirmSubtitle.textContent = t('examModal.subtitle', {
-      pack: targetPack.title,
-      count: poolCount,
-    });
+    dom.examConfirmSubtitle.textContent =
+      effectiveCount > 0 && effectiveCount < availableCount
+        ? t('examModal.subtitleSampled', {
+            pack: targetPack.title,
+            count: effectiveCount,
+            available: availableCount,
+          })
+        : t('examModal.subtitle', {
+            pack: targetPack.title,
+            count: availableCount,
+          });
+  }
+
+  if (dom.examConfirmPresetGroup && dom.examConfirmPresetBar) {
+    const presets = examConfirmDraft.presets || [];
+    dom.examConfirmPresetGroup.classList.toggle('is-hidden', presets.length === 0);
+    dom.examConfirmPresetBar.innerHTML = presets
+      .map((preset) => {
+        const active = examConfirmDraft.activePresetId === preset.id;
+        return `<button type="button" class="tier-pill${active ? ' is-active' : ''}" data-exam-preset="${escapeHtml(preset.id)}" aria-pressed="${String(active)}">${escapeHtml(t(preset.labelKey))}</button>`;
+      })
+      .join('');
   }
 
   if (dom.examConfirmPackGroup && dom.examConfirmPackSelect) {
-    const showPackPicker = examConfirmDraft.trackPacks.length > 1;
+    const showPackPicker = examConfirmDraft.availablePacks.length > 1;
     dom.examConfirmPackGroup.classList.toggle('is-hidden', !showPackPicker);
     if (showPackPicker) {
-      dom.examConfirmPackSelect.innerHTML = examConfirmDraft.trackPacks
+      dom.examConfirmPackSelect.innerHTML = examConfirmDraft.availablePacks
         .map((p) => {
-          const cnt = p.features.filter((f) => featureMatchesLevel(f, draftLevel)).length;
+          const cnt =
+            !examConfirmDraft.fromHub && p.id === state.pack.id
+              ? getFilteredFeatures({ ...state, selectedLevel: draftLevel }).length
+              : p.features.filter((f) => featureMatchesLevel(f, draftLevel)).length;
           return `<option value="${escapeHtml(p.id)}"${p.id === targetPack.id ? ' selected' : ''}>${escapeHtml(p.title)} (${cnt})</option>`;
         })
         .join('');
@@ -991,6 +1093,37 @@ function syncExamConfirmModal() {
       btn.classList.toggle('is-active', active);
       btn.setAttribute('aria-pressed', String(active));
     });
+  }
+
+  const isPresetCount =
+    examConfirmDraft.questionCount === 'all' ||
+    EXAM_COUNT_PRESETS.includes(examConfirmDraft.questionCount);
+  const showCustomCount =
+    Boolean(examConfirmDraft.customCountActive) ||
+    (!isPresetCount && examConfirmDraft.questionCount !== 'all');
+
+  if (dom.examConfirmCountBar) {
+    dom.examConfirmCountBar.querySelectorAll('button[data-exam-count]').forEach((btn) => {
+      const val = btn.dataset.examCount;
+      const active = showCustomCount
+        ? val === 'custom'
+        : val === String(examConfirmDraft.questionCount);
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-pressed', String(active));
+    });
+  }
+
+  if (dom.examConfirmCustomCountRow) {
+    dom.examConfirmCustomCountRow.classList.toggle('is-hidden', !showCustomCount);
+  }
+  if (dom.examConfirmCustomCount && showCustomCount) {
+    const numericVal =
+      examConfirmDraft.questionCount === 'all'
+        ? Math.max(1, availableCount)
+        : examConfirmDraft.questionCount;
+    if (document.activeElement !== dom.examConfirmCustomCount) {
+      dom.examConfirmCustomCount.value = String(numericVal);
+    }
   }
 
   if (dom.examConfirmQtypeBar) {
@@ -1011,7 +1144,7 @@ function syncExamConfirmModal() {
 
   const tier = EXAM_TIERS[examConfirmDraft.examTier] || EXAM_TIERS.medium;
   if (dom.examConfirmRules) {
-    if (poolCount === 0) {
+    if (availableCount === 0) {
       dom.examConfirmRules.textContent = t('examModal.emptyPack');
     } else {
       const parts = [
@@ -1021,62 +1154,136 @@ function syncExamConfirmModal() {
         tier.uniformColor ? t('exam.ruleMonochrome') : t('exam.ruleColored'),
         tier.showBorders ? t('exam.ruleBorders') : t('exam.ruleNoBorders'),
       ];
+      if (targetPack.isCombined && effectiveCount < availableCount) {
+        parts.push(t('examModal.ruleMixed'));
+      }
       dom.examConfirmRules.textContent = parts.join(' • ');
     }
   }
 
-  if (dom.toggleExamConfirmTimer) {
-    dom.toggleExamConfirmTimer.checked = Boolean(examConfirmDraft.timerEnabled);
+  if (dom.examConfirmTimerBar) {
+    dom.examConfirmTimerBar.querySelectorAll('button[data-timer-mode]').forEach((btn) => {
+      const active = btn.dataset.timerMode === examConfirmDraft.timerMode;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-pressed', String(active));
+    });
   }
+
+  const isFixedTimer = examConfirmDraft.timerMode === 'fixed';
+  if (dom.examConfirmFixedTimeRow) {
+    dom.examConfirmFixedTimeRow.classList.toggle('is-hidden', !isFixedTimer);
+  }
+  const fixedMins = Math.max(1, Math.round(examConfirmDraft.fixedTimeSec / 60));
+  if (dom.examConfirmFixedMinsBar) {
+    dom.examConfirmFixedMinsBar.querySelectorAll('button[data-fixed-mins]').forEach((btn) => {
+      const active =
+        Number(btn.dataset.fixedMins) === fixedMins &&
+        EXAM_FIXED_MINUTE_PRESETS.includes(fixedMins);
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-pressed', String(active));
+    });
+  }
+  if (
+    dom.examConfirmFixedMinutes &&
+    isFixedTimer &&
+    document.activeElement !== dom.examConfirmFixedMinutes
+  ) {
+    dom.examConfirmFixedMinutes.value = String(fixedMins);
+  }
+
   if (dom.examConfirmTimerBudget) {
-    if (examConfirmDraft.timerEnabled && poolCount > 0) {
-      dom.examConfirmTimerBudget.textContent = `(${formatDuration(
-        computeExamTimeLimit(poolCount, examConfirmDraft.examTier)
-      )})`;
+    const limitSec = resolveExamTimeLimitSec({
+      itemCount: effectiveCount,
+      tierId: examConfirmDraft.examTier,
+      timerMode: examConfirmDraft.timerMode,
+      timerEnabled: examConfirmDraft.timerMode !== 'off',
+      fixedTimeSec: examConfirmDraft.fixedTimeSec,
+    });
+    if (limitSec > 0 && examConfirmDraft.timerMode === 'fixed') {
+      dom.examConfirmTimerBudget.textContent = t('exam.ruleFixedTime', {
+        total: formatDuration(limitSec),
+      });
+    } else if (limitSec > 0) {
+      dom.examConfirmTimerBudget.textContent = `(${formatDuration(limitSec)})`;
     } else {
-      dom.examConfirmTimerBudget.textContent = '';
+      dom.examConfirmTimerBudget.textContent = t('exam.ruleUntimed');
     }
   }
 
   if (dom.btnExamConfirmStart) {
-    dom.btnExamConfirmStart.disabled = poolCount === 0;
+    dom.btnExamConfirmStart.disabled = availableCount === 0;
+    dom.btnExamConfirmStart.textContent =
+      effectiveCount > 0 && effectiveCount < availableCount
+        ? t('examModal.startBtnCount', { count: effectiveCount })
+        : t('examModal.startBtn');
   }
 }
 
 function openExamConfirmModal({ packId = null, trackId = null } = {}) {
   if (!dom.examConfirmModal || isExamRunning(state)) return;
 
-  let trackPacks = [];
-  let selectedPackId = packId || state.pack.id;
-  let defaultTier = state.examTier;
+  const fromHub = currentView === 'hub';
+  const track = trackId && examTracks.hasExamTrack(trackId)
+    ? examTracks.getExamTrackById(trackId)
+    : null;
 
-  if (trackId && examTracks.hasExamTrack(trackId)) {
-    const track = examTracks.getExamTrackById(trackId);
-    trackPacks = track.packIds
-      .filter((pid) => packRegistry.hasPack(pid))
-      .map((pid) => packRegistry.getPackById(pid));
-    if (!packId && trackPacks.length > 0) {
-      selectedPackId = trackPacks[0].id;
+  let availablePacks = [];
+  let selectedPackId = packId || state.pack.id;
+  let presets = [];
+
+  if (track) {
+    const seen = new Set();
+    const candidateIds = [
+      ...(track.combinedPackId ? [track.combinedPackId] : []),
+      ...track.packIds,
+    ];
+    for (const pid of candidateIds) {
+      if (seen.has(pid) || !packRegistry.hasPack(pid)) continue;
+      seen.add(pid);
+      availablePacks.push(packRegistry.getPackById(pid));
     }
-    if (track.recommendedExamTier && EXAM_TIERS[track.recommendedExamTier]) {
-      defaultTier = track.recommendedExamTier;
+    if (!packId && availablePacks.length > 0) {
+      selectedPackId = availablePacks[0].id;
     }
+    presets = getPresetsForPack(selectedPackId, track);
+  } else {
+    const groupPacks = packRegistry.getPacksInGroup(state.pack);
+    const seen = new Set();
+    for (const p of groupPacks) {
+      if (seen.has(p.id)) continue;
+      seen.add(p.id);
+      availablePacks.push(p);
+    }
+    if (!seen.has(state.pack.id)) {
+      availablePacks.unshift(state.pack);
+    }
+    presets = getPresetsForPack(selectedPackId);
   }
 
-  const defaultLevel =
-    trackId && (state.selectedLevel || 'all') === 'all'
-      ? 'kozep'
-      : state.selectedLevel || 'all';
+  const baseLevel = state.selectedLevel || 'all';
+  const baseTimerMode = sanitizeExamTimerMode(state.examTimerMode, state.examTimerEnabled);
 
   examConfirmDraft = {
     packId: selectedPackId,
-    trackPacks,
-    selectedLevel: defaultLevel,
+    availablePacks,
+    presets,
+    activePresetId: null,
+    presetLabel: null,
+    selectedLevel: baseLevel,
+    questionCount: sanitizeExamQuestionCount(state.examQuestionCount),
+    customCountActive: false,
     questionType: state.questionType,
-    examTier: EXAM_TIERS[defaultTier] ? defaultTier : state.examTier,
-    timerEnabled: Boolean(state.examTimerEnabled),
-    fromHub: currentView === 'hub',
+    examTier: EXAM_TIERS[state.examTier] ? state.examTier : 'medium',
+    timerMode: baseTimerMode,
+    fixedTimeSec: sanitizeExamFixedTimeSec(state.examFixedTimeSec),
+    fromHub,
   };
+
+  if (track && presets.length > 0) {
+    applyPresetToDraft(presets[0]);
+  } else {
+    syncDraftPresetMatch();
+  }
 
   hud.hideToast();
   syncExamConfirmModal();
@@ -1092,17 +1299,26 @@ async function confirmAndStartExam() {
   closeExamConfirmModal();
 
   const targetPack = packRegistry.getPackById(draft.packId);
-  state.selectedLevel = isValidEducationLevel(draft.selectedLevel) ? draft.selectedLevel : 'all';
-  state.questionType = draft.questionType;
-  state.examTier = draft.examTier;
-  state.examTimerEnabled = draft.timerEnabled;
-  refreshPackUI();
-  persistSettings();
+  const nextTimerMode = sanitizeExamTimerMode(draft.timerMode);
+  const nextQuestionCount = sanitizeExamQuestionCount(draft.questionCount);
+  const nextFixedTimeSec = sanitizeExamFixedTimeSec(draft.fixedTimeSec);
+  const nextLevel = isValidEducationLevel(draft.selectedLevel) ? draft.selectedLevel : 'all';
 
   if (draft.fromHub && __FEATURE_SUITE_HUB__) {
+    state.selectedLevel = nextLevel;
+    state.questionType = draft.questionType;
+    state.examTier = draft.examTier;
+    state.examQuestionCount = nextQuestionCount;
+    state.examTimerMode = nextTimerMode;
+    state.examFixedTimeSec = nextFixedTimeSec;
+    state.examTimerEnabled = nextTimerMode !== 'off';
+    refreshPackUI();
+    persistSettings();
+
     pendingHubLaunch = {
       mode: 'exam',
       examTier: draft.examTier,
+      examPresetLabel: draft.presetLabel || null,
       autoStartExam: true,
     };
     const nextHash = buildRouteHash({
@@ -1116,6 +1332,7 @@ async function confirmAndStartExam() {
         packId: targetPack.id,
         mode: 'exam',
         examTier: draft.examTier,
+        examPresetLabel: draft.presetLabel || null,
         autoStartExam: true,
       });
     } else {
@@ -1124,13 +1341,39 @@ async function confirmAndStartExam() {
     return;
   }
 
+  const switchingPack = targetPack.id !== state.pack.id;
+  if (switchingPack) {
+    quizEngine.flushPendingAdvance();
+    persistProgress();
+  }
+
+  state.selectedLevel = nextLevel;
+  state.questionType = draft.questionType;
+  state.examTier = draft.examTier;
+  state.examQuestionCount = nextQuestionCount;
+  state.examTimerMode = nextTimerMode;
+  state.examFixedTimeSec = nextFixedTimeSec;
+  state.examTimerEnabled = nextTimerMode !== 'off';
+
+  if (switchingPack) {
+    state.mode = 'exam';
+    hud.setModeUI('exam');
+    switchPack(targetPack.id, { shouldClearHash: true });
+    persistSettings();
+    quizEngine.startExam({ presetLabel: draft.presetLabel || null });
+    return;
+  }
+
+  refreshPackUI();
+  persistSettings();
+
   if (state.mode !== 'exam') {
     setMode('exam');
   } else {
     quizEngine.prepareExamIdle();
   }
   if (state.mode === 'exam') {
-    quizEngine.startExam();
+    quizEngine.startExam({ presetLabel: draft.presetLabel || null });
   }
 }
 
@@ -1188,6 +1431,7 @@ function handleHashChange() {
         deck: launch?.deck || null,
         reason: launch?.reason || null,
         examTier: launch?.examTier || null,
+        examPresetLabel: launch?.examPresetLabel || null,
         autoStartExam: Boolean(launch?.autoStartExam),
       });
       return;
@@ -1637,10 +1881,15 @@ function bindEvents() {
   // Exam timer toggle
   dom.toggleExamTimer.addEventListener('change', (e) => {
     if (isExamRunning(state)) {
-      e.target.checked = state.examTimerEnabled;
+      e.target.checked = state.examTimerMode !== 'off';
       return;
     }
-    state.examTimerEnabled = e.target.checked;
+    state.examTimerMode = e.target.checked
+      ? state.examTimerMode === 'off'
+        ? 'auto'
+        : state.examTimerMode
+      : 'off';
+    state.examTimerEnabled = state.examTimerMode !== 'off';
     if (state.mode === 'exam' && state.examStatus === 'finished') {
       quizEngine.prepareExamIdle();
     }
@@ -1669,11 +1918,25 @@ function bindEvents() {
       if (e.target === dom.examConfirmModal) closeExamConfirmModal();
     });
   }
+  if (dom.examConfirmPresetBar) {
+    dom.examConfirmPresetBar.addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-exam-preset]');
+      if (!btn || !examConfirmDraft) return;
+      const preset = (examConfirmDraft.presets || []).find(
+        (p) => p.id === btn.dataset.examPreset
+      );
+      if (!preset) return;
+      applyPresetToDraft(preset);
+      syncExamConfirmModal();
+    });
+  }
   if (dom.examConfirmPackSelect) {
     dom.examConfirmPackSelect.addEventListener('change', (e) => {
       if (!examConfirmDraft) return;
       if (packRegistry.hasPack(e.target.value)) {
         examConfirmDraft.packId = e.target.value;
+        examConfirmDraft.presets = getPresetsForPack(e.target.value);
+        syncDraftPresetMatch();
         syncExamConfirmModal();
       }
     });
@@ -1684,8 +1947,44 @@ function bindEvents() {
       if (!btn || !examConfirmDraft) return;
       if (isValidEducationLevel(btn.dataset.eduLevel)) {
         examConfirmDraft.selectedLevel = btn.dataset.eduLevel;
+        syncDraftPresetMatch();
         syncExamConfirmModal();
       }
+    });
+  }
+  if (dom.examConfirmCountBar) {
+    dom.examConfirmCountBar.addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-exam-count]');
+      if (!btn || !examConfirmDraft) return;
+      const val = btn.dataset.examCount;
+      if (val === 'custom') {
+        examConfirmDraft.customCountActive = true;
+        if (examConfirmDraft.questionCount === 'all') {
+          examConfirmDraft.questionCount = 20;
+        }
+        syncDraftPresetMatch();
+        syncExamConfirmModal();
+        if (dom.examConfirmCustomCount) {
+          dom.examConfirmCustomCount.focus();
+          dom.examConfirmCustomCount.select();
+        }
+        return;
+      }
+      examConfirmDraft.customCountActive = false;
+      examConfirmDraft.questionCount = sanitizeExamQuestionCount(val);
+      syncDraftPresetMatch();
+      syncExamConfirmModal();
+    });
+  }
+  if (dom.examConfirmCustomCount) {
+    dom.examConfirmCustomCount.addEventListener('input', (e) => {
+      if (!examConfirmDraft) return;
+      const parsed = Number(e.target.value);
+      if (!Number.isFinite(parsed) || parsed < 1) return;
+      examConfirmDraft.customCountActive = true;
+      examConfirmDraft.questionCount = sanitizeExamQuestionCount(parsed);
+      syncDraftPresetMatch();
+      syncExamConfirmModal();
     });
   }
   if (dom.examConfirmQtypeBar) {
@@ -1702,14 +2001,41 @@ function bindEvents() {
       if (!btn || !examConfirmDraft) return;
       if (EXAM_TIERS[btn.dataset.examTier]) {
         examConfirmDraft.examTier = btn.dataset.examTier;
+        syncDraftPresetMatch();
         syncExamConfirmModal();
       }
     });
   }
-  if (dom.toggleExamConfirmTimer) {
-    dom.toggleExamConfirmTimer.addEventListener('change', (e) => {
+  if (dom.examConfirmTimerBar) {
+    dom.examConfirmTimerBar.addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-timer-mode]');
+      if (!btn || !examConfirmDraft) return;
+      examConfirmDraft.timerMode = sanitizeExamTimerMode(btn.dataset.timerMode);
+      syncDraftPresetMatch();
+      syncExamConfirmModal();
+    });
+  }
+  if (dom.examConfirmFixedMinsBar) {
+    dom.examConfirmFixedMinsBar.addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-fixed-mins]');
+      if (!btn || !examConfirmDraft) return;
+      const mins = Number(btn.dataset.fixedMins);
+      if (Number.isFinite(mins) && mins >= 1) {
+        examConfirmDraft.timerMode = 'fixed';
+        examConfirmDraft.fixedTimeSec = sanitizeExamFixedTimeSec(Math.round(mins * 60));
+        syncDraftPresetMatch();
+        syncExamConfirmModal();
+      }
+    });
+  }
+  if (dom.examConfirmFixedMinutes) {
+    dom.examConfirmFixedMinutes.addEventListener('input', (e) => {
       if (!examConfirmDraft) return;
-      examConfirmDraft.timerEnabled = e.target.checked;
+      const mins = Number(e.target.value);
+      if (!Number.isFinite(mins) || mins < 1) return;
+      examConfirmDraft.timerMode = 'fixed';
+      examConfirmDraft.fixedTimeSec = sanitizeExamFixedTimeSec(Math.round(mins * 60));
+      syncDraftPresetMatch();
       syncExamConfirmModal();
     });
   }
