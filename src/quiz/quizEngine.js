@@ -151,6 +151,7 @@ export function createQuizEngine({
       packId: state.pack.id,
       deckId: state.activeDeck ? state.activeDeck.id : null,
       questionType: state.questionType,
+      selectedLevel: state.selectedLevel || 'all',
       weakSubsetMode: state.weakSubsetMode,
       skippedSubsetMode: state.skippedSubsetMode,
       selectedCat: state.selectedCat,
@@ -188,6 +189,7 @@ export function createQuizEngine({
       snap.packId !== state.pack.id ||
       snap.deckId !== currentDeckId ||
       snap.questionType !== state.questionType ||
+      (snap.selectedLevel || 'all') !== (state.selectedLevel || 'all') ||
       snap.selectedCat !== state.selectedCat ||
       snap.selectedSubcat !== state.selectedSubcat ||
       snap.selectedContinent !== state.selectedContinent
@@ -324,6 +326,7 @@ export function createQuizEngine({
       const currentDeckId = state.activeDeck ? state.activeDeck.id : null;
       if (
         savedRound.deckId !== currentDeckId ||
+        (savedRound.selectedLevel || 'all') !== (state.selectedLevel || 'all') ||
         savedRound.selectedCat !== state.selectedCat ||
         savedRound.selectedSubcat !== state.selectedSubcat ||
         savedRound.selectedContinent !== state.selectedContinent

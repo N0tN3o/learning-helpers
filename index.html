@@ -437,6 +437,16 @@
           </div>
         </section>
 
+        <!-- Education Level Filter -->
+        <section class="sidebar-section sidebar-section--divided" data-exam-lockable>
+          <label for="level-select" class="section-label section-label--spaced" data-i18n="sidebar.levelLabel">
+            Oktatási szint
+          </label>
+          <select id="level-select" class="select-input">
+            <option value="all">Teljes névanyag</option>
+          </select>
+        </section>
+
         <!-- Category Filter Pills -->
         <section class="sidebar-section sidebar-section--divided" data-exam-lockable>
           <div class="sidebar-section-header">
@@ -830,6 +840,16 @@
         <div id="exam-confirm-pack-group" class="exam-confirm-group is-hidden">
           <label for="exam-confirm-pack-select" class="section-label" data-i18n="examModal.packLabel">Témakör</label>
           <select id="exam-confirm-pack-select" class="select-input"></select>
+        </div>
+
+        <div class="exam-confirm-group">
+          <span class="section-label" data-i18n="examModal.levelLabel">Oktatási szint</span>
+          <div id="exam-confirm-level-bar" class="tier-bar" role="group">
+            <button type="button" class="tier-pill" data-edu-level="all" aria-pressed="false" data-i18n="level.allShort">Teljes</button>
+            <button type="button" class="tier-pill" data-edu-level="altalanos" aria-pressed="false" data-i18n="level.altalanosShort">Általános</button>
+            <button type="button" class="tier-pill" data-edu-level="kozep" aria-pressed="false" data-i18n="level.kozepShort">Középszint</button>
+            <button type="button" class="tier-pill" data-edu-level="emelt" aria-pressed="false" data-i18n="level.emeltShort">Emelt szint</button>
+          </div>
         </div>
 
         <div class="exam-confirm-group">

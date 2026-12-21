@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { RELEASE_CONFIG, isStageEnabled } from '../release.config.js';
+import { VALID_FEATURE_LEVELS, featureMatchesLevel } from '../src/data/educationLevels.js';
 import { WORLD_HYDROGRAPHY_PACK } from '../src/data/packs/world-hydrography-20.js';
 import { WORLD_LANDFORMS_PACK } from '../src/data/packs/world-landforms-101.js';
 import { buildAcceptedAnswers, normalizeAnswer } from '../src/quiz/answerMatcher.js';
@@ -111,6 +112,25 @@ describe('pack data integrity', () => {
           const center = getFeatureCenter(f);
           expect(isValidCoordPair(center), `Invalid center on ${f.id}`).toBe(true);
         }
+      });
+
+      it('has valid education-level tags across all tiers', () => {
+        for (const f of pack.features) {
+          expect(Array.isArray(f.levels), `Missing levels array on ${f.id}`).toBe(true);
+          for (const lvl of f.levels) {
+            expect(VALID_FEATURE_LEVELS.has(lvl), `Invalid level "${lvl}" on ${f.id}`).toBe(true);
+          }
+        }
+
+        const cAlt = pack.features.filter((f) => featureMatchesLevel(f, 'altalanos')).length;
+        const cKozep = pack.features.filter((f) => featureMatchesLevel(f, 'kozep')).length;
+        const cEmelt = pack.features.filter((f) => featureMatchesLevel(f, 'emelt')).length;
+        const cAll = pack.features.filter((f) => featureMatchesLevel(f, 'all')).length;
+
+        expect(cAlt).toBeGreaterThan(0);
+        expect(cKozep).toBeGreaterThanOrEqual(cAlt);
+        expect(cEmelt).toBeGreaterThanOrEqual(cKozep);
+        expect(cAll).toBeGreaterThanOrEqual(cEmelt);
       });
     });
   }

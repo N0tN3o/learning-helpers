@@ -9,6 +9,10 @@ import './styles/hub.css';
 import * as packRegistry from './data/packRegistry.js';
 import * as subjectRegistry from './data/subjectRegistry.js';
 import * as examTracks from './data/examTracks.js';
+import {
+  featureMatchesLevel,
+  isValidEducationLevel,
+} from './data/educationLevels.js';
 import { buildRouteHash, parseHashRoute } from './router/hashRouter.js';
 import { createHubView } from './views/hubView.js';
 import { applyI18nToDom, t } from './i18n/index.js';
@@ -191,6 +195,9 @@ quizEngine = createQuizEngine({
 
 function syncControlsFromState() {
   dom.packSelect.value = state.pack.id;
+  if (dom.levelSelect) {
+    dom.levelSelect.value = state.selectedLevel || 'all';
+  }
   dom.continentSelect.value = state.selectedContinent;
   dom.toggleCategoryBadge.checked = state.practiceRules.showCategoryBadge;
   dom.toggleContinentHint.checked = state.practiceRules.showContinentHint;
@@ -278,6 +285,7 @@ function setQuestionType(nextType) {
 function refreshPackUI() {
   hud.renderPackHeaderAndLegend();
   sidebar.renderPackSelector(packRegistry.getPacksInGroup(state.pack), state.pack.id);
+  sidebar.renderLevelOptions();
   sidebar.renderContinentOptions();
   sidebar.renderCategoryPills();
   sidebar.renderSubcategoryPills();
@@ -335,6 +343,7 @@ function activateDeck(deck, reason = 'loaded') {
   state.weakSubsetMode = false;
   state.skippedSubsetMode = false;
   state.practiceSnapshot = null;
+  state.selectedLevel = 'all';
   state.selectedCat = 'all';
   state.selectedSubcat = 'all';
   state.selectedContinent = 'all';
@@ -409,6 +418,7 @@ function exitActiveDeck() {
   state.weakSubsetMode = false;
   state.skippedSubsetMode = false;
   state.practiceSnapshot = null;
+  state.selectedLevel = 'all';
   state.selectedCat = 'all';
   state.selectedSubcat = 'all';
   state.selectedContinent = 'all';
@@ -443,6 +453,7 @@ function clearAllFilters() {
   state.weakSubsetMode = false;
   state.skippedSubsetMode = false;
   state.practiceSnapshot = null;
+  state.selectedLevel = 'all';
   state.selectedCat = 'all';
   state.selectedSubcat = 'all';
   state.selectedContinent = 'all';
@@ -947,10 +958,11 @@ function closeExamConfirmModal() {
 function syncExamConfirmModal() {
   if (!examConfirmDraft || !dom.examConfirmModal) return;
   const targetPack = packRegistry.getPackById(examConfirmDraft.packId);
+  const draftLevel = examConfirmDraft.selectedLevel || 'all';
   const poolCount =
     !examConfirmDraft.fromHub && targetPack.id === state.pack.id
-      ? getFilteredFeatures(state).length
-      : targetPack.features.length;
+      ? getFilteredFeatures({ ...state, selectedLevel: draftLevel }).length
+      : targetPack.features.filter((f) => featureMatchesLevel(f, draftLevel)).length;
 
   if (dom.examConfirmSubtitle) {
     dom.examConfirmSubtitle.textContent = t('examModal.subtitle', {
@@ -964,13 +976,21 @@ function syncExamConfirmModal() {
     dom.examConfirmPackGroup.classList.toggle('is-hidden', !showPackPicker);
     if (showPackPicker) {
       dom.examConfirmPackSelect.innerHTML = examConfirmDraft.trackPacks
-        .map(
-          (p) =>
-            `<option value="${escapeHtml(p.id)}"${p.id === targetPack.id ? ' selected' : ''}>${escapeHtml(p.title)} (${p.features.length})</option>`
-        )
+        .map((p) => {
+          const cnt = p.features.filter((f) => featureMatchesLevel(f, draftLevel)).length;
+          return `<option value="${escapeHtml(p.id)}"${p.id === targetPack.id ? ' selected' : ''}>${escapeHtml(p.title)} (${cnt})</option>`;
+        })
         .join('');
       dom.examConfirmPackSelect.value = targetPack.id;
     }
+  }
+
+  if (dom.examConfirmLevelBar) {
+    dom.examConfirmLevelBar.querySelectorAll('button[data-edu-level]').forEach((btn) => {
+      const active = btn.dataset.eduLevel === draftLevel;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-pressed', String(active));
+    });
   }
 
   if (dom.examConfirmQtypeBar) {
@@ -1043,9 +1063,15 @@ function openExamConfirmModal({ packId = null, trackId = null } = {}) {
     }
   }
 
+  const defaultLevel =
+    trackId && (state.selectedLevel || 'all') === 'all'
+      ? 'kozep'
+      : state.selectedLevel || 'all';
+
   examConfirmDraft = {
     packId: selectedPackId,
     trackPacks,
+    selectedLevel: defaultLevel,
     questionType: state.questionType,
     examTier: EXAM_TIERS[defaultTier] ? defaultTier : state.examTier,
     timerEnabled: Boolean(state.examTimerEnabled),
@@ -1066,11 +1092,11 @@ async function confirmAndStartExam() {
   closeExamConfirmModal();
 
   const targetPack = packRegistry.getPackById(draft.packId);
+  state.selectedLevel = isValidEducationLevel(draft.selectedLevel) ? draft.selectedLevel : 'all';
   state.questionType = draft.questionType;
   state.examTier = draft.examTier;
   state.examTimerEnabled = draft.timerEnabled;
-  syncControlsFromState();
-  sidebar.renderDifficultyControls();
+  refreshPackUI();
   persistSettings();
 
   if (draft.fromHub && __FEATURE_SUITE_HUB__) {
@@ -1652,6 +1678,16 @@ function bindEvents() {
       }
     });
   }
+  if (dom.examConfirmLevelBar) {
+    dom.examConfirmLevelBar.addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-edu-level]');
+      if (!btn || !examConfirmDraft) return;
+      if (isValidEducationLevel(btn.dataset.eduLevel)) {
+        examConfirmDraft.selectedLevel = btn.dataset.eduLevel;
+        syncExamConfirmModal();
+      }
+    });
+  }
   if (dom.examConfirmQtypeBar) {
     dom.examConfirmQtypeBar.addEventListener('click', (e) => {
       const btn = e.target.closest('button[data-question-type]');
@@ -1679,6 +1715,23 @@ function bindEvents() {
   }
   if (dom.btnExamConfirmStart) {
     dom.btnExamConfirmStart.addEventListener('click', () => confirmAndStartExam());
+  }
+
+  if (dom.levelSelect) {
+    dom.levelSelect.addEventListener('change', (e) => {
+      if (isExamRunning(state)) {
+        e.target.value = state.selectedLevel || 'all';
+        return;
+      }
+      const nextLevel = isValidEducationLevel(e.target.value) ? e.target.value : 'all';
+      if (nextLevel === state.selectedLevel) return;
+      state.selectedLevel = nextLevel;
+      sidebar.renderContinentOptions();
+      sidebar.renderCategoryPills();
+      sidebar.renderSubcategoryPills();
+      handleFilterChange();
+      sidebar.closeMobileSidebar();
+    });
   }
 
   dom.continentSelect.addEventListener('change', (e) => {
@@ -1977,6 +2030,13 @@ async function init() {
         const pack = packRegistry.getPackById(packId);
         const deck = loadDeck({ type: 'local', packId, deckId }, packRegistry);
         if (deck) copyShareUrl(deck, pack);
+      },
+      onSelectLevel: (level) => {
+        if (!isValidEducationLevel(level) || level === state.selectedLevel) return;
+        state.selectedLevel = level;
+        persistSettings();
+        refreshPackUI();
+        if (hubController) hubController.syncAppearance();
       },
       onToggleTheme: () => {
         state.theme = state.theme === 'dark' ? 'light' : 'dark';

@@ -1,3 +1,8 @@
+import {
+  EDUCATION_LEVEL_ORDER,
+  EDUCATION_LEVELS,
+  featureMatchesLevel,
+} from '../data/educationLevels.js';
 import { t } from '../i18n/index.js';
 import {
   EXAM_TIERS,
@@ -9,6 +14,7 @@ import {
   featureMatchesContinent,
   getFeaturesForContinent,
   getFilteredFeatures,
+  getLevelScopedFeatures,
   getPackScopedFeatures,
   isExamRunning,
 } from '../state/store.js';
@@ -215,9 +221,22 @@ export function createSidebar({ dom, state, onFilterChange, onStudySelect }) {
     dom.packSelect.value = activePackId;
   }
 
+  function renderLevelOptions() {
+    if (!dom.levelSelect) return;
+    const scoped = getPackScopedFeatures(state);
+    const options = EDUCATION_LEVEL_ORDER.map((levelId) => {
+      const meta = EDUCATION_LEVELS[levelId];
+      const count = scoped.filter((f) => featureMatchesLevel(f, levelId)).length;
+      const disabledAttr = count === 0 && state.selectedLevel !== levelId ? ' disabled' : '';
+      return `<option value="${escapeHtml(levelId)}"${disabledAttr}>${escapeHtml(t(meta.labelKey))} (${count})</option>`;
+    });
+    dom.levelSelect.innerHTML = options.join('');
+    dom.levelSelect.value = state.selectedLevel || 'all';
+  }
+
   function renderContinentOptions() {
     const pack = state.pack;
-    const scoped = getPackScopedFeatures(state);
+    const scoped = getLevelScopedFeatures(state);
     const options = [
       `<option value="all">${escapeHtml(t('sidebar.allContinents'))} (${scoped.length})</option>`,
       ...pack.continents.map((c) => {
@@ -426,6 +445,7 @@ export function createSidebar({ dom, state, onFilterChange, onStudySelect }) {
     renderDifficultyControls,
     setExamLocked,
     renderPackSelector,
+    renderLevelOptions,
     renderContinentOptions,
     renderCategoryPills,
     renderSubcategoryPills,

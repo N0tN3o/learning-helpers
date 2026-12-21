@@ -1076,3 +1076,86 @@ export const WORLD_HYDROGRAPHY_PACK = {
     },
   ],
 };
+
+const CORE = ['altalanos', 'kozep', 'emelt'];
+const KOZEP = ['kozep', 'emelt'];
+const EMELT = ['emelt'];
+
+const HYDRO_LEVELS = {
+  // Folyók
+  'r-duna': CORE,
+  'r-rajna': CORE,
+  'r-volga': CORE,
+  'r-szajna': CORE,
+  'r-jangce': CORE,
+  'r-sarga-folyo': CORE,
+  'r-gangesz': CORE,
+  'r-indus': CORE,
+  'r-eufratesz': CORE,
+  'r-nilus': CORE,
+  'r-kongo': CORE,
+  'r-mississippi': CORE,
+  'r-amazonas': CORE,
+  'r-murray': CORE,
+  'r-temze': CORE,
+  'r-loire': KOZEP,
+  'r-po': CORE,
+  'r-elba': KOZEP,
+  'r-visztula': KOZEP,
+  'r-dnyeper': KOZEP,
+  'r-don': KOZEP,
+  'r-ebro': KOZEP,
+  'r-ob': KOZEP,
+  'r-jenyiszej': KOZEP,
+  'r-lena': KOZEP,
+  'r-amur': EMELT,
+  'r-mekong': KOZEP,
+  'r-tigris': CORE,
+  'r-niger': KOZEP,
+  'r-zambezi': KOZEP,
+  'r-missouri': KOZEP,
+  'r-colorado': KOZEP,
+  'r-parana': KOZEP,
+  'r-szent-lorinc': KOZEP,
+  // Tavak
+  't-balaton': CORE,
+  't-kaszpi': CORE,
+  't-bajkal': CORE,
+  't-viktoria': CORE,
+  't-felso': CORE,
+  't-titicaca': KOZEP,
+  't-ladoga': KOZEP,
+  't-aral': KOZEP,
+  't-holt-tenger': KOZEP,
+  't-tanganyika': KOZEP,
+  't-csad': KOZEP,
+  't-michigan': KOZEP,
+  't-nagy-medve': EMELT,
+  // Tengerek és öblök
+  's-foldkozi': CORE,
+  's-fekete': CORE,
+  's-eszaki': CORE,
+  's-balti': CORE,
+  's-adriai': CORE,
+  's-perzsa': KOZEP,
+  's-bengal': KOZEP,
+  's-japan': KOZEP,
+  's-voros': CORE,
+  's-guineai': KOZEP,
+  's-karib': CORE,
+  's-mexikoi': CORE,
+  's-hudson': KOZEP,
+  's-korall': EMELT,
+  // Szorosok és csatornák
+  'st-gibraltar': CORE,
+  'st-la-manche': CORE,
+  'st-boszporusz': KOZEP,
+  'st-szuez': CORE,
+  'st-hormuz': EMELT,
+  'st-bering': KOZEP,
+  'st-panama': CORE,
+};
+
+WORLD_HYDROGRAPHY_PACK.features.forEach((f) => {
+  f.levels = HYDRO_LEVELS[f.id] || [];
+});

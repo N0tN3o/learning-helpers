@@ -1,4 +1,8 @@
 import {
+  featureMatchesLevel,
+  isValidEducationLevel,
+} from '../data/educationLevels.js';
+import {
   DEFAULT_PRACTICE_RULES,
   EXAM_TIERS,
   detectPracticeTier,
@@ -18,6 +22,7 @@ export const DEFAULT_LIFETIME = {
 export const DEFAULT_SETTINGS = {
   mode: 'practice',
   questionType: 'find',
+  selectedLevel: 'all',
   selectedCat: 'all',
   selectedSubcat: 'all',
   selectedContinent: 'all',
@@ -111,7 +116,7 @@ export function createState(pack, savedSettings = {}, savedProgress = null, init
 
   const activeDeck = toActiveDeck(initialDeck);
   const sharedFilterReset = activeDeck?.isShared
-    ? { selectedCat: 'all', selectedSubcat: 'all', selectedContinent: 'all' }
+    ? { selectedLevel: 'all', selectedCat: 'all', selectedSubcat: 'all', selectedContinent: 'all' }
     : {};
 
   const practiceRules = sanitizePracticeRules(savedPracticeRules, {
@@ -122,6 +127,11 @@ export function createState(pack, savedSettings = {}, savedProgress = null, init
   const examTier = EXAM_TIERS[cleanSettings.examTier] ? cleanSettings.examTier : DEFAULT_SETTINGS.examTier;
   const mode = resolveMode(cleanSettings.mode);
   const questionType = resolveQuestionType(cleanSettings.questionType);
+  const selectedLevel = activeDeck?.isShared
+    ? 'all'
+    : isValidEducationLevel(cleanSettings.selectedLevel)
+      ? cleanSettings.selectedLevel
+      : DEFAULT_SETTINGS.selectedLevel;
   const theme = cleanSettings.theme === 'dark' ? 'dark' : 'light';
 
   return {
@@ -139,6 +149,7 @@ export function createState(pack, savedSettings = {}, savedProgress = null, init
     ...sharedFilterReset,
     mode,
     questionType,
+    selectedLevel,
     theme,
     practiceRules,
     practiceTier,
@@ -282,8 +293,14 @@ export function getPackScopedFeatures(state) {
   return state.features.filter((f) => state.activeDeck.featureIds.has(f.id));
 }
 
-export function getFeaturesForContinent(state) {
+export function getLevelScopedFeatures(state) {
   const scoped = getPackScopedFeatures(state);
+  if (!state.selectedLevel || state.selectedLevel === 'all') return scoped;
+  return scoped.filter((f) => featureMatchesLevel(f, state.selectedLevel));
+}
+
+export function getFeaturesForContinent(state) {
+  const scoped = getLevelScopedFeatures(state);
   if (state.selectedContinent === 'all') return scoped;
   return scoped.filter((f) => featureMatchesContinent(f, state.selectedContinent));
 }
@@ -293,6 +310,7 @@ export function matchesFilter(state, feature) {
   if (state.mode === 'practice' && state.practiceSubsetIds && !state.practiceSubsetIds.has(feature.id)) {
     return false;
   }
+  if (!featureMatchesLevel(feature, state.selectedLevel)) return false;
   if (state.selectedCat !== 'all' && feature.cat !== state.selectedCat) return false;
   if (state.selectedSubcat !== 'all' && feature.subcat !== state.selectedSubcat) return false;
   if (!featureMatchesContinent(feature, state.selectedContinent)) return false;
@@ -303,6 +321,7 @@ export function isSubsetFilterActive(state) {
   return (
     Boolean(state.activeDeck) ||
     Boolean(state.mode === 'practice' && state.practiceSubsetIds) ||
+    (state.selectedLevel && state.selectedLevel !== 'all') ||
     state.selectedCat !== 'all' ||
     state.selectedSubcat !== 'all' ||
     state.selectedContinent !== 'all'

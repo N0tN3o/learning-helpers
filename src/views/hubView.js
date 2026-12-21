@@ -1,3 +1,8 @@
+import {
+  EDUCATION_LEVEL_ORDER,
+  EDUCATION_LEVELS,
+  featureMatchesLevel,
+} from '../data/educationLevels.js';
 import { loadSavedDecks } from '../deck/deckService.js';
 import { t } from '../i18n/index.js';
 import { getWeakFeatures } from '../quiz/spacedRepetition.js';
@@ -5,29 +10,30 @@ import { loadActivePackId, loadProgress } from '../state/storage.js';
 import { getCategoryColors } from '../utils/palette.js';
 import { escapeHtml } from '../utils/text.js';
 
-function summarizePackProgress(pack) {
+function summarizePackProgress(pack, selectedLevel = 'all') {
   const progress = loadProgress(pack.id, pack);
   const stats = progress.itemStats || {};
+  const scopedFeatures = pack.features.filter((f) => featureMatchesLevel(f, selectedLevel));
   let practiced = 0;
-  for (const f of pack.features) {
+  for (const f of scopedFeatures) {
     const st = stats[f.id];
     if (st && (st.correct > 0 || st.attempts > 0)) {
       practiced += 1;
     }
   }
-  const weakCount = getWeakFeatures(pack.features, stats).length;
+  const weakCount = getWeakFeatures(scopedFeatures, stats).length;
   const activeFound = Array.isArray(progress.activeRound?.foundIds)
     ? progress.activeRound.foundIds.length
     : 0;
   const activeTotal = Array.isArray(progress.activeRound?.roundPoolIds)
     ? progress.activeRound.roundPoolIds.length
     : 0;
-  const pct = pack.features.length > 0 ? Math.round((practiced / pack.features.length) * 100) : 0;
+  const pct = scopedFeatures.length > 0 ? Math.round((practiced / scopedFeatures.length) * 100) : 0;
 
   return {
     progress,
     practiced,
-    total: pack.features.length,
+    total: scopedFeatures.length,
     pct,
     weakCount,
     activeFound,
@@ -61,6 +67,7 @@ export function createHubView({
   onOpenExamConfirm,
   onOpenDeck,
   onShareDeck,
+  onSelectLevel,
   onToggleTheme,
   onToggleColorblind,
 }) {
@@ -180,12 +187,32 @@ export function createHubView({
     `;
   }
 
+  function renderLevelFilterBar() {
+    const activeLevel = state.selectedLevel || 'all';
+    const pills = EDUCATION_LEVEL_ORDER.map((levelId) => {
+      const meta = EDUCATION_LEVELS[levelId];
+      const active = activeLevel === levelId;
+      return `<button type="button" class="hub-level-pill${active ? ' is-active' : ''}" data-hub-action="set-level" data-level="${escapeHtml(levelId)}" aria-pressed="${String(active)}">${escapeHtml(t(meta.shortKey))}</button>`;
+    }).join('');
+
+    return `
+      <div class="hub-level-bar" role="region" aria-label="${escapeHtml(t('hub.levelFilterLabel'))}">
+        <span class="hub-level-label">${escapeHtml(t('hub.levelFilterLabel'))}</span>
+        <div class="hub-level-pills" role="group" aria-label="${escapeHtml(t('hub.levelFilterLabel'))}">
+          ${pills}
+        </div>
+      </div>
+    `;
+  }
+
   function renderSubjectView(subjectId, highlightTrackId = null) {
     const subject = subjectRegistry.getSubjectById(subjectId);
     const subjects = subjectRegistry.getEnabledSubjects();
     const packs = packRegistry.getPacksBySubject(subject.id);
     const tracks = examTracks.getExamTracksBySubject(subject.id);
     const paletteOpts = { colorblindMode: state.colorblindMode, theme: state.theme };
+    const activeLevel = state.selectedLevel || 'all';
+    const trackLevel = activeLevel === 'all' ? 'kozep' : activeLevel;
 
     // Exam Tracks section — unmistakable clickable pack list rows + centered exam confirmation CTA
     const tracksHtml = tracks.length
@@ -200,9 +227,12 @@ export function createHubView({
                 const trackPacks = track.packIds
                   .map((pid) => (packRegistry.hasPack(pid) ? packRegistry.getPackById(pid) : null))
                   .filter(Boolean);
-                const totalItems = trackPacks.reduce((s, p) => s + p.features.length, 0);
+                const totalItems = trackPacks.reduce(
+                  (s, p) => s + summarizePackProgress(p, trackLevel).total,
+                  0
+                );
                 const practicedItems = trackPacks.reduce(
-                  (s, p) => s + summarizePackProgress(p).practiced,
+                  (s, p) => s + summarizePackProgress(p, trackLevel).practiced,
                   0
                 );
                 const pct = totalItems > 0 ? Math.round((practicedItems / totalItems) * 100) : 0;
@@ -215,7 +245,7 @@ export function createHubView({
                         <h3 class="hub-card-title">${escapeHtml(track.title)}</h3>
                         <p class="hub-card-sub">${escapeHtml(track.subtitle)}</p>
                       </div>
-                      <span class="hub-pill hub-pill--indigo">${escapeHtml(track.badge || 'Vizsga')}</span>
+                      <span class="hub-pill hub-pill--indigo">${escapeHtml(t(EDUCATION_LEVELS[trackLevel].shortKey))}</span>
                     </div>
                     <div class="hub-progress-wrap">
                       <div class="hub-progress-meta">
@@ -229,7 +259,7 @@ export function createHubView({
                     <div class="hub-track-list" role="list">
                       ${trackPacks
                         .map((p) => {
-                          const pSum = summarizePackProgress(p);
+                          const pSum = summarizePackProgress(p, trackLevel);
                           return `
                             <button type="button" class="hub-track-row" data-hub-action="open-pack" data-pack-id="${escapeHtml(p.id)}">
                               <span class="hub-track-row-main">
@@ -262,7 +292,7 @@ export function createHubView({
       .map((grp) => {
         const cards = grp.packs
           .map((pack) => {
-            const sum = summarizePackProgress(pack);
+            const sum = summarizePackProgress(pack, activeLevel);
             const lt = sum.progress.lifetime;
             const catItems = (pack.categoryOrder || [])
               .map((catId) => {
@@ -376,6 +406,7 @@ export function createHubView({
         icon: subject.icon || 'globe',
       })}
       <main class="hub-content">
+        ${renderLevelFilterBar()}
         ${renderContinueBanner(packs)}
         ${tracksHtml}
         <section class="hub-section">
@@ -414,6 +445,10 @@ export function createHubView({
       if (!btn) return;
       const action = btn.dataset.hubAction;
 
+      if (action === 'set-level') {
+        onSelectLevel?.(btn.dataset.level);
+        return;
+      }
       if (action === 'toggle-theme') {
         onToggleTheme?.();
         return;

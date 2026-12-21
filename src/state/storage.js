@@ -1,3 +1,4 @@
+import { isValidEducationLevel } from '../data/educationLevels.js';
 import {
   EXAM_TIERS,
   detectPracticeTier,
@@ -71,6 +72,10 @@ export function loadSettings(pack) {
     out.theme = raw.theme;
   }
 
+  if (isValidEducationLevel(raw.selectedLevel)) {
+    out.selectedLevel = raw.selectedLevel;
+  }
+
   if (samePack) {
     if (
       raw.selectedCat === 'all' ||
@@ -140,6 +145,7 @@ export function saveSettings(state) {
   const sharedCommon = {
     mode: state.mode,
     questionType: state.questionType,
+    selectedLevel: isValidEducationLevel(state.selectedLevel) ? state.selectedLevel : 'all',
     practiceTier: state.practiceTier,
     practiceRules: { ...state.practiceRules },
     examTier: state.examTier,
@@ -263,6 +269,7 @@ export function saveProgress(packId, state) {
           deckId: state.activeDeck ? state.activeDeck.id : null,
           isSharedDeck: false,
           questionType: state.questionType,
+          selectedLevel: state.selectedLevel || 'all',
           weakSubsetMode: Boolean(state.weakSubsetMode),
           skippedSubsetMode: Boolean(state.skippedSubsetMode),
           selectedCat: state.selectedCat,

@@ -339,8 +339,20 @@ export const hu = {
 
   'examModal.title': 'Vizsga indítása',
   'examModal.packLabel': 'Témakör',
+  'examModal.levelLabel': 'Oktatási szint',
   'examModal.cancelBtn': 'Mégse',
   'examModal.startBtn': 'Vizsga indítása',
   'examModal.subtitle': '{pack} • {count} elem',
   'examModal.emptyPack': 'A jelenlegi szűrőkkel 0 elem érhető el. Módosítsd a szűrőket az oldalsávban.',
+
+  'sidebar.levelLabel': 'Oktatási szint',
+  'hub.levelFilterLabel': 'Oktatási szint:',
+  'level.all': 'Teljes névanyag',
+  'level.allShort': 'Teljes',
+  'level.altalanos': 'Általános iskola',
+  'level.altalanosShort': 'Általános',
+  'level.kozep': 'Középszintű érettségi',
+  'level.kozepShort': 'Középszint',
+  'level.emelt': 'Emelt szintű érettségi',
+  'level.emeltShort': 'Emelt szint',
 };
