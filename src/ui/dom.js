@@ -192,5 +192,17 @@ export function getDomRefs() {
     btnDeckSave: document.getElementById('btn-deck-save'),
     shortcutsModal: document.getElementById('shortcuts-modal'),
     btnShortcutsClose: document.getElementById('btn-shortcuts-close'),
+    examConfirmModal: document.getElementById('exam-confirm-modal'),
+    btnExamConfirmClose: document.getElementById('btn-exam-confirm-close'),
+    examConfirmSubtitle: document.getElementById('exam-confirm-subtitle'),
+    examConfirmPackGroup: document.getElementById('exam-confirm-pack-group'),
+    examConfirmPackSelect: document.getElementById('exam-confirm-pack-select'),
+    examConfirmQtypeBar: document.getElementById('exam-confirm-qtype-bar'),
+    examConfirmTierBar: document.getElementById('exam-confirm-tier-bar'),
+    examConfirmRules: document.getElementById('exam-confirm-rules'),
+    toggleExamConfirmTimer: document.getElementById('toggle-exam-confirm-timer'),
+    examConfirmTimerBudget: document.getElementById('exam-confirm-timer-budget'),
+    btnExamConfirmCancel: document.getElementById('btn-exam-confirm-cancel'),
+    btnExamConfirmStart: document.getElementById('btn-exam-confirm-start'),
   };
 }

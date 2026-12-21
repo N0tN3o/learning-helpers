@@ -58,6 +58,7 @@ export function createHubView({
   onSelectSubject,
   onBackToSubjects,
   onOpenPack,
+  onOpenExamConfirm,
   onOpenDeck,
   onShareDeck,
   onToggleTheme,
@@ -89,8 +90,9 @@ export function createHubView({
             </div>
           </div>
           <div class="hub-utils">
-            <button type="button" class="icon-btn icon-btn--util${cbActive ? ' is-active' : ''}" data-hub-action="toggle-colorblind" aria-pressed="${String(cbActive)}" title="${escapeHtml(t('header.colorblindToggleTitle'))}" aria-label="${escapeHtml(t('header.colorblindToggleTitle'))}">
+            <button type="button" class="hub-cb-btn${cbActive ? ' is-active' : ''}" data-hub-action="toggle-colorblind" aria-pressed="${String(cbActive)}" title="${escapeHtml(t('header.colorblindToggleTitle'))}" aria-label="${escapeHtml(t('header.colorblindToggleTitle'))}">
               <svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#icon-eye"></use></svg>
+              <span class="hub-cb-label">${escapeHtml(t('hub.colorblindShort'))}</span>
             </button>
             <button type="button" class="icon-btn icon-btn--util" data-hub-action="toggle-theme" aria-pressed="${String(isDark)}" title="${escapeHtml(t('header.themeToggleTitle'))}" aria-label="${escapeHtml(t('header.themeToggleTitle'))}">
               <svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#icon-${isDark ? 'sun' : 'moon'}"></use></svg>
@@ -125,7 +127,7 @@ export function createHubView({
           <div class="hub-continue-meta">${escapeHtml(metaText)}</div>
         </div>
         <button type="button" class="btn btn--primary" data-hub-action="open-pack" data-pack-id="${escapeHtml(candidate.id)}">
-          ${escapeHtml(t('hub.continueBtn'))}
+          ${escapeHtml(t('hub.continueBtn'))} &rarr;
         </button>
       </div>
     `;
@@ -150,6 +152,9 @@ export function createHubView({
             <div>
               <h2 class="hub-card-title">${escapeHtml(sub.title)}</h2>
               <p class="hub-card-sub">${escapeHtml(sub.subtitle)}</p>
+            </div>
+            <div class="hub-card-footer">
+              <span class="hub-card-cta">${escapeHtml(t('hub.openPackBtn'))} &rarr;</span>
             </div>
           </button>
         `;
@@ -182,7 +187,7 @@ export function createHubView({
     const tracks = examTracks.getExamTracksBySubject(subject.id);
     const paletteOpts = { colorblindMode: state.colorblindMode, theme: state.theme };
 
-    // Exam Tracks section
+    // Exam Tracks section — unmistakable clickable pack list rows + centered exam confirmation CTA
     const tracksHtml = tracks.length
       ? `
         <section class="hub-section">
@@ -201,7 +206,6 @@ export function createHubView({
                   0
                 );
                 const pct = totalItems > 0 ? Math.round((practicedItems / totalItems) * 100) : 0;
-                const firstPackId = trackPacks[0]?.id || '';
                 const isHighlighted = highlightTrackId === track.id;
 
                 return `
@@ -222,26 +226,27 @@ export function createHubView({
                         <div class="hub-progress-fill" style="width:${pct}%"></div>
                       </div>
                     </div>
-                    <div class="hub-track-packs">
+                    <div class="hub-track-list" role="list">
                       ${trackPacks
-                        .map(
-                          (p) => `
-                            <button type="button" class="hub-track-pack-btn" data-hub-action="open-pack" data-pack-id="${escapeHtml(p.id)}">
-                              ${escapeHtml(p.title)} (${p.features.length})
+                        .map((p) => {
+                          const pSum = summarizePackProgress(p);
+                          return `
+                            <button type="button" class="hub-track-row" data-hub-action="open-pack" data-pack-id="${escapeHtml(p.id)}">
+                              <span class="hub-track-row-main">
+                                <span class="hub-track-row-title truncate">${escapeHtml(p.title)}</span>
+                                <span class="hub-track-row-meta">${escapeHtml(t('hub.packProgressLabel', { practiced: pSum.practiced, total: pSum.total }))} (${pSum.pct}%)</span>
+                              </span>
+                              <span class="hub-track-row-arrow" aria-hidden="true">&rarr;</span>
                             </button>
-                          `
-                        )
+                          `;
+                        })
                         .join('')}
                     </div>
-                    ${
-                      firstPackId
-                        ? `<div class="hub-card-actions">
-                             <button type="button" class="btn btn--exam btn--xs" data-hub-action="open-pack" data-pack-id="${escapeHtml(firstPackId)}" data-mode="exam" data-exam-tier="${escapeHtml(track.recommendedExamTier || 'medium')}">
-                               ${escapeHtml(t('hub.examTrackExamBtn'))}
-                             </button>
-                           </div>`
-                        : ''
-                    }
+                    <div class="hub-track-footer">
+                      <button type="button" class="btn btn--exam" data-hub-action="open-exam-confirm" data-track-id="${escapeHtml(track.id)}">
+                        ${escapeHtml(t('hub.examTrackExamBtn'))}
+                      </button>
+                    </div>
                   </article>
                 `;
               })
@@ -251,7 +256,7 @@ export function createHubView({
       `
       : '';
 
-    // Topic Groups & Pack Cards
+    // Topic Groups & Clean Clickable Pack Cards (no 3 redundant mini-buttons)
     const grouped = groupPacks(packs);
     const groupsHtml = grouped
       .map((grp) => {
@@ -259,12 +264,12 @@ export function createHubView({
           .map((pack) => {
             const sum = summarizePackProgress(pack);
             const lt = sum.progress.lifetime;
-            const catChips = (pack.categoryOrder || [])
+            const catItems = (pack.categoryOrder || [])
               .map((catId) => {
                 const cat = pack.categories[catId];
                 if (!cat) return '';
                 const col = getCategoryColors(pack, catId, null, paletteOpts).color;
-                return `<span class="hub-cat-chip"><span class="hub-cat-dot" style="background:${escapeHtml(col)}"></span>${escapeHtml(cat.short || cat.label)}</span>`;
+                return `<span class="hub-cat-item"><span class="hub-cat-dot" style="background:${escapeHtml(col)}"></span>${escapeHtml(cat.short || cat.label)}</span>`;
               })
               .join('');
 
@@ -285,7 +290,7 @@ export function createHubView({
             }
 
             return `
-              <article class="hub-card">
+              <button type="button" class="hub-card hub-card--pack" data-hub-action="open-pack" data-pack-id="${escapeHtml(pack.id)}">
                 <div class="hub-card-top">
                   <div>
                     <h3 class="hub-card-title">${escapeHtml(pack.title)}</h3>
@@ -293,7 +298,7 @@ export function createHubView({
                   </div>
                   <span class="hub-pill">${escapeHtml(t('hub.packItemsBadge', { count: sum.total }))}</span>
                 </div>
-                <div class="hub-chips">${catChips}</div>
+                <div class="hub-cat-list">${catItems}</div>
                 <div class="hub-progress-wrap">
                   <div class="hub-progress-meta">
                     <span>${escapeHtml(t('hub.packProgressLabel', { practiced: sum.practiced, total: sum.total }))}</span>
@@ -303,19 +308,11 @@ export function createHubView({
                     <div class="hub-progress-fill" style="width:${sum.pct}%"></div>
                   </div>
                 </div>
-                ${badges.length > 0 ? `<div class="hub-chips">${badges.join('')}</div>` : ''}
-                <div class="hub-card-actions">
-                  <button type="button" class="btn btn--primary btn--xs" data-hub-action="open-pack" data-pack-id="${escapeHtml(pack.id)}" data-mode="practice">
-                    ${escapeHtml(t('hub.packPracticeBtn'))}
-                  </button>
-                  <button type="button" class="btn btn--secondary btn--xs" data-hub-action="open-pack" data-pack-id="${escapeHtml(pack.id)}" data-mode="study">
-                    ${escapeHtml(t('hub.packStudyBtn'))}
-                  </button>
-                  <button type="button" class="btn btn--exam btn--xs" data-hub-action="open-pack" data-pack-id="${escapeHtml(pack.id)}" data-mode="exam">
-                    ${escapeHtml(t('hub.packExamBtn'))}
-                  </button>
+                <div class="hub-card-footer">
+                  <div class="hub-card-badges">${badges.join('')}</div>
+                  <span class="hub-card-cta">${escapeHtml(t('hub.openPackBtn'))} &rarr;</span>
                 </div>
-              </article>
+              </button>
             `;
           })
           .join('');
@@ -434,11 +431,11 @@ export function createHubView({
         return;
       }
       if (action === 'open-pack') {
-        onOpenPack?.({
-          packId: btn.dataset.packId,
-          mode: btn.dataset.mode || null,
-          examTier: btn.dataset.examTier || null,
-        });
+        onOpenPack?.({ packId: btn.dataset.packId });
+        return;
+      }
+      if (action === 'open-exam-confirm') {
+        onOpenExamConfirm?.({ trackId: btn.dataset.trackId });
         return;
       }
       if (action === 'open-deck') {

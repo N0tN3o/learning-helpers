@@ -813,6 +813,60 @@
     </div>
   </div>
 
+  <!-- ==================== CENTERED EXAM CONFIRMATION MODAL ==================== -->
+  <div id="exam-confirm-modal" class="modal-overlay is-hidden" role="dialog" aria-modal="true" aria-labelledby="exam-confirm-title">
+    <div class="modal-card exam-confirm-card">
+      <div class="modal-header">
+        <button id="btn-exam-confirm-close" type="button" class="modal-close-btn" data-i18n-aria-label="modal.close" aria-label="Bezárás">
+          <svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#icon-x"></use></svg>
+        </button>
+        <h2 id="exam-confirm-title" class="modal-title" data-i18n="examModal.title">Vizsga indítása</h2>
+        <p id="exam-confirm-subtitle" class="modal-subtitle"></p>
+      </div>
+      <div class="modal-body exam-confirm-body">
+        <div id="exam-confirm-pack-group" class="exam-confirm-group is-hidden">
+          <label for="exam-confirm-pack-select" class="section-label" data-i18n="examModal.packLabel">Témakör</label>
+          <select id="exam-confirm-pack-select" class="select-input"></select>
+        </div>
+
+        <div class="exam-confirm-group">
+          <span class="section-label" data-i18n="questionType.label">Kérdezés módja</span>
+          <div id="exam-confirm-qtype-bar" class="tier-bar" role="group">
+            <button type="button" class="tier-pill" data-question-type="find" aria-pressed="false" data-i18n="questionType.find">Térképen</button>
+            <button type="button" class="tier-pill" data-question-type="identify-choice" aria-pressed="false" data-i18n="questionType.choice">Mi ez? (4)</button>
+            <button type="button" class="tier-pill" data-question-type="identify-type" aria-pressed="false" data-i18n="questionType.type">Mi ez? (Írás)</button>
+          </div>
+        </div>
+
+        <div class="exam-confirm-group">
+          <span class="section-label section-label--indigo" data-i18n="sidebar.examDifficultyLabel">Vizsga szint</span>
+          <div id="exam-confirm-tier-bar" class="tier-bar tier-bar--exam" role="group">
+            <button type="button" class="tier-pill" data-exam-tier="easy" aria-pressed="false" data-i18n="tier.easy">Könnyű</button>
+            <button type="button" class="tier-pill" data-exam-tier="medium" aria-pressed="false" data-i18n="tier.medium">Közepes</button>
+            <button type="button" class="tier-pill" data-exam-tier="hard" aria-pressed="false" data-i18n="tier.hard">Nehéz</button>
+          </div>
+          <div id="exam-confirm-rules" class="exam-confirm-rules"></div>
+        </div>
+
+        <label class="toggle-row toggle-row--exam-timer">
+          <span>
+            <span data-i18n="sidebar.settingExamTimer">Időkorlát bekapcsolása</span>
+            <span id="exam-confirm-timer-budget" class="exam-timer-budget"></span>
+          </span>
+          <input type="checkbox" id="toggle-exam-confirm-timer" class="toggle-checkbox" checked />
+        </label>
+      </div>
+      <div class="modal-footer">
+        <button id="btn-exam-confirm-cancel" type="button" class="btn btn--secondary" data-i18n="examModal.cancelBtn">
+          Mégse
+        </button>
+        <button id="btn-exam-confirm-start" type="button" class="btn btn--exam" data-i18n="examModal.startBtn">
+          Vizsga indítása
+        </button>
+      </div>
+    </div>
+  </div>
+
   <!-- Global Floating Tooltip (Study Mode & Solved Items on hover-capable pointers) -->
   <div id="map-tooltip" class="map-tooltip is-hidden">
     <div class="tooltip-meta">

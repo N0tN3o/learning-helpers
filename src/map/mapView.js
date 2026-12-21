@@ -921,18 +921,27 @@ export function createMapView({
       clearTimeout(interactEndTimer);
       clearTimeout(highResIdleTimer);
       highResIdleTimer = null;
-      isInteracting = true;
-      canvas.classList.remove('is-hovering-feature');
       if (!viewportFit.ready) syncViewportFit(false);
-      if (state.hoveredId !== null) {
-        state.hoveredId = null;
-        onFeatureHover(null, null, false);
-      }
     })
     .on('zoom', (event) => {
       if (suppressZoomEvents) return;
-      currentTransform = event.transform;
-      state.currentZoomK = event.transform.k;
+      const tr = event.transform;
+      const moved =
+        Math.abs(tr.k - currentTransform.k) > 1e-6 ||
+        Math.abs(tr.x - currentTransform.x) > 0.25 ||
+        Math.abs(tr.y - currentTransform.y) > 0.25;
+      if (!moved) return;
+
+      if (!isInteracting) {
+        isInteracting = true;
+        canvas.classList.remove('is-hovering-feature');
+        if (state.hoveredId !== null) {
+          state.hoveredId = null;
+          onFeatureHover(null, null, false);
+        }
+      }
+      currentTransform = tr;
+      state.currentZoomK = tr.k;
       if (event.sourceEvent) {
         setActiveZoomPill(null);
       }
@@ -941,13 +950,17 @@ export function createMapView({
     .on('end', () => {
       if (suppressZoomEvents) return;
       clearTimeout(interactEndTimer);
-      interactEndTimer = setTimeout(() => {
-        isInteracting = false;
-        requestRender();
-        if (state.currentZoomK >= 2.2 && !highResLoaded) {
-          scheduleHighResUpgrade();
-        }
-      }, 90);
+      if (isInteracting) {
+        interactEndTimer = setTimeout(() => {
+          isInteracting = false;
+          requestRender();
+          if (state.currentZoomK >= 2.2 && !highResLoaded) {
+            scheduleHighResUpgrade();
+          }
+        }, 90);
+      } else if (state.currentZoomK >= 2.2 && !highResLoaded) {
+        scheduleHighResUpgrade();
+      }
     });
 
   function syncViewportFit(preserveCenter = true) {

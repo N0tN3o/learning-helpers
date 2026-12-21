@@ -1065,6 +1065,7 @@ export function createHud({ dom, state }) {
         const anyModalOpen =
           isSummaryModalOpen() ||
           isShortcutsModalOpen() ||
+          (dom.examConfirmModal && !dom.examConfirmModal.classList.contains('is-hidden')) ||
           (dom.deckBuilderModal && !dom.deckBuilderModal.classList.contains('is-hidden'));
         if ((questionChanged || wasHidden) && !state.isAdvancing && canHover() && !anyModalOpen) {
           dom.reverseAnswerInput.focus();
