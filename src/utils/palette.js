@@ -10,6 +10,8 @@ const LIGHT_STD_CATS = {
   siksag: { color: '#d4ab35', stroke: '#8c6910' },
   folyo: { color: '#0369a1', stroke: '#075985' },
   to: { color: '#0f766e', stroke: '#115e59' },
+  tenger: { color: '#2563eb', stroke: '#1d4ed8' },
+  szoros: { color: '#b45309', stroke: '#78350f' },
 };
 
 const LIGHT_STD_SUBCATS = {
@@ -27,6 +29,8 @@ const LIGHT_CB_CATS = {
   siksag: { color: '#a6961e', stroke: '#6b6008' },
   folyo: { color: '#0072b2', stroke: '#004b75' },
   to: { color: '#1b85c2', stroke: '#004b75' },
+  tenger: { color: '#005b96', stroke: '#00385e' },
+  szoros: { color: '#d55e00', stroke: '#8f3d00' },
 };
 
 const LIGHT_CB_SUBCATS = {
@@ -44,6 +48,8 @@ const DARK_STD_CATS = {
   siksag: { color: '#facc15', stroke: '#fde047' },
   folyo: { color: '#38bdf8', stroke: '#7dd3fc' },
   to: { color: '#2dd4bf', stroke: '#5eead4' },
+  tenger: { color: '#60a5fa', stroke: '#93c5fd' },
+  szoros: { color: '#fbbf24', stroke: '#fde68a' },
 };
 
 const DARK_STD_SUBCATS = {
@@ -61,6 +67,8 @@ const DARK_CB_CATS = {
   siksag: { color: '#d9d45b', stroke: '#ece88a' },
   folyo: { color: '#56b4e9', stroke: '#93d5fa' },
   to: { color: '#93d5fa', stroke: '#bae6fd' },
+  tenger: { color: '#38bdf8', stroke: '#7dd3fc' },
+  szoros: { color: '#ff7a33', stroke: '#ffb085' },
 };
 
 const DARK_CB_SUBCATS = {

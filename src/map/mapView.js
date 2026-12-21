@@ -985,9 +985,11 @@ export function createMapView({
     viewportFit = nextFit;
     const targetW = Math.max(1, Math.round(nextFit.w * nextFit.dpr));
     const targetH = Math.max(1, Math.round(nextFit.h * nextFit.dpr));
+    let resized = false;
     if (canvas.width !== targetW || canvas.height !== targetH) {
       canvas.width = targetW;
       canvas.height = targetH;
+      resized = true;
     }
 
     const { w, h, fitScale, offX, offY } = nextFit;
@@ -1007,6 +1009,13 @@ export function createMapView({
 
     const activeTransition = pendingTransition;
     if (activeTransition) {
+      if (resized) {
+        if (rafId) {
+          cancelAnimationFrame(rafId);
+          rafId = 0;
+        }
+        drawFrame();
+      }
       const elapsed = performance.now() - activeTransition.startedAt;
       const remaining = Math.max(80, activeTransition.duration - elapsed);
       zoomToProjected(activeTransition.px, activeTransition.py, activeTransition.scale, remaining);
@@ -1028,7 +1037,16 @@ export function createMapView({
     } finally {
       suppressZoomEvents = false;
     }
-    requestRender();
+
+    if (resized) {
+      if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+      drawFrame();
+    } else {
+      requestRender();
+    }
   }
 
   // Disable double-click zoom so rapid quiz clicks don't jump the viewport

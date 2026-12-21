@@ -1591,10 +1591,7 @@ function bindEvents() {
   dom.btnModePractice.addEventListener('click', () => setMode('practice'));
   dom.btnModeExam.addEventListener('click', () => {
     if (state.mode === 'exam' && isExamRunning(state)) return;
-    setMode('exam');
-    if (state.mode === 'exam' && state.examStatus !== 'running') {
-      openExamConfirmModal();
-    }
+    openExamConfirmModal();
   });
 
   // Practice tier presets
@@ -1940,14 +1937,16 @@ async function init() {
       onOpenPack: ({ packId }) => {
         if (!packRegistry.hasPack(packId)) return;
         const pack = packRegistry.getPackById(packId);
-        pendingHubLaunch = null;
+        const learningMode = state.mode === 'study' ? 'study' : 'practice';
+        pendingHubLaunch = { mode: learningMode };
         const nextHash = buildRouteHash({
           view: 'workspace',
           subjectId: pack.subject,
           packId: pack.id,
         });
         if (window.location.hash === nextHash) {
-          enterWorkspace({ packId: pack.id });
+          pendingHubLaunch = null;
+          enterWorkspace({ packId: pack.id, mode: learningMode });
         } else {
           window.location.hash = nextHash;
         }

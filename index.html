@@ -144,16 +144,19 @@
         </div>
       </div>
 
-      <!-- 3-Way Mode Switcher -->
-      <div class="mode-switcher" role="group" aria-label="Módválasztó">
-        <button id="btn-mode-study" type="button" class="mode-btn mode-btn--study" aria-pressed="false" data-i18n="header.modeStudy">
-          Tanuló
-        </button>
-        <button id="btn-mode-practice" type="button" class="mode-btn mode-btn--practice is-active" aria-pressed="true" data-i18n="header.modePractice">
-          Gyakorló
-        </button>
-        <button id="btn-mode-exam" type="button" class="mode-btn mode-btn--exam" aria-pressed="false" data-i18n="header.modeExam">
-          Vizsga
+      <!-- Learning Mode Switcher (Study / Practice) + Separated Exam Launch Button -->
+      <div class="header-modes">
+        <div class="mode-switcher" role="group" aria-label="Tanulási mód">
+          <button id="btn-mode-study" type="button" class="mode-btn mode-btn--study" aria-pressed="false" data-i18n="header.modeStudy">
+            Tanuló
+          </button>
+          <button id="btn-mode-practice" type="button" class="mode-btn mode-btn--practice is-active" aria-pressed="true" data-i18n="header.modePractice">
+            Gyakorló
+          </button>
+        </div>
+        <button id="btn-mode-exam" type="button" class="btn btn--exam btn--xs exam-launch-btn" aria-pressed="false">
+          <svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#icon-award"></use></svg>
+          <span data-i18n="header.modeExam">Vizsga</span>
         </button>
       </div>
 
