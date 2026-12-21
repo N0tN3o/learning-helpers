@@ -31,8 +31,8 @@ Build a free-first (with optional paid additions later) **visual learning helper
 - [x] Study, Practice, and Exam modes with difficulty tiers, spaced repetition, weak-spot practice, reverse modes, custom checklists, and URL deck sharing
 - [x] Accessible dark/light themes, colorblind-safe palette, SVG icon sprite, mobile drawer/popovers, and offline service worker
 - [x] **Canvas 2D map renderer** with `Path2D` caching, frustum culling, custom hit-testing, gesture LOD, adaptive mobile DPR, and lazy-loaded `?perf=1` profiler
-- [ ] Real-device verification (PC + Android/iOS phone) on `dev`
-- [ ] Merge `dev` -> `main` for Phase 0 release on GitHub Pages
+- [x] Real-device verification (PC + Android/iOS phone) on `dev`
+- [x] Merge `dev` -> `main` for Phase 0 release on GitHub Pages
 
 ---
 
