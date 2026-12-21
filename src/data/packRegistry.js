@@ -1,8 +1,13 @@
 import { isPackEnabled } from '../config/release.js';
 import { WORLD_LANDFORMS_PACK } from './packs/world-landforms-101.js';
+import { WORLD_LANDFORMS_ERETTSEGI_PACK } from './packs/world-landforms-erettsegi.js';
 import { WORLD_HYDROGRAPHY_PACK } from './packs/world-hydrography-20.js';
 
-const ALL_PACKS = [WORLD_LANDFORMS_PACK, WORLD_HYDROGRAPHY_PACK];
+const ALL_PACKS = [
+  WORLD_LANDFORMS_PACK,
+  WORLD_LANDFORMS_ERETTSEGI_PACK,
+  WORLD_HYDROGRAPHY_PACK,
+];
 const filteredPacks = ALL_PACKS.filter((p) => isPackEnabled(p.id));
 
 export const PACKS = filteredPacks.length > 0 ? filteredPacks : [WORLD_LANDFORMS_PACK];

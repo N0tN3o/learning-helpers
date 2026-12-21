@@ -78,9 +78,10 @@ Current packs in `src/data/packs/*.js` already include `id` and `subject: 'geogr
 
 - [x] Add automated unit & integration tests (`vitest`) covering `quizEngine`, `answerMatcher`, `spacedRepetition`, `difficulty`, `deckService`, `storage`, release gating, router/registries, education levels, and pack geometry/coordinate validation (wired into CI before deploy)
 - [x] Build Subject Hub / Suite Landing shell, strict allow-listed hash router (`Option B` smart 2-level entry while 1 subject is live), `subjectRegistry` + `examTracks` (*Magyar Érettségi — Földrajz*), centered Exam Confirmation dialog, and contextual same-`packGroup` workspace switcher (gated behind `features.suiteHub: 'dev'` in `release.config.js`)
-- [x] Expand World Hydrography to 68 official Érettségi items (rivers, lakes, seas/gulfs, straits/canals) and append missing official Érettségi landforms (109 total) while preserving backwards-compatible indices
+- [x] Expand World Hydrography to 68 official Érettségi items (rivers, lakes, seas/gulfs, straits/canals) and add separate 109-item `world-landforms-erettsegi` pack while keeping original `world-landforms-101` intact (101 items) as the default pack
 - [x] Add Education Level curriculum tagging & filtering (`Teljes` / `Általános iskola` / `Középszintű érettségi` / `Emelt szintű érettségi`) across Hub, Workspace sidebar, and Exam Confirmation modal (Step A)
 - [ ] Add combined Érettségi I. feladatlap simulation (20 random items / 20 minutes mixing Landforms + Hydrography at Közép or Emelt level) (Step B)
+- [ ] Add lightweight "What's New / Update Changelog" modal (`lh:v1:lastSeenVersion`) to notify returning users of pack/feature updates before retiring legacy packs like `world-landforms-101`
 - [ ] Expand regional/political geography packs (Europe / Hungary regional packs, countries & capitals)
 - [ ] Verify performance budgets (`>= 30 FPS`, fast cold load) on Galaxy A54-class mobile hardware
 

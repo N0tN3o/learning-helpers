@@ -8,7 +8,7 @@ const ALL_EXAM_TRACKS = [
     title: 'Magyar Érettségi — Földrajz',
     subtitle: 'Közép- és emelt szintű topográfiai névanyag',
     badge: 'Érettségi',
-    packIds: ['world-landforms-101', 'world-hydrography-20'],
+    packIds: ['world-landforms-erettsegi', 'world-hydrography-20'],
     recommendedExamTier: 'medium',
   },
 ];

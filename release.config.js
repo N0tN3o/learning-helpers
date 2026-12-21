@@ -27,6 +27,7 @@ export const RELEASE_CONFIG = {
   // Pack visibility by pack ID (future subjects & exam tracks follow the same stages)
   packs: {
     'world-landforms-101': 'prod',
+    'world-landforms-erettsegi': 'prod',
     'world-hydrography-20': 'prod',
   },
 };

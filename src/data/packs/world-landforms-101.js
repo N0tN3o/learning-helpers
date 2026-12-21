@@ -8,7 +8,7 @@ export const WORLD_LANDFORMS_PACK = {
   renderer: 'geo-map-canvas',
   tier: 'free',
   title: 'Topográfiai Vaktérkép Gyakorló',
-  subtitle: 'A szárazföldek felszínformái • 109 elem (101 alap + érettségi)',
+  subtitle: 'A szárazföldek felszínformái • 101 hivatalos névanyag',
 
   categoryOrder: ['vulkan', 'osfold', 'rog', 'lanc', 'siksag'],
   layerOrder: ['osfold', 'siksag', 'rog', 'lanc', 'vulkan'],
@@ -335,24 +335,6 @@ export const WORLD_LANDFORMS_PACK = {
       coords: [[-63.8,-19.2],[-56.5,-21.0],[-56.0,-27.5],[-58.0,-34.2],[-57.0,-37.2],[-60.5,-38.5],[-64.8,-36.5],[-64.2,-26.0]] },
     { id: 's-ausztral', name: 'Ausztráliai-alföld', cat: 'siksag', type: 'polygon', continent: 'Ausztrália és Óceánia', note: 'Közép-Ausztrália artézi vizekben gazdag medencéje az ősföld és a Nagy-Vízválasztó-hg. között.',
       coords: [[135.2,-18.0],[142.8,-18.0],[145.2,-28.8],[144.2,-34.6],[140.5,-34.4],[135.4,-30.5],[135.0,-24.0]] },
-
-    // ================= TOVÁBBI ÉRETTSÉGI SÍKSÁGOK, SIVATAGOK ÉS MEDENCÉK (8 polygon) =================
-    { id: 's-szahara', name: 'Szahara', cat: 'siksag', type: 'polygon', continent: 'Afrika', note: 'A Föld legnagyobb forró sivataga Észak-Afrikában, az Atlanti-óceántól a Vörös-tengerig.',
-      coords: [[-16.0,20.0],[-13.0,27.0],[-5.0,30.0],[10.0,31.0],[25.0,30.0],[32.0,26.0],[34.0,18.0],[22.0,15.0],[8.0,15.0],[-8.0,16.0]] },
-    { id: 's-kongo-medence', name: 'Kongó-medence', cat: 'siksag', type: 'polygon', continent: 'Afrika', note: 'Közép-Afrika egyenlítői esőerdővel borított hatalmas süllyedékmedencéje.',
-      coords: [[15.5,3.5],[22.0,4.5],[27.0,2.0],[27.5,-5.5],[22.0,-7.0],[16.0,-4.5]] },
-    { id: 's-kalahari', name: 'Kalahári-medence', cat: 'siksag', type: 'polygon', continent: 'Afrika', note: 'Dél-Afrika száraz, félsivatagos belső medencéje Botswana és Namíbia területén.',
-      coords: [[18.0,-19.0],[25.0,-19.5],[26.0,-26.0],[20.5,-28.0],[17.5,-24.0]] },
-    { id: 's-gobi', name: 'Góbi', cat: 'siksag', type: 'polygon', continent: 'Ázsia', note: 'Belső-Ázsia kiterjedt hideg telű sivataga és félsivataga Mongólia és Észak-Kína határán.',
-      coords: [[94.0,42.0],[104.0,45.0],[114.0,44.5],[112.0,40.0],[102.0,39.5],[94.0,40.0]] },
-    { id: 's-parizsi-medence', name: 'Párizsi-medence', cat: 'siksag', type: 'polygon', continent: 'Európa', note: 'Észak-Franciaország termékeny, lépcsős üledékes medencéje a Szajna vízgyűjtőjén.',
-      coords: [[-0.5,48.8],[2.5,50.0],[5.2,48.8],[4.2,47.2],[0.8,47.2]] },
-    { id: 's-londoni-medence', name: 'Londoni-medence', cat: 'siksag', type: 'polygon', continent: 'Európa', note: 'Délkelet-Anglia sűrűn lakott medencéje a Temze alsó szakaszán.',
-      coords: [[-1.8,51.6],[0.4,52.2],[1.4,51.4],[0.2,51.1],[-1.6,51.2]] },
-    { id: 's-mexikoi-fennsik', name: 'Mexikói-fennsík', cat: 'siksag', type: 'polygon', continent: 'Amerika', note: 'A Nyugati- és Keleti-Sierra Madre közötti magasföld Közép-Mexikóban.',
-      coords: [[-106.0,29.0],[-101.0,27.0],[-98.5,20.5],[-101.0,19.0],[-104.5,22.0],[-107.5,26.5]] },
-    { id: 's-preri', name: 'Préri', cat: 'siksag', type: 'polygon', continent: 'Amerika', note: 'Észak-Amerika füves síkság- és táblavidéke a Sziklás-hegység keleti előterében.',
-      coords: [[-112.0,51.0],[-102.0,51.5],[-97.0,46.0],[-99.0,36.0],[-104.0,35.0],[-109.0,43.0]] },
   ],
 };
 
@@ -468,14 +450,6 @@ const LANDFORM_LEVELS = {
   's-amazonas': CORE,
   's-parana': KOZEP,
   's-ausztral': CORE,
-  's-szahara': CORE,
-  's-kongo-medence': CORE,
-  's-kalahari': KOZEP,
-  's-gobi': CORE,
-  's-parizsi-medence': KOZEP,
-  's-londoni-medence': KOZEP,
-  's-mexikoi-fennsik': KOZEP,
-  's-preri': KOZEP,
 };
 
 WORLD_LANDFORMS_PACK.features.forEach((f) => {

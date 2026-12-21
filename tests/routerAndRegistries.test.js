@@ -127,7 +127,11 @@ describe('registries & contextual pack grouping', () => {
 
     // Live registry packs share world-physical
     const liveGroup = packRegistry.getPacksInGroup(packRegistry.getPackById('world-landforms-101'));
-    expect(liveGroup.map((p) => p.id)).toEqual(['world-landforms-101', 'world-hydrography-20']);
+    expect(liveGroup.map((p) => p.id)).toEqual([
+      'world-landforms-101',
+      'world-landforms-erettsegi',
+      'world-hydrography-20',
+    ]);
   });
 
   it('keeps subjects, exam tracks, and release.config.js in sync', () => {

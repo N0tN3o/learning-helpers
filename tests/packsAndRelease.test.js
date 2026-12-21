@@ -3,10 +3,15 @@ import { RELEASE_CONFIG, isStageEnabled } from '../release.config.js';
 import { VALID_FEATURE_LEVELS, featureMatchesLevel } from '../src/data/educationLevels.js';
 import { WORLD_HYDROGRAPHY_PACK } from '../src/data/packs/world-hydrography-20.js';
 import { WORLD_LANDFORMS_PACK } from '../src/data/packs/world-landforms-101.js';
+import { WORLD_LANDFORMS_ERETTSEGI_PACK } from '../src/data/packs/world-landforms-erettsegi.js';
 import { buildAcceptedAnswers, normalizeAnswer } from '../src/quiz/answerMatcher.js';
 import { computeLineLength, computePolygonArea, getFeatureCenter } from '../src/utils/geo.js';
 
-const ALL_PACKS = [WORLD_LANDFORMS_PACK, WORLD_HYDROGRAPHY_PACK];
+const ALL_PACKS = [
+  WORLD_LANDFORMS_PACK,
+  WORLD_LANDFORMS_ERETTSEGI_PACK,
+  WORLD_HYDROGRAPHY_PACK,
+];
 const VALID_STAGES = new Set(['prod', 'dev', 'off']);
 
 function isValidCoordPair(pair) {
@@ -23,6 +28,11 @@ function isValidCoordPair(pair) {
 }
 
 describe('pack data integrity', () => {
+  it('preserves exact feature counts on classic 101 and expanded 109 landforms packs', () => {
+    expect(WORLD_LANDFORMS_PACK.features).toHaveLength(101);
+    expect(WORLD_LANDFORMS_ERETTSEGI_PACK.features).toHaveLength(109);
+  });
+
   for (const pack of ALL_PACKS) {
     describe(`pack: ${pack.id}`, () => {
       it('has valid top-level metadata and release registration', () => {
