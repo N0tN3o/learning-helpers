@@ -1378,7 +1378,7 @@ async function init() {
 
   bindEvents();
 
-  if (new URLSearchParams(window.location.search).has('perf')) {
+  if (__FEATURE_PERF_LAB__ && new URLSearchParams(window.location.search).has('perf')) {
     import('./utils/perfLab.js').then(({ mountPerfLab }) => {
       mountPerfLab({ dom, state, mapView });
     });

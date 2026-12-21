@@ -30,7 +30,8 @@ Build a free-first (with optional paid additions later) **visual learning helper
 - [x] Multi-pack geography architecture (`world-landforms-101`, `world-hydrography-20`)
 - [x] Study, Practice, and Exam modes with difficulty tiers, spaced repetition, weak-spot practice, reverse modes, custom checklists, and URL deck sharing
 - [x] Accessible dark/light themes, colorblind-safe palette, SVG icon sprite, mobile drawer/popovers, and offline service worker
-- [x] **Canvas 2D map renderer** with `Path2D` caching, frustum culling, custom hit-testing, gesture LOD, adaptive mobile DPR, and lazy-loaded `?perf=1` profiler
+- [x] **Canvas 2D map renderer** with `Path2D` caching, frustum culling, custom hit-testing, gesture LOD, adaptive mobile DPR, and dev-only `?perf=1` profiler
+- [x] **Controlled feature & content rollout (`release.config.js`)**: toggle features and packs per stage (`'prod' | 'dev' | 'off'`) with build-time stripping of dev-only tools from production deploys (use `npm run build:dev` for dev-channel preview builds)
 - [x] Real-device verification (PC + Android/iOS phone) on `dev`
 - [x] Merge `dev` -> `main` for Phase 0 release on GitHub Pages
 
@@ -67,8 +68,9 @@ Current packs in `src/data/packs/*.js` already include `id` and `subject: 'geogr
 2. **New registries (when Phase 1/2 begins):**
    - `src/data/subjectRegistry.js`: subject metadata, icons, available renderers, and default hub layout.
    - `src/data/examTracks.js`: exam track definitions composing one or more packs (or feature ID subsets) plus default exam difficulty/timer rules—avoiding geometry duplication.
-3. **Engine boundaries to preserve:**
+3. **Engine boundaries & rollout control to preserve:**
    - Keep `src/quiz/` (`quizEngine`, `spacedRepetition`, `difficulty`, `answerMatcher`), `src/state/`, `src/deck/`, and `src/i18n/` **subject- and renderer-agnostic** so every future visual subject plugs into the same quiz, spaced-repetition, deck-sharing, and exam engine.
+   - Manage feature/subject/pack visibility centrally in `release.config.js` (`'prod' | 'dev' | 'off'`) so unfinished modules can be tested on `dev` / `build:dev` without leaking into deployed `main` builds.
 
 ---
 

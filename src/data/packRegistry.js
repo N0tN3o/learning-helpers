@@ -1,9 +1,12 @@
+import { isPackEnabled } from '../config/release.js';
 import { WORLD_LANDFORMS_PACK } from './packs/world-landforms-101.js';
 import { WORLD_HYDROGRAPHY_PACK } from './packs/world-hydrography-20.js';
 
-export const DEFAULT_PACK_ID = WORLD_LANDFORMS_PACK.id;
+const ALL_PACKS = [WORLD_LANDFORMS_PACK, WORLD_HYDROGRAPHY_PACK];
+const filteredPacks = ALL_PACKS.filter((p) => isPackEnabled(p.id));
 
-export const PACKS = [WORLD_LANDFORMS_PACK, WORLD_HYDROGRAPHY_PACK];
+export const PACKS = filteredPacks.length > 0 ? filteredPacks : [WORLD_LANDFORMS_PACK];
+export const DEFAULT_PACK_ID = PACKS[0].id;
 
 const PACKS_BY_ID = new Map(PACKS.map((p) => [p.id, p]));
 
@@ -16,5 +19,5 @@ export function hasPack(id) {
 }
 
 export function getPackById(id) {
-  return (typeof id === 'string' && PACKS_BY_ID.get(id)) || WORLD_LANDFORMS_PACK;
+  return (typeof id === 'string' && PACKS_BY_ID.get(id)) || PACKS[0];
 }

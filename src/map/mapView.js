@@ -1495,6 +1495,6 @@ export function createMapView({
     zoomIn,
     zoomOut,
     zoomReset,
-    getPerfHooks,
+    ...(__FEATURE_PERF_LAB__ ? { getPerfHooks } : {}),
   };
 }
