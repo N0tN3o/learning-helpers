@@ -1,6 +1,12 @@
 export const WORLD_HYDROGRAPHY_PACK = {
   id: 'world-hydrography-20',
   subject: 'geography',
+  packGroup: 'world-physical',
+  packGroupLabel: 'Világ természetföldrajza',
+  topic: 'hydrography',
+  examTracks: ['hu-erettsegi-geo'],
+  renderer: 'geo-map-canvas',
+  tier: 'free',
   title: 'Vízrajzi Vaktérkép Gyakorló',
   subtitle: 'A Föld főbb folyói és tavai • 20 alapvető elem',
 

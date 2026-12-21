@@ -203,6 +203,9 @@ export function createSidebar({ dom, state, onFilterChange, onStudySelect }) {
   }
 
   function renderPackSelector(packs, activePackId) {
+    if (dom.packSelectorSection) {
+      dom.packSelectorSection.classList.toggle('is-hidden', packs.length <= 1);
+    }
     dom.packSelect.innerHTML = packs
       .map(
         (p) =>

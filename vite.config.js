@@ -7,6 +7,12 @@ function parseBoolEnv(val) {
   return undefined;
 }
 
+function collectEnabledIds(stageMap, channel) {
+  return Object.entries(stageMap || {})
+    .filter(([, stage]) => isStageEnabled(stage, channel))
+    .map(([id]) => id);
+}
+
 export default defineConfig(({ command, mode }) => {
   const env = { ...loadEnv(mode, process.cwd(), 'VITE_'), ...process.env };
   const channel =
@@ -24,17 +30,20 @@ export default defineConfig(({ command, mode }) => {
     resolvedFeatures[key] = override !== undefined ? override : isStageEnabled(stage, channel);
   }
 
-  const enabledPackIds = Object.entries(RELEASE_CONFIG.packs || {})
-    .filter(([, stage]) => isStageEnabled(stage, channel))
-    .map(([id]) => id);
+  const enabledPackIds = collectEnabledIds(RELEASE_CONFIG.packs, channel);
+  const enabledSubjectIds = collectEnabledIds(RELEASE_CONFIG.subjects, channel);
+  const enabledTrackIds = collectEnabledIds(RELEASE_CONFIG.examTracks, channel);
 
   return {
     base: './',
     define: {
       __RELEASE_CHANNEL__: JSON.stringify(channel),
       __FEATURE_PERF_LAB__: JSON.stringify(Boolean(resolvedFeatures.perfLab)),
+      __FEATURE_SUITE_HUB__: JSON.stringify(Boolean(resolvedFeatures.suiteHub)),
       __RELEASE_FEATURES__: JSON.stringify(resolvedFeatures),
       __ENABLED_PACK_IDS__: JSON.stringify(enabledPackIds),
+      __ENABLED_SUBJECT_IDS__: JSON.stringify(enabledSubjectIds),
+      __ENABLED_TRACK_IDS__: JSON.stringify(enabledTrackIds),
     },
   };
 });

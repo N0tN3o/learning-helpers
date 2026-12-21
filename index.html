@@ -117,6 +117,9 @@
     </defs>
   </svg>
 
+  <!-- ==================== SUITE / SUBJECT HUB VIEW ==================== -->
+  <section id="suite-hub" class="suite-hub is-hidden" aria-label="Témakör-választó"></section>
+
   <!-- ==================== TOP HEADER & HUD ==================== -->
   <header class="app-header">
     <!-- Row 1: Brand, Mode Switcher, Stats -->
@@ -124,6 +127,11 @@
       <div class="brand">
         <button id="btn-toggle-sidebar" type="button" class="icon-btn" aria-controls="sidebar" aria-expanded="false" data-i18n-title="header.sidebarTitle" data-i18n-aria-label="header.sidebarTitle" title="Szűrők és tanuló lista" aria-label="Szűrők és tanuló lista">
           <svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#icon-menu"></use></svg>
+        </button>
+
+        <button id="btn-back-to-hub" type="button" class="btn btn--secondary btn--xs back-to-hub-btn is-hidden" data-i18n-title="header.backToHubTitle" title="Vissza a témakörökhöz">
+          <svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#icon-corner-up-left"></use></svg>
+          <span class="back-to-hub-label" data-i18n="header.backToHub">Témakörök</span>
         </button>
 
         <div class="brand-icon" aria-hidden="true">
@@ -402,8 +410,8 @@
           </div>
         </section>
 
-        <!-- Pack Selector -->
-        <section class="sidebar-section sidebar-section--divided" data-exam-lockable>
+        <!-- Pack Selector (Contextual Same-Group Switcher) -->
+        <section id="pack-selector-section" class="sidebar-section sidebar-section--divided" data-exam-lockable>
           <label for="pack-select" class="section-label section-label--spaced" data-i18n="sidebar.packLabel">
             Térképcsomag
           </label>

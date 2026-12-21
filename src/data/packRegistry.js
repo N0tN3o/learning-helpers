@@ -21,3 +21,20 @@ export function hasPack(id) {
 export function getPackById(id) {
   return (typeof id === 'string' && PACKS_BY_ID.get(id)) || PACKS[0];
 }
+
+export function getPacksBySubject(subjectId) {
+  if (typeof subjectId !== 'string') return [];
+  return PACKS.filter((p) => p.subject === subjectId);
+}
+
+export function getPacksInGroup(packOrGroupId, packs = PACKS) {
+  if (!packOrGroupId) return [];
+  const isObj = typeof packOrGroupId === 'object';
+  const groupId = isObj ? packOrGroupId.packGroup : packOrGroupId;
+  if (typeof groupId !== 'string' || !groupId) {
+    return isObj ? [packOrGroupId] : [];
+  }
+  const matches = packs.filter((p) => p.packGroup === groupId);
+  if (matches.length === 0 && isObj) return [packOrGroupId];
+  return matches;
+}

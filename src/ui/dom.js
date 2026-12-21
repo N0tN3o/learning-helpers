@@ -1,6 +1,8 @@
 export function getDomRefs() {
   return {
     canvas: document.getElementById('map-canvas'),
+    suiteHub: document.getElementById('suite-hub'),
+    btnBackToHub: document.getElementById('btn-back-to-hub'),
     brandTitle: document.getElementById('brand-title'),
     brandSubtitle: document.getElementById('brand-subtitle'),
     loadingOverlay: document.getElementById('loading-overlay'),
@@ -85,6 +87,7 @@ export function getDomRefs() {
     examRulesSummary: document.getElementById('exam-rules-summary'),
     toggleExamTimer: document.getElementById('toggle-exam-timer'),
     examTimerBudget: document.getElementById('exam-timer-budget'),
+    packSelectorSection: document.getElementById('pack-selector-section'),
     packSelect: document.getElementById('pack-select'),
     btnOpenDeckBuilder: document.getElementById('btn-open-deck-builder'),
     activeDeckBanner: document.getElementById('active-deck-banner'),

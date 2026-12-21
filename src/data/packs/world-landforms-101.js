@@ -1,6 +1,12 @@
 export const WORLD_LANDFORMS_PACK = {
   id: 'world-landforms-101',
   subject: 'geography',
+  packGroup: 'world-physical',
+  packGroupLabel: 'Világ természetföldrajza',
+  topic: 'landforms',
+  examTracks: ['hu-erettsegi-geo'],
+  renderer: 'geo-map-canvas',
+  tier: 'free',
   title: 'Topográfiai Vaktérkép Gyakorló',
   subtitle: 'A szárazföldek felszínformái • 101 hivatalos névanyag',
 

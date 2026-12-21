@@ -1,0 +1,150 @@
+import { describe, expect, it } from 'vitest';
+import { RELEASE_CONFIG } from '../release.config.js';
+import * as examTracks from '../src/data/examTracks.js';
+import * as packRegistry from '../src/data/packRegistry.js';
+import * as subjectRegistry from '../src/data/subjectRegistry.js';
+import { buildRouteHash, parseHashRoute } from '../src/router/hashRouter.js';
+
+const MULTI_SUBJECT_REGISTRY = {
+  getEnabledSubjects: () => [
+    { id: 'geography', title: 'Földrajz' },
+    { id: 'anatomy', title: 'Anatómia' },
+  ],
+  hasSubject: (id) => id === 'geography' || id === 'anatomy',
+};
+
+describe('hashRouter allow-listing & Option B entry', () => {
+  const deps = { subjectRegistry, packRegistry, examTracks };
+
+  it('resolves #/ directly to the single enabled Subject Hub (Option B) and to Landing when 2+ subjects exist', () => {
+    expect(parseHashRoute('', deps)).toEqual({
+      view: 'subject',
+      subjectId: 'geography',
+      invalid: false,
+    });
+    expect(parseHashRoute('#/', deps)).toEqual({
+      view: 'subject',
+      subjectId: 'geography',
+      invalid: false,
+    });
+
+    const multiDeps = { ...deps, subjectRegistry: MULTI_SUBJECT_REGISTRY };
+    expect(parseHashRoute('#/', multiDeps)).toEqual({
+      view: 'landing',
+      invalid: false,
+    });
+    expect(parseHashRoute('#/subjects', multiDeps)).toEqual({
+      view: 'landing',
+      invalid: false,
+    });
+  });
+
+  it('parses valid subject, workspace, exam track, and legacy #deck share hashes', () => {
+    expect(parseHashRoute('#/geography', deps)).toEqual({
+      view: 'subject',
+      subjectId: 'geography',
+      invalid: false,
+    });
+
+    expect(parseHashRoute('#/geography/world-landforms-101', deps)).toEqual({
+      view: 'workspace',
+      subjectId: 'geography',
+      packId: 'world-landforms-101',
+      invalid: false,
+    });
+
+    expect(parseHashRoute('#/track/hu-erettsegi-geo', deps)).toEqual({
+      view: 'track',
+      trackId: 'hu-erettsegi-geo',
+      subjectId: 'geography',
+      invalid: false,
+    });
+
+    expect(parseHashRoute('#deck=v1.abc123', deps)).toEqual({
+      view: 'shared-deck',
+      token: 'v1.abc123',
+      invalid: false,
+    });
+  });
+
+  it('rejects malicious, malformed, disabled, and out-of-scope hashes back to safe home fallback', () => {
+    const maliciousInputs = [
+      '#/<script>alert(1)</script>',
+      '#/javascript:alert(1)',
+      '#/geography/../secret',
+      '#/unknown-subject',
+      '#/geography/nonexistent-pack',
+      '#/geography/world-landforms-101/extra',
+      '#/track/nonexistent-track',
+      '#raw-no-slash',
+      '#/Geography/world-landforms-101',
+    ];
+
+    for (const hash of maliciousInputs) {
+      const parsed = parseHashRoute(hash, deps);
+      expect(parsed.invalid, `Expected "${hash}" to be marked invalid`).toBe(true);
+      expect(parsed.view).toBe('subject');
+      expect(parsed.subjectId).toBe('geography');
+    }
+
+    // Cross-subject mismatch: anatomy + geography pack must be rejected
+    const crossMismatch = parseHashRoute('#/anatomy/world-landforms-101', {
+      ...deps,
+      subjectRegistry: MULTI_SUBJECT_REGISTRY,
+    });
+    expect(crossMismatch.invalid).toBe(true);
+    expect(crossMismatch.view).toBe('landing');
+  });
+
+  it('builds canonical route hashes cleanly', () => {
+    expect(buildRouteHash({ view: 'landing' })).toBe('#/');
+    expect(buildRouteHash({ view: 'subject', subjectId: 'geography' })).toBe('#/geography');
+    expect(
+      buildRouteHash({ view: 'workspace', subjectId: 'geography', packId: 'world-landforms-101' })
+    ).toBe('#/geography/world-landforms-101');
+    expect(buildRouteHash({ view: 'track', trackId: 'hu-erettsegi-geo' })).toBe(
+      '#/track/hu-erettsegi-geo'
+    );
+  });
+});
+
+describe('registries & contextual pack grouping', () => {
+  it('groups related packs together while excluding unrelated packGroups', () => {
+    const syntheticPacks = [
+      { id: 'world-landforms-101', packGroup: 'world-physical' },
+      { id: 'world-hydrography-20', packGroup: 'world-physical' },
+      { id: 'europe-capitals', packGroup: 'europe-political' },
+      { id: 'us-states', packGroup: 'us-states' },
+    ];
+
+    expect(
+      packRegistry.getPacksInGroup(syntheticPacks[0], syntheticPacks).map((p) => p.id)
+    ).toEqual(['world-landforms-101', 'world-hydrography-20']);
+
+    expect(
+      packRegistry.getPacksInGroup(syntheticPacks[2], syntheticPacks).map((p) => p.id)
+    ).toEqual(['europe-capitals']);
+
+    // Live registry packs share world-physical
+    const liveGroup = packRegistry.getPacksInGroup(packRegistry.getPackById('world-landforms-101'));
+    expect(liveGroup.map((p) => p.id)).toEqual(['world-landforms-101', 'world-hydrography-20']);
+  });
+
+  it('keeps subjects, exam tracks, and release.config.js in sync', () => {
+    const validStages = new Set(['prod', 'dev', 'off']);
+
+    for (const sub of subjectRegistry.getEnabledSubjects()) {
+      expect(validStages.has(RELEASE_CONFIG.subjects[sub.id])).toBe(true);
+    }
+
+    for (const track of examTracks.EXAM_TRACKS) {
+      expect(validStages.has(RELEASE_CONFIG.examTracks[track.id])).toBe(true);
+      expect(subjectRegistry.hasSubject(track.subject)).toBe(true);
+      expect(track.packIds.length).toBeGreaterThan(0);
+      for (const pid of track.packIds) {
+        expect(packRegistry.hasPack(pid)).toBe(true);
+        expect(packRegistry.getPackById(pid).subject).toBe(track.subject);
+      }
+    }
+  });
+});

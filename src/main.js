@@ -4,8 +4,13 @@ import './styles/base.css';
 import './styles/layout.css';
 import './styles/map.css';
 import './styles/components.css';
+import './styles/hub.css';
 
 import * as packRegistry from './data/packRegistry.js';
+import * as subjectRegistry from './data/subjectRegistry.js';
+import * as examTracks from './data/examTracks.js';
+import { buildRouteHash, parseHashRoute } from './router/hashRouter.js';
+import { createHubView } from './views/hubView.js';
 import { applyI18nToDom, t } from './i18n/index.js';
 import {
   buildDeckShareUrl,
@@ -44,16 +49,22 @@ import { createMapView } from './map/mapView.js';
 import { createQuizEngine } from './quiz/quizEngine.js';
 import { setIcon } from './utils/icons.js';
 
-// Resolve initial deck / pack (URL share hash takes priority)
+// Resolve initial deck / pack (URL share hash or allow-listed workspace route takes priority)
 const initialHashToken = extractDeckTokenFromHash(window.location.hash);
 const sharedDeckOnBoot = initialHashToken
   ? loadDeck({ type: 'url', hash: window.location.hash }, packRegistry)
   : null;
 const invalidShareHashOnBoot = Boolean(initialHashToken && !sharedDeckOnBoot);
 
+const initialRouteOnBoot = __FEATURE_SUITE_HUB__
+  ? parseHashRoute(window.location.hash, { subjectRegistry, packRegistry, examTracks })
+  : null;
+
 const initialPack = sharedDeckOnBoot
   ? packRegistry.getPackById(sharedDeckOnBoot.packId)
-  : packRegistry.getPackById(loadActivePackId(packRegistry));
+  : initialRouteOnBoot?.view === 'workspace'
+    ? packRegistry.getPackById(initialRouteOnBoot.packId)
+    : packRegistry.getPackById(loadActivePackId(packRegistry));
 
 const savedSettings = loadSettings(initialPack);
 const savedProgress = loadProgress(initialPack.id, initialPack);
@@ -74,6 +85,11 @@ const hud = createHud({ dom, state });
 
 let quizEngine = null;
 let deckBuilder = null;
+let mapInitialized = false;
+let mapInitPromise = null;
+let currentView = 'workspace';
+let hubController = null;
+let pendingHubLaunch = null;
 
 function persistSettings() {
   saveSettings(state);
@@ -94,9 +110,9 @@ function confirmLeaveRunningExam() {
   return window.confirm(t('confirm.abortExam'));
 }
 
-async function copyShareUrl(deck) {
+async function copyShareUrl(deck, targetPack = state.pack) {
   try {
-    const url = buildDeckShareUrl(deck, state.pack, window.location.href);
+    const url = buildDeckShareUrl(deck, targetPack, window.location.href);
     if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
       await navigator.clipboard.writeText(url);
       hud.showToast('info', t('toast.linkCopiedTitle'), t('toast.linkCopiedSub'), 3200);
@@ -105,7 +121,7 @@ async function copyShareUrl(deck) {
     }
   } catch (_) {
     try {
-      const url = buildDeckShareUrl(deck, state.pack, window.location.href);
+      const url = buildDeckShareUrl(deck, targetPack, window.location.href);
       window.prompt(t('toast.linkCopyFallbackTitle'), url);
     } catch (_err) {
       hud.showToast('wrong', t('deck.needOneItem'), '', 2000);
@@ -214,12 +230,17 @@ function applyAppearance({ redrawMap = true } = {}) {
   }
 
   if (redrawMap) {
-    mapView.refreshPalette();
+    if (mapInitialized) {
+      mapView.refreshPalette();
+    }
     hud.renderLegend();
     hud.updateHUD();
     sidebar.renderCategoryPills();
     sidebar.updateStudyList();
     deckBuilder.refreshColors();
+    if (hubController) {
+      hubController.syncAppearance();
+    }
   }
 }
 
@@ -251,7 +272,7 @@ function setQuestionType(nextType) {
 
 function refreshPackUI() {
   hud.renderPackHeaderAndLegend();
-  sidebar.renderPackSelector(packRegistry.getAllPacks(), state.pack.id);
+  sidebar.renderPackSelector(packRegistry.getPacksInGroup(state.pack), state.pack.id);
   sidebar.renderContinentOptions();
   sidebar.renderCategoryPills();
   sidebar.renderSubcategoryPills();
@@ -456,7 +477,18 @@ function switchPack(packId, { deck = null, reason = null, shouldClearHash = true
   hud.handleFeatureHover(null, null, false);
   dom.studySearchInput.value = '';
 
-  if (shouldClearHash) clearDeckHash();
+  if (shouldClearHash) {
+    if (__FEATURE_SUITE_HUB__) {
+      const nextHash = buildRouteHash({
+        view: 'workspace',
+        subjectId: newPack.subject,
+        packId: newPack.id,
+      });
+      window.history.replaceState(null, '', window.location.pathname + window.location.search + nextHash);
+    } else {
+      clearDeckHash();
+    }
+  }
 
   const nextProgress = loadProgress(newPack.id, newPack);
 
@@ -694,7 +726,248 @@ function resetSavedProgress() {
   sidebar.closeMobileSidebar();
 }
 
+async function ensureMapInitialized() {
+  if (mapInitialized) return true;
+  if (mapInitPromise) return mapInitPromise;
+  mapInitPromise = (async () => {
+    const ok = await mapView.init();
+    if (ok) {
+      mapInitialized = true;
+      if (__FEATURE_PERF_LAB__ && new URLSearchParams(window.location.search).has('perf')) {
+        import('./utils/perfLab.js').then(({ mountPerfLab }) => {
+          mountPerfLab({ dom, state, mapView });
+        });
+      }
+    } else {
+      mapInitPromise = null;
+    }
+    return ok;
+  })();
+  return mapInitPromise;
+}
+
+function showHubView(route) {
+  if (!__FEATURE_SUITE_HUB__ || !hubController || !dom.suiteHub) return;
+
+  if (currentView === 'workspace' && mapInitialized) {
+    quizEngine.flushPendingAdvance();
+    persistProgress();
+    quizEngine.clearTimers();
+    sidebar.setExamLocked(false);
+    sidebar.closeMobileSidebar();
+    deckBuilder.closeModal();
+    hud.hideSummaryModal();
+    hud.hideStudyDetail();
+    hud.handleFeatureHover(null, null, false);
+  }
+
+  currentView = 'hub';
+  document.body.classList.add('is-hub-view');
+  dom.suiteHub.classList.remove('is-hidden');
+  hubController.render(route);
+  window.scrollTo(0, 0);
+}
+
+function bootInitialWorkspaceRound() {
+  if (state.mode === 'exam') {
+    quizEngine.prepareExamIdle();
+    if (sharedDeckOnBoot) {
+      hud.showToast(
+        'info',
+        t('toast.deckSharedLoadedTitle', { name: sharedDeckOnBoot.name }),
+        t('toast.deckSharedLoadedSub', { count: sharedDeckOnBoot.featureIds.length }),
+        3600
+      );
+    } else if (invalidShareHashOnBoot) {
+      clearDeckHash();
+      hud.showToast('wrong', t('toast.deckInvalidLinkTitle'), t('toast.deckInvalidLinkSub'), 3200);
+    }
+    return;
+  }
+
+  if (state.mode === 'study') {
+    hud.renderLegend();
+    hud.updateHUD();
+    mapView.updateFeatureVisuals();
+    sidebar.updateStudyList();
+    if (sharedDeckOnBoot) {
+      hud.showToast(
+        'info',
+        t('toast.deckSharedLoadedTitle', { name: sharedDeckOnBoot.name }),
+        t('toast.deckSharedLoadedSub', { count: sharedDeckOnBoot.featureIds.length }),
+        3600
+      );
+    } else if (invalidShareHashOnBoot) {
+      clearDeckHash();
+      hud.showToast('wrong', t('toast.deckInvalidLinkTitle'), t('toast.deckInvalidLinkSub'), 3200);
+    }
+    return;
+  }
+
+  if (sharedDeckOnBoot) {
+    quizEngine.startNewRound();
+    hud.showToast(
+      'info',
+      t('toast.deckSharedLoadedTitle', { name: sharedDeckOnBoot.name }),
+      t('toast.deckSharedLoadedSub', { count: sharedDeckOnBoot.featureIds.length }),
+      3600
+    );
+    return;
+  }
+
+  if (invalidShareHashOnBoot) {
+    clearDeckHash();
+    if (!quizEngine.restoreRound(savedProgress.activeRound)) {
+      quizEngine.startNewRound();
+    }
+    hud.showToast('wrong', t('toast.deckInvalidLinkTitle'), t('toast.deckInvalidLinkSub'), 3200);
+    return;
+  }
+
+  const restored = quizEngine.restoreRound(savedProgress.activeRound);
+  if (restored) {
+    if (
+      state.foundIds.size > 0 ||
+      state.totalClicks > 0 ||
+      state.everSkippedIds.size > 0 ||
+      state.skippedReviewGate
+    ) {
+      hud.showToast(
+        'info',
+        t('toast.resumedTitle'),
+        t('toast.resumedSub', { found: state.foundIds.size, total: state.roundPool.length }),
+        2400
+      );
+    }
+  } else {
+    quizEngine.startNewRound();
+  }
+}
+
+async function enterWorkspace({
+  packId = null,
+  mode = null,
+  deck = null,
+  reason = null,
+  examTier = null,
+  isInitialBoot = false,
+} = {}) {
+  const wasInitialized = mapInitialized;
+  currentView = 'workspace';
+  document.body.classList.remove('is-hub-view');
+  if (dom.suiteHub) dom.suiteHub.classList.add('is-hidden');
+  if (__FEATURE_SUITE_HUB__ && dom.btnBackToHub) {
+    dom.btnBackToHub.classList.remove('is-hidden');
+  }
+
+  const ok = await ensureMapInitialized();
+  if (!ok) return;
+
+  if (examTier && EXAM_TIERS[examTier]) {
+    state.examTier = examTier;
+    sidebar.renderDifficultyControls();
+  }
+
+  const targetPackId = packId || state.pack.id;
+  if (!wasInitialized && isInitialBoot && targetPackId === state.pack.id && !deck && !mode) {
+    bootInitialWorkspaceRound();
+    return;
+  }
+
+  if (targetPackId !== state.pack.id) {
+    if (mode && mode !== state.mode) {
+      state.mode = mode;
+      hud.setModeUI(state.mode);
+    }
+    switchPack(targetPackId, { deck, reason, shouldClearHash: false });
+    return;
+  }
+
+  if (deck) {
+    if (mode && mode !== state.mode) {
+      state.mode = mode;
+      hud.setModeUI(state.mode);
+    }
+    activateDeck(deck, reason || 'local');
+    return;
+  }
+
+  if (mode && mode !== state.mode) {
+    setMode(mode);
+    return;
+  }
+
+  if (!wasInitialized) {
+    bootInitialWorkspaceRound();
+  } else {
+    mapView.updateFeatureVisuals();
+    hud.updateHUD();
+  }
+}
+
 function handleHashChange() {
+  if (__FEATURE_SUITE_HUB__) {
+    const route = parseHashRoute(window.location.hash, {
+      subjectRegistry,
+      packRegistry,
+      examTracks,
+    });
+
+    if (route.invalid) {
+      const canonical = buildRouteHash(route);
+      window.history.replaceState(null, '', window.location.pathname + window.location.search + canonical);
+    }
+
+    if (route.view === 'shared-deck') {
+      const decoded = loadDeck({ type: 'url', hash: window.location.hash }, packRegistry);
+      if (!decoded) {
+        clearDeckHash();
+        hud.showToast('wrong', t('toast.deckInvalidLinkTitle'), t('toast.deckInvalidLinkSub'), 3200);
+        return;
+      }
+      if (isExamRunning(state)) {
+        quizEngine.abortExam(true);
+      }
+      deckBuilder.closeModal();
+      enterWorkspace({ packId: decoded.packId, deck: decoded, reason: 'shared' });
+      return;
+    }
+
+    if (
+      currentView === 'workspace' &&
+      isExamRunning(state) &&
+      (route.view !== 'workspace' || route.packId !== state.pack.id)
+    ) {
+      if (!confirmLeaveRunningExam()) {
+        const stayHash = buildRouteHash({
+          view: 'workspace',
+          subjectId: state.pack.subject,
+          packId: state.pack.id,
+        });
+        window.history.replaceState(null, '', window.location.pathname + window.location.search + stayHash);
+        return;
+      }
+      quizEngine.abortExam(true);
+    }
+
+    if (route.view === 'workspace') {
+      const launch = pendingHubLaunch;
+      pendingHubLaunch = null;
+      enterWorkspace({
+        packId: route.packId,
+        mode: launch?.mode || null,
+        deck: launch?.deck || null,
+        reason: launch?.reason || null,
+        examTier: launch?.examTier || null,
+      });
+      return;
+    }
+
+    pendingHubLaunch = null;
+    showHubView(route);
+    return;
+  }
+
   const token = extractDeckTokenFromHash(window.location.hash);
   if (!token) {
     if (state.activeDeck?.isShared) {
@@ -727,6 +1000,17 @@ function bindEvents() {
     }
     sidebar.toggleSidebar();
   });
+  if (__FEATURE_SUITE_HUB__ && dom.btnBackToHub) {
+    dom.btnBackToHub.addEventListener('click', () => {
+      if (!confirmLeaveRunningExam()) return;
+      if (isExamRunning(state)) quizEngine.abortExam(true);
+      const hubHash = buildRouteHash({
+        view: 'subject',
+        subjectId: state.pack.subject || subjectRegistry.DEFAULT_SUBJECT_ID,
+      });
+      window.location.hash = hubHash;
+    });
+  }
   if (dom.btnCloseSidebar) {
     dom.btnCloseSidebar.addEventListener('click', () => sidebar.closeMobileSidebar());
   }
@@ -753,6 +1037,7 @@ function bindEvents() {
   window.addEventListener('hashchange', handleHashChange);
 
   window.addEventListener('keydown', (e) => {
+    if (currentView !== 'workspace') return;
     if (e.key === 'Escape') {
       if (hud.isShortcutsModalOpen()) {
         hud.closeShortcutsModal();
@@ -1372,91 +1657,91 @@ async function init() {
   refreshPackUI();
   sidebar.syncResponsiveState();
   hud.setModeUI(state.mode);
-
-  const ok = await mapView.init();
-  if (!ok) return;
-
   bindEvents();
 
-  if (__FEATURE_PERF_LAB__ && new URLSearchParams(window.location.search).has('perf')) {
-    import('./utils/perfLab.js').then(({ mountPerfLab }) => {
-      mountPerfLab({ dom, state, mapView });
+  if (__FEATURE_SUITE_HUB__) {
+    hubController = createHubView({
+      root: dom.suiteHub,
+      state,
+      subjectRegistry,
+      packRegistry,
+      examTracks,
+      onSelectSubject: (subjectId) => {
+        if (!subjectRegistry.hasSubject(subjectId)) return;
+        window.location.hash = buildRouteHash({ view: 'subject', subjectId });
+      },
+      onBackToSubjects: () => {
+        window.location.hash = buildRouteHash({ view: 'landing' });
+      },
+      onOpenPack: ({ packId, mode, examTier }) => {
+        if (!packRegistry.hasPack(packId)) return;
+        const pack = packRegistry.getPackById(packId);
+        pendingHubLaunch = { mode: mode || null, examTier: examTier || null };
+        const nextHash = buildRouteHash({
+          view: 'workspace',
+          subjectId: pack.subject,
+          packId: pack.id,
+        });
+        if (window.location.hash === nextHash) {
+          pendingHubLaunch = null;
+          enterWorkspace({ packId: pack.id, mode, examTier });
+        } else {
+          window.location.hash = nextHash;
+        }
+      },
+      onOpenDeck: ({ packId, deckId }) => {
+        if (!packRegistry.hasPack(packId)) return;
+        const pack = packRegistry.getPackById(packId);
+        const deck = loadDeck({ type: 'local', packId, deckId }, packRegistry);
+        if (!deck) return;
+        pendingHubLaunch = { deck, reason: 'local', mode: 'practice' };
+        const nextHash = buildRouteHash({
+          view: 'workspace',
+          subjectId: pack.subject,
+          packId: pack.id,
+        });
+        if (window.location.hash === nextHash) {
+          pendingHubLaunch = null;
+          enterWorkspace({ packId: pack.id, deck, reason: 'local', mode: 'practice' });
+        } else {
+          window.location.hash = nextHash;
+        }
+      },
+      onShareDeck: ({ packId, deckId }) => {
+        if (!packRegistry.hasPack(packId)) return;
+        const pack = packRegistry.getPackById(packId);
+        const deck = loadDeck({ type: 'local', packId, deckId }, packRegistry);
+        if (deck) copyShareUrl(deck, pack);
+      },
+      onToggleTheme: () => {
+        state.theme = state.theme === 'dark' ? 'light' : 'dark';
+        applyAppearance();
+        persistSettings();
+      },
+      onToggleColorblind: () => {
+        state.colorblindMode = !state.colorblindMode;
+        applyAppearance();
+        persistSettings();
+      },
     });
-  }
 
-  if (state.mode === 'exam') {
-    quizEngine.prepareExamIdle();
-    if (sharedDeckOnBoot) {
-      hud.showToast(
-        'info',
-        t('toast.deckSharedLoadedTitle', { name: sharedDeckOnBoot.name }),
-        t('toast.deckSharedLoadedSub', { count: sharedDeckOnBoot.featureIds.length }),
-        3600
-      );
-    } else if (invalidShareHashOnBoot) {
-      clearDeckHash();
-      hud.showToast('wrong', t('toast.deckInvalidLinkTitle'), t('toast.deckInvalidLinkSub'), 3200);
+    const route = initialRouteOnBoot;
+    if (route.invalid) {
+      const canonical = buildRouteHash(route);
+      window.history.replaceState(null, '', window.location.pathname + window.location.search + canonical);
+    }
+
+    if (route.view === 'workspace' || route.view === 'shared-deck') {
+      await enterWorkspace({ packId: state.pack.id, isInitialBoot: true });
+    } else {
+      showHubView(route);
     }
     return;
   }
 
-  if (state.mode === 'study') {
-    hud.renderLegend();
-    hud.updateHUD();
-    mapView.updateFeatureVisuals();
-    sidebar.updateStudyList();
-    if (sharedDeckOnBoot) {
-      hud.showToast(
-        'info',
-        t('toast.deckSharedLoadedTitle', { name: sharedDeckOnBoot.name }),
-        t('toast.deckSharedLoadedSub', { count: sharedDeckOnBoot.featureIds.length }),
-        3600
-      );
-    } else if (invalidShareHashOnBoot) {
-      clearDeckHash();
-      hud.showToast('wrong', t('toast.deckInvalidLinkTitle'), t('toast.deckInvalidLinkSub'), 3200);
-    }
-    return;
-  }
-
-  if (sharedDeckOnBoot) {
-    quizEngine.startNewRound();
-    hud.showToast(
-      'info',
-      t('toast.deckSharedLoadedTitle', { name: sharedDeckOnBoot.name }),
-      t('toast.deckSharedLoadedSub', { count: sharedDeckOnBoot.featureIds.length }),
-      3600
-    );
-    return;
-  }
-
-  if (invalidShareHashOnBoot) {
-    clearDeckHash();
-    if (!quizEngine.restoreRound(savedProgress.activeRound)) {
-      quizEngine.startNewRound();
-    }
-    hud.showToast('wrong', t('toast.deckInvalidLinkTitle'), t('toast.deckInvalidLinkSub'), 3200);
-    return;
-  }
-
-  const restored = quizEngine.restoreRound(savedProgress.activeRound);
-  if (restored) {
-    if (
-      state.foundIds.size > 0 ||
-      state.totalClicks > 0 ||
-      state.everSkippedIds.size > 0 ||
-      state.skippedReviewGate
-    ) {
-      hud.showToast(
-        'info',
-        t('toast.resumedTitle'),
-        t('toast.resumedSub', { found: state.foundIds.size, total: state.roundPool.length }),
-        2400
-      );
-    }
-  } else {
-    quizEngine.startNewRound();
-  }
+  const ok = await ensureMapInitialized();
+  if (!ok) return;
+  bootInitialWorkspaceRound();
 }
 
 init();

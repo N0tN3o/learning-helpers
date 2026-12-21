@@ -10,6 +10,18 @@ export const RELEASE_CONFIG = {
   features: {
     // Opt-in ?perf=1 mobile/desktop performance profiler overlay
     perfLab: 'dev',
+    // Subject Hub / Suite Landing shell & hash routing
+    suiteHub: 'dev',
+  },
+
+  // Subject visibility by subject ID
+  subjects: {
+    geography: 'prod',
+  },
+
+  // Exam track / curriculum visibility by track ID
+  examTracks: {
+    'hu-erettsegi-geo': 'prod',
   },
 
   // Pack visibility by pack ID (future subjects & exam tracks follow the same stages)

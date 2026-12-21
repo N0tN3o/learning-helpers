@@ -76,9 +76,9 @@ Current packs in `src/data/packs/*.js` already include `id` and `subject: 'geogr
 
 ## Phase 1 — Geography Expansion & Quality Hardening
 
-- [x] Add automated unit & integration tests (`vitest`) covering `quizEngine`, `answerMatcher`, `spacedRepetition`, `difficulty`, `deckService`, `storage`, release gating, and pack geometry/coordinate validation (wired into CI before deploy)
+- [x] Add automated unit & integration tests (`vitest`) covering `quizEngine`, `answerMatcher`, `spacedRepetition`, `difficulty`, `deckService`, `storage`, release gating, router/registries, and pack geometry/coordinate validation (wired into CI before deploy)
+- [x] Build Subject Hub / Suite Landing shell, strict allow-listed hash router (`Option B` smart 2-level entry while 1 subject is live), `subjectRegistry` + `examTracks` (*Magyar Érettségi — Földrajz*), and contextual same-`packGroup` workspace switcher (gated behind `features.suiteHub: 'dev'` in `release.config.js`)
 - [ ] Expand geography content (fuller hydrography, Europe / Hungary regional packs, countries & capitals)
-- [ ] Define the first official Exam Track metadata (*Magyar Érettségi — Földrajz*) and validate multi-pack progress tracking
 - [ ] Verify performance budgets (`>= 30 FPS`, fast cold load) on Galaxy A54-class mobile hardware
 
 ---
