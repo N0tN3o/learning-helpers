@@ -1,8 +1,6 @@
-import * as d3 from 'd3';
-
 export function getDomRefs() {
   return {
-    svg: d3.select('#map-svg'),
+    canvas: document.getElementById('map-canvas'),
     brandTitle: document.getElementById('brand-title'),
     brandSubtitle: document.getElementById('brand-subtitle'),
     loadingOverlay: document.getElementById('loading-overlay'),

@@ -42,24 +42,18 @@ export function createMapView({
     .y((d) => d[1])
     .curve(d3.curveCatmullRom.alpha(0.5));
 
-  const svgNode = dom.svg.node();
-  const stageEl = svgNode?.parentElement || document.querySelector('.map-stage');
+  const stageEl = dom.canvas?.parentElement || document.querySelector('.map-stage');
 
-  // Keep #map-svg in DOM (for ID/a11y compatibility) while rendering via full-DPR Canvas 2D
-  dom.svg.style('display', 'none').style('pointer-events', 'none');
-
-  const canvas = document.createElement('canvas');
-  canvas.id = 'map-canvas';
-  canvas.className = 'map-canvas';
-  canvas.setAttribute('role', 'img');
-  canvas.setAttribute(
-    'aria-label',
-    svgNode?.getAttribute('aria-label') || t('map.ariaLabel')
-  );
-  if (svgNode && svgNode.parentNode) {
-    svgNode.parentNode.insertBefore(canvas, svgNode);
-  } else if (stageEl) {
-    stageEl.appendChild(canvas);
+  let canvas = dom.canvas || document.getElementById('map-canvas');
+  if (!canvas) {
+    canvas = document.createElement('canvas');
+    canvas.id = 'map-canvas';
+    canvas.className = 'map-canvas';
+    canvas.setAttribute('role', 'img');
+    canvas.setAttribute('aria-label', t('map.ariaLabel'));
+    if (stageEl) {
+      stageEl.appendChild(canvas);
+    }
   }
 
   const canvasSel = d3.select(canvas);
@@ -97,6 +91,7 @@ export function createMapView({
     noDashed: false,
     noBgLines: false,
     noFeatures: false,
+    forceAtlasRes: false,
   };
 
   // Finite pulse animations (stop RAF automatically when done -> 0% idle GPU)
@@ -131,6 +126,14 @@ export function createMapView({
     );
   }
 
+  function prefersReducedMotion() {
+    return (
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    );
+  }
+
   function getPaletteOpts() {
     return { colorblindMode: state.colorblindMode, theme: state.theme };
   }
@@ -138,7 +141,6 @@ export function createMapView({
   function setAtlasAttr(res) {
     activeAtlasRes = res;
     canvas.setAttribute('data-atlas-res', res);
-    dom.svg.attr('data-atlas-res', res);
   }
 
   function buildHatchPattern(colors, isDark) {
@@ -239,7 +241,8 @@ export function createMapView({
   function computeViewportFit() {
     const w = canvas.clientWidth || stageEl?.clientWidth || MAP_WIDTH;
     const h = canvas.clientHeight || stageEl?.clientHeight || MAP_HEIGHT;
-    const dpr = Math.min(3, window.devicePixelRatio || 1);
+    const rawDpr = window.devicePixelRatio || 1;
+    const dpr = isCoarsePointer() ? Math.min(2, rawDpr) : Math.min(2.5, rawDpr);
     const fitScale = Math.min(w / MAP_WIDTH, h / MAP_HEIGHT);
     const offX = (w - MAP_WIDTH * fitScale) / 2;
     const offY = (h - MAP_HEIGHT * fitScale) / 2;
@@ -386,7 +389,7 @@ export function createMapView({
   }
 
   function getAnimWave(anim, now) {
-    if (!anim) return null;
+    if (!anim || prefersReducedMotion()) return null;
     const total = anim.durationMs * anim.iterations;
     const elapsed = now - anim.startMs;
     if (elapsed < 0 || elapsed >= total) return null;
@@ -437,18 +440,22 @@ export function createMapView({
     const visMinY = ((0 - tr.y) / k - offY) / fitScale - pad;
     const visMaxY = ((h - tr.y) / k - offY) / fitScale + pad;
 
+    const allowDash = !perfFlags.noDashed && !isInteracting;
+    const useGestureLod = isInteracting && k < 3.0 && !perfFlags.forceAtlasRes && Boolean(land110Path);
+    const use50m = !useGestureLod && activeAtlasRes === '50m';
+
     // 3. Graticule
     if (!perfFlags.noBgLines) {
       ctx.strokeStyle = themeCache.graticuleStroke;
       ctx.lineWidth = 0.6;
       ctx.globalAlpha = 1;
-      if (!perfFlags.noDashed) ctx.setLineDash([2, 3]);
+      if (allowDash) ctx.setLineDash([2, 3]);
       ctx.stroke(graticulePath);
-      ctx.setLineDash([]);
+      if (allowDash) ctx.setLineDash([]);
     }
 
     // 4. Land + coastline stroke
-    const landPath = activeAtlasRes === '50m' && land50Path ? land50Path : land110Path;
+    const landPath = use50m && land50Path ? land50Path : land110Path;
     if (landPath) {
       ctx.globalAlpha = 1;
       ctx.fillStyle = themeCache.landFill;
@@ -459,7 +466,7 @@ export function createMapView({
     }
 
     // 5. Country borders
-    const bordersPath = activeAtlasRes === '50m' && borders50Path ? borders50Path : borders110Path;
+    const bordersPath = use50m && borders50Path ? borders50Path : borders110Path;
     if (bordersVisible && !perfFlags.noBgLines && bordersPath) {
       ctx.globalAlpha = 0.64;
       ctx.strokeStyle = themeCache.countryStroke;
@@ -591,9 +598,9 @@ export function createMapView({
           ctx.globalAlpha = strokeAlpha * groupAlpha;
           ctx.strokeStyle = strokeStyle;
           ctx.lineWidth = sw;
-          ctx.setLineDash(!perfFlags.noDashed && dash ? dash : []);
+          ctx.setLineDash(allowDash && dash ? dash : []);
           ctx.stroke(item.path);
-          if (dash) ctx.setLineDash([]);
+          if (allowDash && dash) ctx.setLineDash([]);
         }
 
         // --- Lines (Rivers / Straits) ---
@@ -666,9 +673,9 @@ export function createMapView({
           ctx.globalAlpha = strokeAlpha * groupAlpha;
           ctx.strokeStyle = strokeStyle;
           ctx.lineWidth = sw;
-          ctx.setLineDash(!perfFlags.noDashed && dash ? dash : []);
+          ctx.setLineDash(allowDash && dash ? dash : []);
           ctx.stroke(item.path);
-          if (dash) ctx.setLineDash([]);
+          if (allowDash && dash) ctx.setLineDash([]);
         }
 
         // --- Point Markers (Volcanoes / Circles) ---
@@ -762,9 +769,9 @@ export function createMapView({
             ctx.beginPath();
             ctx.arc(0, 0, 10.5, 0, Math.PI * 2);
             ctx.fill();
-            ctx.setLineDash(!perfFlags.noDashed ? [2.2, 1.8] : []);
+            ctx.setLineDash(allowDash ? [2.2, 1.8] : []);
             ctx.stroke();
-            ctx.setLineDash([]);
+            if (allowDash) ctx.setLineDash([]);
           }
 
           if (extraScale !== 1) ctx.scale(extraScale, extraScale);
@@ -778,9 +785,9 @@ export function createMapView({
             ctx.globalAlpha = groupAlpha;
             ctx.strokeStyle = strokeStyle;
             ctx.lineWidth = sw;
-            ctx.setLineDash(!perfFlags.noDashed && dash ? dash : []);
+            ctx.setLineDash(allowDash && dash ? dash : []);
             ctx.stroke();
-            if (dash) ctx.setLineDash([]);
+            if (allowDash && dash) ctx.setLineDash([]);
 
             ctx.beginPath();
             ctx.arc(0, 0, 2.0, 0, Math.PI * 2);
@@ -798,9 +805,9 @@ export function createMapView({
             ctx.globalAlpha = groupAlpha;
             ctx.strokeStyle = strokeStyle;
             ctx.lineWidth = sw;
-            ctx.setLineDash(!perfFlags.noDashed && dash ? dash : []);
+            ctx.setLineDash(allowDash && dash ? dash : []);
             ctx.stroke();
-            if (dash) ctx.setLineDash([]);
+            if (allowDash && dash) ctx.setLineDash([]);
 
             ctx.beginPath();
             ctx.arc(0, 1.6, 1.5, 0, Math.PI * 2);
@@ -915,6 +922,7 @@ export function createMapView({
       clearTimeout(highResIdleTimer);
       highResIdleTimer = null;
       isInteracting = true;
+      canvas.classList.remove('is-hovering-feature');
       if (!viewportFit.ready) syncViewportFit(false);
       if (state.hoveredId !== null) {
         state.hoveredId = null;
@@ -970,14 +978,18 @@ export function createMapView({
     }
 
     const { w, h, fitScale, offX, offY } = nextFit;
+    const minX = Math.min(0, offX - 150 * fitScale);
+    const maxX = Math.max(w, offX + (MAP_WIDTH + 150) * fitScale);
+    const minY = Math.min(0, offY - 150 * fitScale);
+    const maxY = Math.max(h, offY + (MAP_HEIGHT + 150) * fitScale);
     zoom
       .extent([
         [0, 0],
         [w, h],
       ])
       .translateExtent([
-        [offX - 150 * fitScale, offY - 100 * fitScale],
-        [offX + (MAP_WIDTH + 150) * fitScale, offY + (MAP_HEIGHT + 150) * fitScale],
+        [minX, minY],
+        [maxX, maxY],
       ]);
 
     const activeTransition = pendingTransition;
@@ -1027,6 +1039,10 @@ export function createMapView({
   let dragMovedFar = false;
 
   canvas.addEventListener('pointerdown', (e) => {
+    if (e.isPrimary && activePointers.size <= 1) {
+      hadMultiTouch = false;
+      dragMovedFar = false;
+    }
     activePointers.add(e.pointerId);
     if (activePointers.size > 1) {
       hadMultiTouch = true;
@@ -1039,6 +1055,9 @@ export function createMapView({
   });
 
   canvas.addEventListener('pointermove', (e) => {
+    if (e.pointerType === 'mouse' && e.buttons === 0 && activePointers.size > 0) {
+      activePointers.clear();
+    }
     if (activePointers.has(e.pointerId)) {
       if (Math.hypot(e.clientX - downX, e.clientY - downY) > 6) {
         dragMovedFar = true;
@@ -1050,7 +1069,7 @@ export function createMapView({
     const rect = canvas.getBoundingClientRect();
     const hit = hitTest(e.clientX - rect.left, e.clientY - rect.top);
     const reverseActive = isQuizLikeMode(state) && isReverseMode(state);
-    canvas.style.cursor = hit && !reverseActive ? 'pointer' : 'grab';
+    canvas.classList.toggle('is-hovering-feature', Boolean(hit && !reverseActive));
 
     const hitId = hit ? hit.id : null;
     if (hitId !== state.hoveredId) {
@@ -1065,12 +1084,17 @@ export function createMapView({
   function releasePointer(e) {
     activePointers.delete(e.pointerId);
   }
-  canvas.addEventListener('pointerup', releasePointer);
-  canvas.addEventListener('pointercancel', releasePointer);
+  window.addEventListener('pointerup', releasePointer);
+  window.addEventListener('pointercancel', releasePointer);
+  window.addEventListener('blur', () => {
+    activePointers.clear();
+    hadMultiTouch = false;
+    dragMovedFar = false;
+  });
 
   canvas.addEventListener('pointerleave', () => {
     if (isCoarsePointer()) return;
-    canvas.style.cursor = 'grab';
+    canvas.classList.remove('is-hovering-feature');
     if (state.hoveredId !== null) {
       state.hoveredId = null;
       onFeatureHover(null, null, false);
@@ -1420,6 +1444,10 @@ export function createMapView({
       upgradeToHighResAtlas,
       setPerfFlags(next = {}) {
         Object.assign(perfFlags, next);
+        requestRender();
+      },
+      setInteracting(flag) {
+        isInteracting = Boolean(flag);
         requestRender();
       },
       setRawTransform(vx, vy, k) {

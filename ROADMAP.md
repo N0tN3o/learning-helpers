@@ -1,0 +1,89 @@
+# Roadmap & Architecture Plan
+
+## Product Vision
+
+Build a free-first (with optional paid additions later) **visual learning helper suite** available anytime on phones, tablets, and PCs.
+
+- **Subject Scope:** Start with **Geography** (Phase 0), then expand to other visually rich, self-contained subjects where interactive diagrams/maps genuinely aid memory without requiring a massive ambiguous knowledge base (e.g., anatomy, periodic table/chemistry, constellations/astronomy, music theory, cell biology, history timelines). Natural languages are intentionally out of scope due to high edge-case ambiguity.
+- **Parked Decisions (intentionally deferred):**
+  - Final suite name and branding
+  - Future migration off GitHub Pages to dedicated hosting (keeping the app a standard static Vite bundle ensures portability to Cloudflare Pages, Vercel, Netlify, or self-hosting)
+  - Open-source vs. closed/source-available licensing (no license committed yet)
+
+---
+
+## Target Hardware & Performance Budget
+
+- **Device Floor:** Phones, tablets, and PCs down to **Samsung Galaxy A54** class (mid-range mobile hardware).
+- **Frame Rate Floor:** Never drop below **30 FPS** during interactive pan/zoom (targeting smooth **60 FPS** on mobile and 60–144 FPS on desktop).
+- **Perceived Load & LOD:** Usable well under **25 seconds** even on slower mobile connections, masked with clear loading feedback and **progressive Level of Detail (LOD)**:
+  - Render immediately with lightweight `110m` coastlines (`countries-110m.json`), then lazily upgrade to `50m` (`countries-50m.json`) on idle (desktop) or at zoom `>= 2.2` (mobile).
+  - During active pan/zoom gestures on Canvas 2D: skip `setLineDash` calls, use `110m` coastlines at overview zoom (`k < 3.0`), and cap coarse-pointer canvas DPR at `2`—restoring crisp `50m` + dashes immediately on settle.
+  - WebGL / OpenGL or richer graphics engines are not permanently ruled out; they are deferred for Phase 0 while Canvas 2D meets all quality and FPS targets cleanly.
+
+---
+
+## Phase 0 — Geography Blind Map (Current)
+
+**Goal:** Ship a fast, polished, mobile-ready geography blind map foundation on `main` (GitHub Pages).
+
+- [x] Multi-pack geography architecture (`world-landforms-101`, `world-hydrography-20`)
+- [x] Study, Practice, and Exam modes with difficulty tiers, spaced repetition, weak-spot practice, reverse modes, custom checklists, and URL deck sharing
+- [x] Accessible dark/light themes, colorblind-safe palette, SVG icon sprite, mobile drawer/popovers, and offline service worker
+- [x] **Canvas 2D map renderer** with `Path2D` caching, frustum culling, custom hit-testing, gesture LOD, adaptive mobile DPR, and lazy-loaded `?perf=1` profiler
+- [ ] Real-device verification (PC + Android/iOS phone) on `dev`
+- [ ] Merge `dev` -> `main` for Phase 0 release on GitHub Pages
+
+---
+
+## Planned Suite Navigation & Information Architecture
+
+To support multiple subjects, topic lists, and exam-oriented curricula (such as the **Hungarian Érettségi** geography curriculum currently represented in `world-landforms-101`) without rewriting Phase 0, the future shell will organize the app into three levels:
+
+### 1. Suite Landing Page (`#/` or `/`)
+- **Continue Where You Left Off:** Quick resume card reading recent active pack/track progress from `localStorage`.
+- **Subject Picker:** Visual cards for each available subject (e.g., *Földrajz / Geography*, followed by future subjects), showing pack counts, progress summary, and free/plus badges where relevant.
+
+### 2. Subject Hub (`#/<subjectId>`, e.g., `#/geography`)
+Organized around two clear entry paths plus personal decks:
+- **Topics / Packs:** Standalone visual packs (e.g., *A szárazföldek felszínformái*, *Vízrajz*, future *Európa*, *Magyarország*, *Országok és fővárosok*).
+- **Exam Tracks / Curricula:** Goal-driven study tracks (e.g., *Magyar Érettségi — Földrajz (Közép / Emelt)*) that bundle curated packs or filtered feature subsets alongside exam presets, grading scales, and progress tracking across the whole syllabus.
+- **Custom Decks:** User-saved and URL-shared decks scoped to the subject.
+
+### 3. Interactive Workspace (`#/<subjectId>/<packId>` or `#/track/<trackId>`)
+- Reuses the current Study / Practice / Exam workspace directly.
+- Adds a lightweight top-left breadcrumb / back link to return to the Subject Hub or Suite Landing Page (preserving active round persistence and shareable `#deck=` URLs).
+
+### Non-Breaking Data Model Evolution
+
+Current packs in `src/data/packs/*.js` already include `id` and `subject: 'geography'`. Future phases can layer suite metadata cleanly without breaking existing packs or stored progress:
+
+1. **Optional pack metadata extensions:**
+   - `topic`: topic group slug (e.g., `'landforms'`, `'hydrography'`)
+   - `renderer`: visual engine key (default `'geo-map-canvas'`; future `'diagram-canvas'`, `'grid-interactive'`, etc.)
+   - `examTracks`: array of track IDs this pack contributes to (e.g., `['hu-erettsegi-geo-kozep']`)
+   - `tier`: `'free' | 'plus'`
+   - `tags`: searchable keywords / curriculum tags
+2. **New registries (when Phase 1/2 begins):**
+   - `src/data/subjectRegistry.js`: subject metadata, icons, available renderers, and default hub layout.
+   - `src/data/examTracks.js`: exam track definitions composing one or more packs (or feature ID subsets) plus default exam difficulty/timer rules—avoiding geometry duplication.
+3. **Engine boundaries to preserve:**
+   - Keep `src/quiz/` (`quizEngine`, `spacedRepetition`, `difficulty`, `answerMatcher`), `src/state/`, `src/deck/`, and `src/i18n/` **subject- and renderer-agnostic** so every future visual subject plugs into the same quiz, spaced-repetition, deck-sharing, and exam engine.
+
+---
+
+## Phase 1 — Geography Expansion & Quality Hardening
+
+- Expand geography content (fuller hydrography, Europe / Hungary regional packs, countries & capitals).
+- Define the first official Exam Track metadata (*Magyar Érettségi — Földrajz*) and validate multi-pack progress tracking.
+- Add automated unit tests (e.g., `vitest`) covering `quizEngine`, `answerMatcher`, `spacedRepetition`, `deckService`, and pack geometry/coordinate validation.
+- Verify performance budgets (`>= 30 FPS`, fast cold load) on Galaxy A54-class mobile hardware.
+
+---
+
+## Phase 2+ — Multi-Subject Suite & Platform
+
+- Build the Suite Landing Page, Subject Hub, and lightweight client-side routing (`#/` -> `#/<subject>` -> workspace).
+- Ship the second visual learning module using the shared quiz/SRS/deck engine.
+- Finalize suite branding, custom domain, migration off GitHub Pages, and licensing model.
+- Add optional accounts, cross-device progress sync, and paid expansion packs once the suite has multiple subjects.

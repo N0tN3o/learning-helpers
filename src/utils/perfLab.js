@@ -1,5 +1,3 @@
-import { getCategoryColors } from './palette.js';
-
 const STYLE_ID = 'perf-lab-style';
 const PANEL_ID = 'perf-lab-panel';
 
@@ -8,17 +6,6 @@ function injectStyles() {
   const style = document.createElement('style');
   style.id = STYLE_ID;
   style.textContent = `
-    #map-svg.perf-no-dash path,
-    #map-svg.perf-no-dash circle {
-      stroke-dasharray: none !important;
-    }
-    #map-svg.perf-no-bg-lines #layer-borders,
-    #map-svg.perf-no-bg-lines #layer-graticule {
-      display: none !important;
-    }
-    #map-svg.perf-no-features #layer-features {
-      display: none !important;
-    }
     .perf-lab {
       position: fixed;
       left: 0.5rem;
@@ -254,53 +241,13 @@ function runRafSweep(durationMs, onStep) {
   });
 }
 
-function buildCanvasCache({ state, geoCtx }) {
-  const land50 = geoCtx.getLand('50m') || geoCtx.getLand('110m');
-  const borders50 = geoCtx.getBorders('50m') || geoCtx.getBorders('110m');
-  const landPath = land50 ? new Path2D(geoCtx.geoPath(land50) || '') : null;
-  const bordersPath = borders50 ? new Path2D(geoCtx.geoPath(borders50) || '') : null;
-
-  const opts = { colorblindMode: state.colorblindMode, theme: state.theme };
-  const polygons = [];
-  const lines = [];
-  const points = [];
-
-  for (const f of state.features) {
-    const colors = getCategoryColors(state.pack, f.cat, f.subcat, opts);
-    if (f.type === 'polygon') {
-      const d = geoCtx.polygonLine(f.coords.map((c) => geoCtx.projection(c)));
-      if (d) {
-        polygons.push({
-          path: new Path2D(d),
-          fill: colors.color,
-          stroke: colors.stroke,
-        });
-      }
-    } else if (f.type === 'line') {
-      const d = geoCtx.openLine(f.coords.map((c) => geoCtx.projection(c)));
-      if (d) {
-        lines.push({
-          path: new Path2D(d),
-          stroke: colors.color,
-        });
-      }
-    } else if (f.type === 'point') {
-      const [px, py] = geoCtx.projection(f.coords);
-      points.push({ px, py, fill: colors.color });
-    }
-  }
-
-  return { landPath, bordersPath, polygons, lines, points };
-}
-
 export function mountPerfLab({ dom, state, mapView }) {
   if (document.getElementById(PANEL_ID)) return;
   injectStyles();
 
   const hooks = mapView.getPerfHooks();
-  const isCanvasRenderer = hooks.renderer === 'canvas-2d';
-  const svgNode = dom.svg.node();
-  const mapStage = svgNode?.closest('.map-stage') || svgNode?.parentElement;
+  const canvasNode = dom?.canvas || document.getElementById('map-canvas');
+  if (!canvasNode) return;
 
   const panel = document.createElement('section');
   panel.id = PANEL_ID;
@@ -322,7 +269,7 @@ export function mountPerfLab({ dom, state, mapView }) {
         <label class="perf-toggle"><input id="perf-110m" type="checkbox" /> Force 110m</label>
         <label class="perf-toggle"><input id="perf-no-feats" type="checkbox" /> Hide features</label>
       </div>
-      <div id="perf-status" class="perf-status">Ready. Tap Run Bench (~9s) for a full A/B report.</div>
+      <div id="perf-status" class="perf-status">Ready. Tap Run Bench (~7s) for a Canvas 2D report.</div>
       <div id="perf-summary" class="perf-summary is-hidden"></div>
       <textarea id="perf-json" class="perf-textarea is-hidden" readonly spellcheck="false"></textarea>
       <div id="perf-export-row" class="perf-export-row is-hidden">
@@ -351,67 +298,28 @@ export function mountPerfLab({ dom, state, mapView }) {
   let isBenchmarking = false;
   let lastReportJson = '';
 
-  function applyNoHatch(enabled) {
-    if (isCanvasRenderer && typeof hooks.setPerfFlags === 'function') {
-      hooks.setPerfFlags({ noHatch: enabled });
-      return;
-    }
-    if (!svgNode) return;
-    if (enabled) {
-      svgNode.querySelectorAll('.feature-region').forEach((el) => {
-        const fill = el.getAttribute('fill') || '';
-        if (fill.startsWith('url(#hatch-')) {
-          el.setAttribute('fill', '#8b6bb1');
-        }
-      });
-    } else {
-      mapView.updateFeatureVisuals();
-    }
-  }
-
   function clearManualOverrides() {
     chkNoHatch.checked = false;
     chkNoDash.checked = false;
     chkNoBg.checked = false;
     chk110m.checked = false;
     chkNoFeats.checked = false;
-    if (isCanvasRenderer && typeof hooks.setPerfFlags === 'function') {
-      hooks.setPerfFlags({
-        noHatch: false,
-        noDashed: false,
-        noBgLines: false,
-        noFeatures: false,
-      });
-    }
-    if (svgNode) {
-      svgNode.classList.remove('perf-no-dash', 'perf-no-bg-lines', 'perf-no-features');
-    }
+    hooks.setPerfFlags({
+      noHatch: false,
+      noDashed: false,
+      noBgLines: false,
+      noFeatures: false,
+      forceAtlasRes: false,
+    });
+    hooks.setInteracting(false);
     mapView.updateFeatureVisuals();
   }
 
-  chkNoHatch.addEventListener('change', () => applyNoHatch(chkNoHatch.checked));
-  chkNoDash.addEventListener('change', () => {
-    if (isCanvasRenderer && typeof hooks.setPerfFlags === 'function') {
-      hooks.setPerfFlags({ noDashed: chkNoDash.checked });
-    } else if (svgNode) {
-      svgNode.classList.toggle('perf-no-dash', chkNoDash.checked);
-    }
-  });
-  chkNoBg.addEventListener('change', () => {
-    if (isCanvasRenderer && typeof hooks.setPerfFlags === 'function') {
-      hooks.setPerfFlags({ noBgLines: chkNoBg.checked });
-    } else if (svgNode) {
-      svgNode.classList.toggle('perf-no-bg-lines', chkNoBg.checked);
-    }
-  });
+  chkNoHatch.addEventListener('change', () => hooks.setPerfFlags({ noHatch: chkNoHatch.checked }));
+  chkNoDash.addEventListener('change', () => hooks.setPerfFlags({ noDashed: chkNoDash.checked }));
+  chkNoBg.addEventListener('change', () => hooks.setPerfFlags({ noBgLines: chkNoBg.checked }));
   chk110m.addEventListener('change', () => hooks.setAtlasRes(chk110m.checked ? '110m' : '50m'));
-  chkNoFeats.addEventListener('change', () => {
-    if (isCanvasRenderer && typeof hooks.setPerfFlags === 'function') {
-      hooks.setPerfFlags({ noFeatures: chkNoFeats.checked });
-    } else if (svgNode) {
-      svgNode.classList.toggle('perf-no-features', chkNoFeats.checked);
-    }
-  });
+  chkNoFeats.addEventListener('change', () => hooks.setPerfFlags({ noFeatures: chkNoFeats.checked }));
 
   btnCollapse.addEventListener('click', () => {
     const collapsed = panel.classList.toggle('is-collapsed');
@@ -442,97 +350,6 @@ export function mountPerfLab({ dom, state, mapView }) {
   }
   requestAnimationFrame(liveTick);
 
-  async function runCanvasCase(geoCtx) {
-    const canvas = document.createElement('canvas');
-    const rect = mapStage.getBoundingClientRect();
-    const dpr = Math.min(3, window.devicePixelRatio || 1);
-    canvas.width = Math.max(1, Math.round(rect.width * dpr));
-    canvas.height = Math.max(1, Math.round(rect.height * dpr));
-    canvas.style.cssText =
-      'position:absolute;inset:0;width:100%;height:100%;z-index:5;pointer-events:none;display:block;';
-    mapStage.appendChild(canvas);
-
-    const ctx = canvas.getContext('2d', { alpha: false });
-    const cache = buildCanvasCache({ state, geoCtx });
-    const cs = getComputedStyle(document.documentElement);
-    const oceanColor = cs.getPropertyValue('--ocean-bg').trim() || '#d4e4f4';
-    const landColor = cs.getPropertyValue('--land-fill').trim() || '#f8f6f0';
-    const coastColor = cs.getPropertyValue('--coast-stroke').trim() || '#64748b';
-    const borderColor = cs.getPropertyValue('--country-stroke').trim() || '#94a3b8';
-
-    // Match SVG preserveAspectRatio="xMidYMid meet"
-    const fitScale = Math.min(rect.width / geoCtx.width, rect.height / geoCtx.height);
-    const offX = (rect.width - geoCtx.width * fitScale) / 2;
-    const offY = (rect.height - geoCtx.height * fitScale) / 2;
-
-    const prevVis = svgNode.style.visibility;
-    svgNode.style.visibility = 'hidden';
-
-    try {
-      return await runRafSweep(900, (p) => {
-        const { tx, ty, k } = computeSweepPose(p, geoCtx.width, geoCtx.height);
-
-        ctx.setTransform(1, 0, 0, 1, 0, 0);
-        ctx.fillStyle = oceanColor;
-        ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-        const s = fitScale * dpr * k;
-        const ox = (offX + tx * fitScale) * dpr;
-        const oy = (offY + ty * fitScale) * dpr;
-        ctx.setTransform(s, 0, 0, s, ox, oy);
-
-        if (cache.landPath) {
-          ctx.fillStyle = landColor;
-          ctx.fill(cache.landPath);
-          ctx.strokeStyle = coastColor;
-          ctx.lineWidth = Math.max(0.06, 0.65 / k);
-          ctx.stroke(cache.landPath);
-        }
-        if (cache.bordersPath) {
-          ctx.strokeStyle = borderColor;
-          ctx.lineWidth = Math.max(0.05, 0.48 / k);
-          ctx.stroke(cache.bordersPath);
-        }
-
-        ctx.lineWidth = Math.max(0.45, 1.25 / Math.pow(k, 0.65));
-        for (let i = 0; i < cache.polygons.length; i++) {
-          const poly = cache.polygons[i];
-          ctx.globalAlpha = state.baseOpacity;
-          ctx.fillStyle = poly.fill;
-          ctx.fill(poly.path);
-          ctx.globalAlpha = 0.7;
-          ctx.strokeStyle = poly.stroke;
-          ctx.stroke(poly.path);
-        }
-
-        ctx.globalAlpha = 0.9;
-        ctx.lineWidth = Math.max(0.75, 2.6 / Math.pow(k, 0.68));
-        for (let i = 0; i < cache.lines.length; i++) {
-          const ln = cache.lines[i];
-          ctx.strokeStyle = ln.stroke;
-          ctx.stroke(ln.path);
-        }
-
-        const r = 6 / Math.pow(k, 0.72);
-        ctx.globalAlpha = 0.95;
-        ctx.strokeStyle = '#ffffff';
-        ctx.lineWidth = 1.5 / Math.pow(k, 0.72);
-        for (let i = 0; i < cache.points.length; i++) {
-          const pt = cache.points[i];
-          ctx.beginPath();
-          ctx.arc(pt.px, pt.py, r, 0, Math.PI * 2);
-          ctx.fillStyle = pt.fill;
-          ctx.fill();
-          ctx.stroke();
-        }
-        ctx.globalAlpha = 1;
-      });
-    } finally {
-      svgNode.style.visibility = prevVis;
-      canvas.remove();
-    }
-  }
-
   async function runBenchmark() {
     if (isBenchmarking) return;
     isBenchmarking = true;
@@ -557,129 +374,69 @@ export function mountPerfLab({ dom, state, mapView }) {
       clearManualOverrides();
       hooks.syncZoomEnd();
 
+      // 0. Live gesture path (50m loaded, isInteracting=true -> gesture LOD + no-dash)
+      elStatus.textContent = 'Loading 50m atlas...';
+      await hooks.setAtlasRes('50m');
+      hooks.setInteracting(true);
+      await step('00_live_gesture', '0/6 Live gesture (LOD + no-dash)', () =>
+        runRafSweep(900, (p) => {
+          const { tx, ty, k } = computeSweepPose(p, geoCtx.width, geoCtx.height);
+          hooks.setRawTransform(tx, ty, k);
+        })
+      );
+      hooks.setInteracting(false);
+      hooks.syncZoomEnd();
+
       // 1. Idle baseline
       await step('01_idle', '1/6 idle baseline', () => runRafSweep(600, null));
 
-      if (isCanvasRenderer) {
-        // 2. Live Canvas 2D 110m zoom+pan
-        await hooks.setAtlasRes('110m');
-        await step('02_canvas_110m', '2/6 Canvas 110m zoom+pan', () =>
-          runRafSweep(900, (p) => {
-            const { tx, ty, k } = computeSweepPose(p, geoCtx.width, geoCtx.height);
-            hooks.setRawTransform(tx, ty, k);
-          })
-        );
+      // 2. Canvas 2D 110m zoom+pan
+      await hooks.setAtlasRes('110m');
+      await step('02_canvas_110m', '2/6 Canvas 110m zoom+pan', () =>
+        runRafSweep(900, (p) => {
+          const { tx, ty, k } = computeSweepPose(p, geoCtx.width, geoCtx.height);
+          hooks.setRawTransform(tx, ty, k);
+        })
+      );
 
-        // 3. Live Canvas 2D 50m zoom+pan (full hatch + 101 curved features)
-        elStatus.textContent = 'Loading 50m atlas...';
-        await hooks.setAtlasRes('50m');
-        await step('03_canvas_50m', '3/6 Canvas 50m zoom+pan', () =>
-          runRafSweep(900, (p) => {
-            const { tx, ty, k } = computeSweepPose(p, geoCtx.width, geoCtx.height);
-            hooks.setRawTransform(tx, ty, k);
-          })
-        );
+      // 3. Raw worst-case Canvas 2D 50m zoom+pan (isInteracting=false, full hatch + dashes + 101 features)
+      await hooks.setAtlasRes('50m');
+      await step('03_canvas_50m', '3/6 Canvas 50m raw worst-case', () =>
+        runRafSweep(900, (p) => {
+          const { tx, ty, k } = computeSweepPose(p, geoCtx.width, geoCtx.height);
+          hooks.setRawTransform(tx, ty, k);
+        })
+      );
 
-        // 4. Canvas 2D 50m without hatch pattern
-        hooks.setPerfFlags({ noHatch: true });
-        await step('04_canvas_50m_no_hatch', '4/6 Canvas 50m (no hatch)', () =>
-          runRafSweep(900, (p) => {
-            const { tx, ty, k } = computeSweepPose(p, geoCtx.width, geoCtx.height);
-            hooks.setRawTransform(tx, ty, k);
-          })
-        );
-        hooks.setPerfFlags({ noHatch: false });
+      // 4. Canvas 2D 50m without hatch pattern
+      hooks.setPerfFlags({ noHatch: true });
+      await step('04_canvas_50m_no_hatch', '4/6 Canvas 50m (no hatch)', () =>
+        runRafSweep(900, (p) => {
+          const { tx, ty, k } = computeSweepPose(p, geoCtx.width, geoCtx.height);
+          hooks.setRawTransform(tx, ty, k);
+        })
+      );
+      hooks.setPerfFlags({ noHatch: false });
 
-        // 5. Canvas 2D 50m without dashed strokes
-        hooks.setPerfFlags({ noDashed: true });
-        await step('05_canvas_50m_no_dashed', '5/6 Canvas 50m (no dashed)', () =>
-          runRafSweep(900, (p) => {
-            const { tx, ty, k } = computeSweepPose(p, geoCtx.width, geoCtx.height);
-            hooks.setRawTransform(tx, ty, k);
-          })
-        );
-        hooks.setPerfFlags({ noDashed: false });
+      // 5. Canvas 2D 50m without dashed strokes
+      hooks.setPerfFlags({ noDashed: true });
+      await step('05_canvas_50m_no_dashed', '5/6 Canvas 50m (no dashed)', () =>
+        runRafSweep(900, (p) => {
+          const { tx, ty, k } = computeSweepPose(p, geoCtx.width, geoCtx.height);
+          hooks.setRawTransform(tx, ty, k);
+        })
+      );
+      hooks.setPerfFlags({ noDashed: false });
 
-        // 6. Canvas 2D 50m basemap only
-        hooks.setPerfFlags({ noFeatures: true });
-        await step('06_canvas_50m_no_features', '6/6 Canvas 50m (basemap only)', () =>
-          runRafSweep(900, (p) => {
-            const { tx, ty, k } = computeSweepPose(p, geoCtx.width, geoCtx.height);
-            hooks.setRawTransform(tx, ty, k);
-          })
-        );
-        hooks.setPerfFlags({ noFeatures: false });
-      } else {
-        // 2. SVG 110m zoom+pan
-        await hooks.setAtlasRes('110m');
-        svgNode.classList.add('is-interacting');
-        await step('02_svg_110m', '2/8 SVG 110m zoom+pan', () =>
-          runRafSweep(900, (p) => {
-            const { tx, ty, k } = computeSweepPose(p, geoCtx.width, geoCtx.height);
-            hooks.setRawTransform(tx, ty, k);
-          })
-        );
-
-        // 3. SVG 50m zoom+pan
-        elStatus.textContent = 'Loading 50m atlas...';
-        await hooks.setAtlasRes('50m');
-        await step('03_svg_50m', '3/8 SVG 50m zoom+pan', () =>
-          runRafSweep(900, (p) => {
-            const { tx, ty, k } = computeSweepPose(p, geoCtx.width, geoCtx.height);
-            hooks.setRawTransform(tx, ty, k);
-          })
-        );
-
-        // 4. SVG 50m without hatch pattern
-        applyNoHatch(true);
-        await step('04_svg_50m_no_hatch', '4/8 SVG 50m (no hatch)', () =>
-          runRafSweep(900, (p) => {
-            const { tx, ty, k } = computeSweepPose(p, geoCtx.width, geoCtx.height);
-            hooks.setRawTransform(tx, ty, k);
-          })
-        );
-        applyNoHatch(false);
-
-        // 5. SVG 50m without dashed strokes
-        svgNode.classList.add('perf-no-dash');
-        await step('05_svg_50m_no_dashed', '5/8 SVG 50m (no dashed)', () =>
-          runRafSweep(900, (p) => {
-            const { tx, ty, k } = computeSweepPose(p, geoCtx.width, geoCtx.height);
-            hooks.setRawTransform(tx, ty, k);
-          })
-        );
-        svgNode.classList.remove('perf-no-dash');
-
-        // 6. SVG 50m without landform features (basemap only)
-        svgNode.classList.add('perf-no-features');
-        await step('06_svg_50m_no_features', '6/8 SVG 50m (basemap only)', () =>
-          runRafSweep(900, (p) => {
-            const { tx, ty, k } = computeSweepPose(p, geoCtx.width, geoCtx.height);
-            hooks.setRawTransform(tx, ty, k);
-          })
-        );
-        svgNode.classList.remove('perf-no-features');
-
-        // 7. CSS GPU transform on SVG (no SVG <g> transform mutation)
-        hooks.setRawTransform(0, 0, 1);
-        svgNode.style.transformOrigin = '50% 50%';
-        svgNode.style.willChange = 'transform';
-        await step('07_css_transform_50m', '7/8 CSS GPU transform', () =>
-          runRafSweep(900, (p) => {
-            const k = p < 0.5 ? 1 + 3.8 * (p / 0.5) : 4.8;
-            const a = p < 0.5 ? 0 : ((p - 0.5) / 0.5) * Math.PI * 2;
-            const dx = Math.sin(a) * 60;
-            const dy = (1 - Math.cos(a)) * 30;
-            svgNode.style.transform = `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0) scale(${k.toFixed(3)})`;
-          })
-        );
-        svgNode.style.transform = '';
-        svgNode.style.transformOrigin = '';
-        svgNode.style.willChange = '';
-
-        // 8. Canvas 2D full-DPR 50m + 101 curved features
-        await step('08_canvas_2d_50m', '8/8 Canvas 2D (50m + 101)', () => runCanvasCase(geoCtx));
-      }
+      // 6. Canvas 2D 50m basemap only
+      hooks.setPerfFlags({ noFeatures: true });
+      await step('06_canvas_50m_no_features', '6/6 Canvas 50m (basemap only)', () =>
+        runRafSweep(900, (p) => {
+          const { tx, ty, k } = computeSweepPose(p, geoCtx.width, geoCtx.height);
+          hooks.setRawTransform(tx, ty, k);
+        })
+      );
+      hooks.setPerfFlags({ noFeatures: false });
 
       const report = {
         timestamp: new Date().toISOString(),
@@ -692,7 +449,7 @@ export function mountPerfLab({ dom, state, mapView }) {
           memoryGB: navigator.deviceMemory || null,
         },
         app: {
-          renderer: hooks.renderer || 'svg',
+          renderer: hooks.renderer || 'canvas-2d',
           pack: state.pack.id,
           mode: state.mode,
           questionType: state.questionType,
@@ -719,20 +476,14 @@ export function mountPerfLab({ dom, state, mapView }) {
     } catch (err) {
       elStatus.textContent = `Benchmark error: ${err?.message || err}`;
     } finally {
-      if (isCanvasRenderer && typeof hooks.setPerfFlags === 'function') {
-        hooks.setPerfFlags({
-          noHatch: false,
-          noDashed: false,
-          noBgLines: false,
-          noFeatures: false,
-        });
-      }
-      if (svgNode) {
-        svgNode.classList.remove('is-interacting', 'perf-no-dash', 'perf-no-bg-lines', 'perf-no-features');
-        svgNode.style.transform = '';
-        svgNode.style.transformOrigin = '';
-        svgNode.style.willChange = '';
-      }
+      hooks.setInteracting(false);
+      hooks.setPerfFlags({
+        noHatch: false,
+        noDashed: false,
+        noBgLines: false,
+        noFeatures: false,
+        forceAtlasRes: false,
+      });
       await hooks.setAtlasRes(prevAtlas);
       hooks.syncZoomEnd();
       mapView.updateFeatureVisuals();
