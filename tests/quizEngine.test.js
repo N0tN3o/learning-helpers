@@ -1,0 +1,370 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createQuizEngine } from '../src/quiz/quizEngine.js';
+import { PRACTICE_PRESETS } from '../src/quiz/difficulty.js';
+import { createState } from '../src/state/store.js';
+
+const FIXTURE_PACK = {
+  id: 'fixture-pack',
+  subject: 'geography',
+  title: 'Fixture Pack',
+  categoryOrder: ['vulkan', 'rog', 'siksag', 'folyo'],
+  layerOrder: ['siksag', 'rog', 'folyo', 'vulkan'],
+  categories: {
+    vulkan: { id: 'vulkan', label: 'Vulkánok', geometry: 'point' },
+    rog: { id: 'rog', label: 'Röghegységek', geometry: 'polygon' },
+    siksag: { id: 'siksag', label: 'Síkságok', geometry: 'polygon' },
+    folyo: { id: 'folyo', label: 'Folyók', geometry: 'line' },
+  },
+  subcategories: {},
+  continents: ['Európa', 'Ázsia', 'Ausztrália és Óceánia'],
+  regionViews: [{ id: 'world', label: 'Világ', lon: 0, lat: 0, scale: 1 }],
+  features: [
+    {
+      id: 'f-etna',
+      name: 'Etna',
+      cat: 'vulkan',
+      type: 'point',
+      continent: 'Európa',
+      note: 'Szicília',
+      coords: [15.0, 37.75],
+    },
+    {
+      id: 'f-kinai-alfold',
+      name: 'Kínai-alföld',
+      cat: 'siksag',
+      type: 'polygon',
+      continent: 'Ázsia',
+      note: 'Kelet-Kína',
+      coords: [
+        [114, 32],
+        [120, 32],
+        [120, 38],
+        [114, 38],
+      ],
+    },
+    {
+      id: 'f-kinai-osfold',
+      name: 'Kínai-ősföld',
+      cat: 'rog',
+      type: 'polygon',
+      continent: 'Ázsia',
+      note: 'Ősmasszívum',
+      coords: [
+        [108, 34],
+        [113, 34],
+        [113, 39],
+        [108, 39],
+      ],
+    },
+    {
+      id: 'f-nv-del',
+      name: 'Nagy-Vízválasztó-hg. (déli része)',
+      cat: 'rog',
+      type: 'polygon',
+      continent: 'Ausztrália és Óceánia',
+      note: 'Kelet-Ausztrália',
+      coords: [
+        [146, -37],
+        [150, -37],
+        [150, -30],
+        [146, -30],
+      ],
+    },
+    {
+      id: 'f-duna',
+      name: 'Duna',
+      cat: 'folyo',
+      type: 'line',
+      continent: 'Európa',
+      note: 'Európa folyója',
+      coords: [
+        [8.2, 48.0],
+        [19.0, 47.5],
+        [29.6, 45.2],
+      ],
+    },
+  ],
+};
+
+function createMocks() {
+  return {
+    mapView: {
+      updateFeatureVisuals: vi.fn(),
+      zoomToFeature: vi.fn(),
+      flashWrongElement: vi.fn(),
+    },
+    hud: {
+      renderLegend: vi.fn(),
+      updateHUD: vi.fn(),
+      updateTimerDisplay: vi.fn(),
+      showToast: vi.fn(),
+      showStudyDetail: vi.fn(),
+      showSummaryModal: vi.fn(),
+      hideSummaryModal: vi.fn(),
+      getCategoryLabel: vi.fn((f) => f.cat),
+    },
+    sidebar: {
+      setExamLocked: vi.fn(),
+      closeMobileSidebar: vi.fn(),
+      updateStudyList: vi.fn(),
+      renderDifficultyControls: vi.fn(),
+      syncStudySelection: vi.fn(),
+    },
+    onStateChange: vi.fn(),
+  };
+}
+
+describe('quizEngine', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it('runs Practice Find flow: auto-hint after 2 wrongs, first-try tracking, and round completion', () => {
+    const state = createState(FIXTURE_PACK, {
+      mode: 'practice',
+      questionType: 'find',
+      practiceRules: PRACTICE_PRESETS.easy,
+      soundEnabled: false,
+    });
+    const mocks = createMocks();
+    const engine = createQuizEngine({ state, ...mocks });
+
+    const twoItems = [state.features[0], state.features[1]];
+    engine.startNewRound(twoItems);
+    expect(state.roundPool).toHaveLength(2);
+    expect(state.currentTarget).not.toBeNull();
+
+    // First item: click wrong twice -> triggers auto-hint, then click right -> NOT first-try
+    const first = state.currentTarget;
+    const wrongFeat = state.features.find((f) => f.id !== first.id);
+
+    engine.handleFeatureClick(wrongFeat);
+    expect(state.wrongForCurrent).toBe(1);
+    expect(state.hintActive).toBe(false);
+    expect(mocks.mapView.flashWrongElement).toHaveBeenCalledWith(wrongFeat);
+
+    engine.handleFeatureClick(wrongFeat);
+    expect(state.wrongForCurrent).toBe(2);
+    expect(state.hintActive).toBe(true);
+    expect(state.missedIds.has(first.id)).toBe(true);
+
+    engine.handleFeatureClick(first);
+    expect(state.foundIds.has(first.id)).toBe(true);
+    expect(state.firstTryIds.has(first.id)).toBe(false);
+    expect(state.isAdvancing).toBe(true);
+
+    vi.advanceTimersByTime(600);
+    expect(state.isAdvancing).toBe(false);
+
+    // Second item: clean first-try click -> completes round & shows summary
+    const second = state.currentTarget;
+    expect(second.id).not.toBe(first.id);
+    engine.handleFeatureClick(second);
+    expect(state.foundIds.has(second.id)).toBe(true);
+    expect(state.firstTryIds.has(second.id)).toBe(true);
+    expect(state.lifetime.completedRounds).toBe(1);
+
+    vi.advanceTimersByTime(600);
+    expect(mocks.hud.showSummaryModal).toHaveBeenCalledTimes(1);
+  });
+
+  it('handles skip, revisit, skipped-review gate, give-up, and finishRemainingSkipped without double-counting misses', () => {
+    const state = createState(FIXTURE_PACK, {
+      mode: 'practice',
+      questionType: 'find',
+      soundEnabled: false,
+    });
+    const mocks = createMocks();
+    const engine = createQuizEngine({ state, ...mocks });
+
+    engine.startNewRound(state.features.slice(0, 3));
+    const item1 = state.currentTarget;
+
+    // Skip item 1 -> goes to skippedQueue, miss recorded once
+    expect(engine.skipCurrentItem()).toBe(true);
+    expect(state.skippedQueue.map((f) => f.id)).toEqual([item1.id]);
+    expect(state.itemStats[item1.id].missed).toBe(1);
+
+    // Revisit item 1 immediately -> becomes currentTarget, previous target goes back to front of queue
+    const item2 = state.currentTarget;
+    expect(engine.revisitSkippedItem(item1.id)).toBe(true);
+    expect(state.currentTarget.id).toBe(item1.id);
+    expect(state.queue[0].id).toBe(item2.id);
+
+    // Skip item 1 again -> miss must NOT double count
+    expect(engine.skipCurrentItem()).toBe(true);
+    expect(state.itemStats[item1.id].missed).toBe(1);
+
+    // Solve item 2 and item 3 -> main queue empties -> enters skippedReviewGate
+    const t2 = state.currentTarget;
+    engine.handleFeatureClick(t2);
+    vi.advanceTimersByTime(600);
+
+    const t3 = state.currentTarget;
+    engine.handleFeatureClick(t3);
+    vi.advanceTimersByTime(600);
+
+    expect(state.skippedReviewGate).toBe(true);
+    expect(state.currentTarget).toBeNull();
+    expect(state.skippedQueue.map((f) => f.id)).toEqual([item1.id]);
+
+    // Start skipped review -> item1 becomes active again, then give up finishes the round
+    expect(engine.startSkippedReview()).toBe(true);
+    expect(state.skippedReviewGate).toBe(false);
+    expect(state.currentTarget.id).toBe(item1.id);
+
+    expect(engine.giveUpCurrentItem()).toBe(true);
+    expect(state.skippedIds.has(item1.id)).toBe(true);
+    expect(state.itemStats[item1.id].missed).toBe(1);
+    expect(state.lifetime.completedRounds).toBe(1);
+    expect(mocks.hud.showSummaryModal).toHaveBeenCalledTimes(1);
+
+    // Also verify finishRemainingSkipped directly from skippedReviewGate
+    engine.startNewRound(state.features.slice(0, 2));
+    const s1 = state.currentTarget;
+    engine.skipCurrentItem();
+    const s2 = state.currentTarget;
+    engine.handleFeatureClick(s2);
+    vi.advanceTimersByTime(600);
+    expect(state.skippedReviewGate).toBe(true);
+    expect(engine.finishRemainingSkipped()).toBe(true);
+    expect(state.skippedIds.has(s1.id)).toBe(true);
+    expect(state.lifetime.completedRounds).toBe(2);
+  });
+
+  it('supports 2-step spellcheck in hard reverse-written mode', () => {
+    const state = createState(FIXTURE_PACK, {
+      mode: 'practice',
+      questionType: 'identify-type',
+      practiceRules: PRACTICE_PRESETS.hard,
+      soundEnabled: false,
+    });
+    const mocks = createMocks();
+    const engine = createQuizEngine({ state, ...mocks });
+
+    const kinaiOsfold = state.features.find((f) => f.id === 'f-kinai-osfold');
+    engine.startNewRound([kinaiOsfold]);
+
+    // First submit with minor typo -> corrected without punishing totalClicks
+    const res1 = engine.submitReverseTyped('Kínai-ősfld');
+    expect(res1).toEqual({ status: 'corrected', correctedName: 'Kínai-ősföld' });
+    expect(state.pendingSpellcheck?.correctedName).toBe('Kínai-ősföld');
+    expect(state.totalClicks).toBe(0);
+
+    // Second submit with corrected name -> matched and completes
+    const res2 = engine.submitReverseTyped(res1.correctedName);
+    expect(res2).toEqual({ status: 'submitted', matched: true });
+    expect(state.pendingSpellcheck).toBeNull();
+    expect(state.foundIds.has(kinaiOsfold.id)).toBe(true);
+    expect(state.totalClicks).toBe(1);
+  });
+
+  it('enforces Exam mode 1-attempt rule, abort stats rollback, timeout finish, and grading', () => {
+    const state = createState(FIXTURE_PACK, {
+      mode: 'exam',
+      questionType: 'find',
+      examTier: 'hard',
+      examTimerEnabled: true,
+      soundEnabled: false,
+    });
+    const mocks = createMocks();
+    const engine = createQuizEngine({ state, ...mocks });
+
+    // 1. Start exam, click wrong once, then abort -> itemStats must roll back
+    engine.prepareExamIdle();
+    expect(engine.startExam()).toBe(true);
+    expect(state.examStatus).toBe('running');
+    expect(mocks.sidebar.setExamLocked).toHaveBeenCalledWith(true);
+
+    const firstTarget = state.currentTarget;
+    const wrongFeat = state.features.find((f) => f.id !== firstTarget.id);
+    engine.handleFeatureClick(wrongFeat);
+    expect(state.examWrongIds.has(firstTarget.id)).toBe(true);
+    expect(state.itemStats[firstTarget.id].missed).toBe(1);
+
+    engine.abortExam(true);
+    expect(state.examStatus).toBe('idle');
+    expect(state.itemStats[firstTarget.id]).toBeUndefined();
+
+    // 2. Start exam again, answer 1 correctly, then let timer expire
+    expect(engine.startExam()).toBe(true);
+    const t1 = state.currentTarget;
+    engine.handleFeatureClick(t1);
+    vi.advanceTimersByTime(500);
+    expect(state.foundIds.has(t1.id)).toBe(true);
+
+    // Advance past entire exam time limit
+    vi.advanceTimersByTime((state.examTimeLimitSec + 2) * 1000);
+    expect(state.examStatus).toBe('finished');
+    expect(state.examFinishedByTimeout).toBe(true);
+    expect(state.examTimedOutIds.size).toBe(FIXTURE_PACK.features.length - 1);
+    expect(state.lifetime.completedExams).toBe(1);
+    expect(state.lifetime.bestExamGrade).toBeGreaterThanOrEqual(1);
+    expect(mocks.hud.showSummaryModal).toHaveBeenCalled();
+  });
+
+  it('captures and restores practice snapshots and saved rounds accurately', () => {
+    const state = createState(FIXTURE_PACK, {
+      mode: 'practice',
+      questionType: 'find',
+      soundEnabled: false,
+    });
+    const mocks = createMocks();
+    const engine = createQuizEngine({ state, ...mocks });
+
+    engine.startNewRound(state.features.slice(0, 3));
+    const solved = state.currentTarget;
+    engine.handleFeatureClick(solved);
+    vi.advanceTimersByTime(600);
+    const activeAfterOne = state.currentTarget;
+
+    // Capture & restore snapshot
+    engine.capturePracticeSnapshot();
+    expect(state.practiceSnapshot).not.toBeNull();
+    state.foundIds.clear();
+    state.currentTarget = null;
+
+    expect(engine.restorePracticeSnapshot()).toBe(true);
+    expect(state.foundIds.has(solved.id)).toBe(true);
+    expect(state.currentTarget.id).toBe(activeAfterOne.id);
+
+    // Restore from serialized round payload
+    const savedPayload = {
+      deckId: null,
+      isSharedDeck: false,
+      questionType: 'find',
+      selectedCat: 'all',
+      selectedSubcat: 'all',
+      selectedContinent: 'all',
+      practiceSubsetIds: null,
+      roundPoolIds: state.roundPool.map((f) => f.id),
+      queueIds: state.queue.map((f) => f.id),
+      skippedQueueIds: [],
+      skippedReviewGate: false,
+      skippedReviewStarted: false,
+      currentTargetId: state.currentTarget.id,
+      foundIds: [...state.foundIds],
+      missedIds: [],
+      skippedIds: [],
+      everSkippedIds: [],
+      firstTryIds: [...state.firstTryIds],
+      wrongForCurrent: 0,
+      hintActive: false,
+      totalClicks: 1,
+      correctClicks: 1,
+      streak: 1,
+      maxStreak: 1,
+    };
+
+    const freshState = createState(FIXTURE_PACK, { mode: 'practice', questionType: 'find' });
+    const freshEngine = createQuizEngine({ state: freshState, ...createMocks() });
+    expect(freshEngine.restoreRound(savedPayload)).toBe(true);
+    expect(freshState.foundIds.has(solved.id)).toBe(true);
+    expect(freshState.currentTarget.id).toBe(activeAfterOne.id);
+  });
+});

@@ -1,0 +1,135 @@
+import { describe, expect, it } from 'vitest';
+import { RELEASE_CONFIG, isStageEnabled } from '../release.config.js';
+import { WORLD_HYDROGRAPHY_PACK } from '../src/data/packs/world-hydrography-20.js';
+import { WORLD_LANDFORMS_PACK } from '../src/data/packs/world-landforms-101.js';
+import { buildAcceptedAnswers, normalizeAnswer } from '../src/quiz/answerMatcher.js';
+import { computeLineLength, computePolygonArea, getFeatureCenter } from '../src/utils/geo.js';
+
+const ALL_PACKS = [WORLD_LANDFORMS_PACK, WORLD_HYDROGRAPHY_PACK];
+const VALID_STAGES = new Set(['prod', 'dev', 'off']);
+
+function isValidCoordPair(pair) {
+  return (
+    Array.isArray(pair) &&
+    pair.length === 2 &&
+    Number.isFinite(pair[0]) &&
+    Number.isFinite(pair[1]) &&
+    pair[0] >= -180 &&
+    pair[0] <= 180 &&
+    pair[1] >= -90 &&
+    pair[1] <= 90
+  );
+}
+
+describe('pack data integrity', () => {
+  for (const pack of ALL_PACKS) {
+    describe(`pack: ${pack.id}`, () => {
+      it('has valid top-level metadata and release registration', () => {
+        expect(typeof pack.id).toBe('string');
+        expect(pack.id.length).toBeGreaterThan(0);
+        expect(typeof pack.subject).toBe('string');
+        expect(pack.subject.length).toBeGreaterThan(0);
+        expect(typeof pack.title).toBe('string');
+        expect(pack.title.length).toBeGreaterThan(0);
+        expect(Array.isArray(pack.categoryOrder) && pack.categoryOrder.length > 0).toBe(true);
+        expect(Array.isArray(pack.layerOrder) && pack.layerOrder.length > 0).toBe(true);
+        expect(Array.isArray(pack.continents) && pack.continents.length > 0).toBe(true);
+        expect(Array.isArray(pack.regionViews) && pack.regionViews.length > 0).toBe(true);
+        expect(Array.isArray(pack.features) && pack.features.length > 0).toBe(true);
+
+        for (const catId of pack.categoryOrder) {
+          expect(pack.categories[catId]).toBeDefined();
+        }
+        for (const catId of pack.layerOrder) {
+          expect(pack.categories[catId]).toBeDefined();
+        }
+
+        const stage = RELEASE_CONFIG.packs[pack.id];
+        expect(VALID_STAGES.has(stage)).toBe(true);
+      });
+
+      it('has unique IDs, valid categories/subcategories/continents, and non-colliding canonical names', () => {
+        const seenIds = new Set();
+        const seenNames = new Map();
+
+        for (const f of pack.features) {
+          expect(typeof f.id).toBe('string');
+          expect(f.id.length).toBeGreaterThan(0);
+          expect(seenIds.has(f.id), `Duplicate feature id: ${f.id}`).toBe(false);
+          seenIds.add(f.id);
+
+          expect(typeof f.name).toBe('string');
+          expect(f.name.trim().length).toBeGreaterThan(0);
+
+          const canon = normalizeAnswer(f.name);
+          expect(
+            seenNames.has(canon),
+            `Duplicate canonical name "${canon}" (${seenNames.get(canon)} vs ${f.id})`
+          ).toBe(false);
+          seenNames.set(canon, f.id);
+
+          expect(buildAcceptedAnswers(f).length, `No accepted answers for ${f.id}`).toBeGreaterThan(0);
+
+          expect(pack.categories[f.cat], `Unknown cat "${f.cat}" on ${f.id}`).toBeDefined();
+          if (f.subcat) {
+            const sub = pack.subcategories?.[f.subcat];
+            expect(sub, `Unknown subcat "${f.subcat}" on ${f.id}`).toBeDefined();
+            expect(sub.parentCat, `Mismatched parentCat for ${f.id}`).toBe(f.cat);
+          }
+
+          expect(pack.continents, `Unknown continent "${f.continent}" on ${f.id}`).toContain(f.continent);
+          if (Array.isArray(f.continents)) {
+            for (const c of f.continents) {
+              expect(pack.continents, `Unknown multi-continent "${c}" on ${f.id}`).toContain(c);
+            }
+          }
+        }
+      });
+
+      it('has valid coordinates and non-degenerate geometry for every feature', () => {
+        for (const f of pack.features) {
+          if (f.type === 'point') {
+            expect(isValidCoordPair(f.coords), `Invalid point coords on ${f.id}`).toBe(true);
+          } else if (f.type === 'line') {
+            expect(Array.isArray(f.coords) && f.coords.length >= 2, `Line needs >=2 pts: ${f.id}`).toBe(true);
+            for (const pt of f.coords) {
+              expect(isValidCoordPair(pt), `Invalid line vertex on ${f.id}`).toBe(true);
+            }
+            expect(computeLineLength(f.coords), `Zero-length line: ${f.id}`).toBeGreaterThan(0);
+          } else if (f.type === 'polygon') {
+            expect(Array.isArray(f.coords) && f.coords.length >= 3, `Polygon needs >=3 pts: ${f.id}`).toBe(
+              true
+            );
+            for (const pt of f.coords) {
+              expect(isValidCoordPair(pt), `Invalid polygon vertex on ${f.id}`).toBe(true);
+            }
+            expect(computePolygonArea(f.coords), `Zero-area polygon: ${f.id}`).toBeGreaterThan(0);
+          } else {
+            throw new Error(`Unknown geometry type "${f.type}" on ${f.id}`);
+          }
+
+          const center = getFeatureCenter(f);
+          expect(isValidCoordPair(center), `Invalid center on ${f.id}`).toBe(true);
+        }
+      });
+    });
+  }
+});
+
+describe('release stage gating', () => {
+  it('evaluates prod, dev, and off stages across dev and prod channels', () => {
+    expect(isStageEnabled('prod', 'prod')).toBe(true);
+    expect(isStageEnabled('prod', 'dev')).toBe(true);
+    expect(isStageEnabled('dev', 'dev')).toBe(true);
+    expect(isStageEnabled('dev', 'prod')).toBe(false);
+    expect(isStageEnabled('off', 'dev')).toBe(false);
+    expect(isStageEnabled('off', 'prod')).toBe(false);
+    expect(isStageEnabled('unknown', 'dev')).toBe(false);
+  });
+
+  it('keeps perfLab disabled in prod and enabled in dev', () => {
+    expect(RELEASE_CONFIG.features.perfLab).toBe('dev');
+    expect(isStageEnabled(RELEASE_CONFIG.features.perfLab, 'prod')).toBe(false);
+    expect(isStageEnabled(RELEASE_CONFIG.features.perfLab, 'dev')).toBe(true);
+  });
+});
