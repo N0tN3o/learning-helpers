@@ -245,6 +245,11 @@ export function createQuizEngine({
   }
 
   function finalizePracticeRound() {
+    // Remedial subset drills (weak spots, missed, skipped) clear mastery stats
+    // without inflating completed round counts or full-round best accuracy.
+    if (state.practiceSubsetIds) {
+      return;
+    }
     state.lifetime.completedRounds += 1;
     if (state.maxStreak > state.lifetime.bestStreak) {
       state.lifetime.bestStreak = state.maxStreak;

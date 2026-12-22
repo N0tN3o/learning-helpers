@@ -31,6 +31,16 @@ describe('spacedRepetition', () => {
     expect(isWeakFeature(FEATURES[1], stats)).toBe(true);
     expect(isWeakFeature(FEATURES[2], stats)).toBe(false);
     expect(isWeakFeature(FEATURES[3], stats)).toBe(true);
+
+    // Modern consecutiveFirstTry stats: 1 clean first-try answer clears weakness immediately
+    const modernStats = {
+      a: { attempts: 4, correct: 1, firstTry: 0, missed: 3, consecutiveFirstTry: 0, lastSeen: 100 },
+      b: { attempts: 5, correct: 2, firstTry: 1, missed: 3, consecutiveFirstTry: 1, lastSeen: 200 },
+      c: { attempts: 6, correct: 3, firstTry: 1, missed: 3, consecutiveFirstTry: 0, lastSeen: 300 },
+    };
+    expect(isWeakFeature(FEATURES[0], modernStats)).toBe(true);
+    expect(isWeakFeature(FEATURES[1], modernStats)).toBe(false);
+    expect(isWeakFeature(FEATURES[2], modernStats)).toBe(true);
   });
 
   it('scores and sorts weak features descending by weakness then oldest lastSeen', () => {

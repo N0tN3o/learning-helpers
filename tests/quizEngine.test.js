@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createQuizEngine } from '../src/quiz/quizEngine.js';
 import { PRACTICE_PRESETS } from '../src/quiz/difficulty.js';
+import { getWeakFeatures } from '../src/quiz/spacedRepetition.js';
 import { createState } from '../src/state/store.js';
 
 const FIXTURE_PACK = {
@@ -406,5 +407,52 @@ describe('quizEngine', () => {
     expect(legacyOffState.examTimerMode).toBe('off');
     expect(legacyOffState.examTimeLimitSec).toBe(0);
     engine3.abortExam(true);
+  });
+
+  it('clears weak spots after one clean first-try drill without inflating lifetime round accuracy', () => {
+    const state = createState(FIXTURE_PACK, {
+      mode: 'practice',
+      questionType: 'find',
+      practiceRules: PRACTICE_PRESETS.easy,
+      soundEnabled: false,
+    });
+    const mocks = createMocks();
+    const engine = createQuizEngine({ state, ...mocks });
+
+    // Round 1 (full 2-item round): miss 1st item twice then solve, solve 2nd on first try -> 50% acc
+    const twoItems = [state.features[0], state.features[1]];
+    engine.startNewRound(twoItems);
+    const first = state.currentTarget;
+    const other = twoItems.find((f) => f.id !== first.id);
+
+    engine.handleFeatureClick(other);
+    engine.handleFeatureClick(other);
+    engine.handleFeatureClick(first);
+    vi.advanceTimersByTime(600);
+
+    engine.handleFeatureClick(other);
+    vi.advanceTimersByTime(600);
+
+    expect(state.lifetime.completedRounds).toBe(1);
+    expect(state.lifetime.bestAccuracy).toBe(50);
+    expect(getWeakFeatures(twoItems, state.itemStats).map((f) => f.id)).toEqual([first.id]);
+
+    // Remedial weak-spots drill: nail the weak item on 1st try (100% in drill)
+    const weak = getWeakFeatures(twoItems, state.itemStats);
+    engine.startNewRound(weak, { isWeakSpots: true });
+    engine.handleFeatureClick(state.currentTarget);
+    vi.advanceTimersByTime(600);
+
+    // Weak spot clears to 0 immediately, while lifetime rounds & bestAccuracy stay at 1 / 50%
+    expect(getWeakFeatures(twoItems, state.itemStats)).toHaveLength(0);
+    expect(state.lifetime.completedRounds).toBe(1);
+    expect(state.lifetime.bestAccuracy).toBe(50);
+
+    // Same protection for practiceMissed drill
+    engine.startNewRound([first], { isPracticeMissed: true });
+    engine.handleFeatureClick(state.currentTarget);
+    vi.advanceTimersByTime(600);
+    expect(state.lifetime.completedRounds).toBe(1);
+    expect(state.lifetime.bestAccuracy).toBe(50);
   });
 });

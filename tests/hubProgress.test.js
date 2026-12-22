@@ -1,7 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { saveProgress, saveSettings } from '../src/state/storage.js';
+import {
+  buildRoundSessionKey,
+  removeSavedActiveRound,
+  saveProgress,
+  saveSettings,
+} from '../src/state/storage.js';
 import { createState } from '../src/state/store.js';
-import { findContinuableRound, hasStartedActiveRound } from '../src/views/hubProgress.js';
+import {
+  findAllContinuableRounds,
+  findContinuableRound,
+  hasStartedActiveRound,
+} from '../src/views/hubProgress.js';
 
 function createMemoryStorage() {
   const map = new Map();
@@ -166,5 +175,54 @@ describe('hubProgress continue detection', () => {
 
     const latest = findContinuableRound([PACK_A, PACK_B], REGISTRY);
     expect(latest?.pack.id).toBe('pack-b');
+  });
+
+  it('preserves multiple simultaneous started rounds across levels of the same pack and other packs', () => {
+    // 1. Pack A at emelt
+    const stateAEmelt = createState(PACK_A, { mode: 'practice', selectedLevel: 'emelt' });
+    stateAEmelt.roundPool = [stateAEmelt.features[0], stateAEmelt.features[1]];
+    stateAEmelt.foundIds.add('a1');
+    stateAEmelt.totalClicks = 1;
+    stateAEmelt.correctClicks = 1;
+    stateAEmelt.currentTarget = stateAEmelt.features[1];
+    saveProgress(PACK_A.id, stateAEmelt);
+
+    // 2. Pack A at teljes (all) - must NOT overwrite Pack A emelt!
+    const stateAAll = createState(PACK_A, { mode: 'practice', selectedLevel: 'all' });
+    stateAAll.roundPool = [stateAAll.features[0], stateAAll.features[1]];
+    stateAAll.foundIds.add('a2');
+    stateAAll.totalClicks = 1;
+    stateAAll.correctClicks = 1;
+    stateAAll.currentTarget = stateAAll.features[0];
+    saveProgress(PACK_A.id, stateAAll);
+
+    // 3. Pack B at all
+    const stateB = createState(PACK_B, { mode: 'practice', selectedLevel: 'all' });
+    stateB.roundPool = [stateB.features[0], stateB.features[1]];
+    stateB.foundIds.add('b1');
+    stateB.totalClicks = 1;
+    stateB.correctClicks = 1;
+    stateB.currentTarget = stateB.features[1];
+    saveProgress(PACK_B.id, stateB);
+
+    const allRounds = findAllContinuableRounds([PACK_A, PACK_B], REGISTRY);
+    expect(allRounds).toHaveLength(3);
+    expect(
+      allRounds.map((r) => `${r.pack.id}:${r.activeRound.selectedLevel}`).sort()
+    ).toEqual(['pack-a:all', 'pack-a:emelt', 'pack-b:all']);
+
+    // Completing Pack A at teljes removes ONLY Pack A:all, leaving Pack A:emelt and Pack B:all
+    stateAAll.currentTarget = null;
+    saveProgress(PACK_A.id, stateAAll);
+    const afterFinish = findAllContinuableRounds([PACK_A, PACK_B], REGISTRY);
+    expect(
+      afterFinish.map((r) => `${r.pack.id}:${r.activeRound.selectedLevel}`).sort()
+    ).toEqual(['pack-a:emelt', 'pack-b:all']);
+
+    // Dismissing Pack A:emelt removes only that entry
+    const emeltKey = buildRoundSessionKey(stateAEmelt);
+    expect(removeSavedActiveRound(PACK_A.id, emeltKey)).toBe(true);
+    const afterDismiss = findAllContinuableRounds([PACK_A, PACK_B], REGISTRY);
+    expect(afterDismiss.map((r) => r.pack.id)).toEqual(['pack-b']);
   });
 });

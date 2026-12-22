@@ -5,6 +5,12 @@ export function isWeakFeature(feature, itemStats) {
   const correct = st.correct || 0;
   const missed = st.missed || 0;
   const firstTry = st.firstTry || 0;
+
+  if (Number.isFinite(st.consecutiveFirstTry)) {
+    if (st.consecutiveFirstTry >= 1) return false;
+    return missed > 0 || (attempts > 0 && correct < attempts);
+  }
+
   if (missed > 0 && firstTry < missed * 2) return true;
   if (attempts > 0 && correct / attempts < 0.75) return true;
   return false;
@@ -49,8 +55,13 @@ export function buildSmartQueue(pool, itemStats) {
       const weakness = getFeatureWeaknessScore(feature, itemStats);
       if (weakness > 0.1) {
         basePriority = 0.85 + Math.min(2.0, weakness * 0.35);
+      } else if (st.consecutiveFirstTry === 1 && (st.missed || 0) > 0) {
+        basePriority = 0.48; // Recently recovered: gentle reinforcement
       } else {
-        const mastery = Math.min(3, st.firstTry || 0);
+        const mastery = Math.min(
+          3,
+          Number.isFinite(st.consecutiveFirstTry) ? st.consecutiveFirstTry : st.firstTry || 0
+        );
         basePriority = Math.max(0.12, 0.42 - mastery * 0.1);
       }
     }

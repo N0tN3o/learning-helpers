@@ -229,7 +229,7 @@ function sanitizeItemStats(raw, pack = null) {
   for (const [id, entry] of Object.entries(raw)) {
     if (!entry || typeof entry !== 'object') continue;
     if (validIds && !validIds.has(id)) continue;
-    clean[id] = {
+    const item = {
       attempts:
         Number.isFinite(entry.attempts) && entry.attempts >= 0 ? Math.floor(entry.attempts) : 0,
       correct:
@@ -239,8 +239,90 @@ function sanitizeItemStats(raw, pack = null) {
       missed: Number.isFinite(entry.missed) && entry.missed >= 0 ? Math.floor(entry.missed) : 0,
       lastSeen: Number.isFinite(entry.lastSeen) && entry.lastSeen >= 0 ? entry.lastSeen : 0,
     };
+    if (Number.isFinite(entry.consecutiveFirstTry) && entry.consecutiveFirstTry >= 0) {
+      item.consecutiveFirstTry = Math.floor(entry.consecutiveFirstTry);
+    }
+    clean[id] = item;
   }
   return clean;
+}
+
+export function buildRoundSessionKey(scope) {
+  if (!scope || typeof scope !== 'object') return 'normal||all|all|all|all|find';
+  const deckId = scope.activeDeck ? scope.activeDeck.id : scope.deckId || '';
+  const level = scope.selectedLevel || 'all';
+  const cat = scope.selectedCat || 'all';
+  const subcat = scope.selectedSubcat || 'all';
+  const cont = scope.selectedContinent || 'all';
+  const qtype = scope.questionType || 'find';
+
+  const hasSubset =
+    Boolean(scope.weakSubsetMode) ||
+    Boolean(scope.skippedSubsetMode) ||
+    (scope.practiceSubsetIds instanceof Set
+      ? scope.practiceSubsetIds.size > 0
+      : Array.isArray(scope.practiceSubsetIds) && scope.practiceSubsetIds.length > 0);
+
+  if (hasSubset) {
+    const subsetKind = scope.weakSubsetMode
+      ? 'weak'
+      : scope.skippedSubsetMode
+        ? 'skipped'
+        : 'missed';
+    return `subset|${subsetKind}|${deckId}|${level}|${qtype}`;
+  }
+
+  return `normal|${deckId}|${level}|${cat}|${subcat}|${cont}|${qtype}`;
+}
+
+function isStartedRoundPayload(ar) {
+  if (!ar || typeof ar !== 'object') return false;
+  if (!Array.isArray(ar.roundPoolIds) || ar.roundPoolIds.length === 0) return false;
+  const found = Array.isArray(ar.foundIds) ? ar.foundIds.length : 0;
+  const clicks = Number.isFinite(ar.totalClicks) ? ar.totalClicks : 0;
+  const everSkipped = Array.isArray(ar.everSkippedIds) ? ar.everSkippedIds.length : 0;
+  const skippedQueue = Array.isArray(ar.skippedQueueIds) ? ar.skippedQueueIds.length : 0;
+  return (
+    found > 0 ||
+    clicks > 0 ||
+    everSkipped > 0 ||
+    skippedQueue > 0 ||
+    Boolean(ar.skippedReviewGate)
+  );
+}
+
+function extractActiveRoundsMap(raw) {
+  const map = {};
+  if (raw?.activeRounds && typeof raw.activeRounds === 'object' && !Array.isArray(raw.activeRounds)) {
+    for (const [k, v] of Object.entries(raw.activeRounds)) {
+      if (v && typeof v === 'object' && Array.isArray(v.roundPoolIds) && v.roundPoolIds.length > 0) {
+        map[k] = { ...v, sessionKey: k };
+      }
+    }
+  } else if (
+    raw?.activeRound &&
+    typeof raw.activeRound === 'object' &&
+    Array.isArray(raw.activeRound.roundPoolIds) &&
+    raw.activeRound.roundPoolIds.length > 0
+  ) {
+    const key = raw.activeRound.sessionKey || buildRoundSessionKey(raw.activeRound);
+    map[key] = { ...raw.activeRound, sessionKey: key };
+  }
+  return map;
+}
+
+function pickMostRecentRound(activeRounds) {
+  let best = null;
+  let bestTs = -1;
+  for (const ar of Object.values(activeRounds || {})) {
+    if (!ar || typeof ar !== 'object') continue;
+    const ts = Number.isFinite(ar.updatedAt) ? ar.updatedAt : 0;
+    if (!best || ts > bestTs) {
+      best = ar;
+      bestTs = ts;
+    }
+  }
+  return best;
 }
 
 export function loadProgress(packId, pack = null) {
@@ -248,13 +330,19 @@ export function loadProgress(packId, pack = null) {
   if (!raw) {
     return {
       activeRound: null,
+      activeRounds: {},
       itemStats: {},
       lifetime: sanitizeLifetime(null),
     };
   }
 
+  const activeRounds = extractActiveRoundsMap(raw);
+  const mostRecent = pickMostRecentRound(activeRounds);
+
   return {
-    activeRound: raw.activeRound && typeof raw.activeRound === 'object' ? raw.activeRound : null,
+    activeRound:
+      mostRecent || (raw.activeRound && typeof raw.activeRound === 'object' ? raw.activeRound : null),
+    activeRounds,
     itemStats: sanitizeItemStats(raw.itemStats, pack),
     lifetime: sanitizeLifetime(raw.lifetime),
   };
@@ -269,53 +357,101 @@ export function saveProgress(packId, state) {
     state.mode === 'exam' ||
     Boolean(state.practiceSnapshot) ||
     studyWithoutLoadedRound;
-  const existing = preserveExistingRound ? readJson(progressKey(packId)) : null;
+  const existing = readJson(progressKey(packId));
+  const nextActiveRounds = extractActiveRoundsMap(existing);
 
   const hasActiveRound =
     !preserveExistingRound &&
     state.roundPool.length > 0 &&
     (state.currentTarget !== null || (state.skippedReviewGate && state.skippedQueue.length > 0));
-  const activeRound = preserveExistingRound
-    ? existing?.activeRound && typeof existing.activeRound === 'object'
-      ? existing.activeRound
-      : null
-    : hasActiveRound
-      ? {
-          deckId: state.activeDeck ? state.activeDeck.id : null,
-          isSharedDeck: false,
-          questionType: state.questionType,
-          selectedLevel: state.selectedLevel || 'all',
-          weakSubsetMode: Boolean(state.weakSubsetMode),
-          skippedSubsetMode: Boolean(state.skippedSubsetMode),
-          selectedCat: state.selectedCat,
-          selectedSubcat: state.selectedSubcat,
-          selectedContinent: state.selectedContinent,
-          practiceSubsetIds: state.practiceSubsetIds ? [...state.practiceSubsetIds] : null,
-          roundPoolIds: state.roundPool.map((f) => f.id),
-          queueIds: state.queue.map((f) => f.id),
-          skippedQueueIds: (state.skippedQueue || []).map((f) => f.id),
-          skippedReviewGate: Boolean(state.skippedReviewGate),
-          skippedReviewStarted: Boolean(state.skippedReviewStarted),
-          currentTargetId: state.currentTarget ? state.currentTarget.id : null,
-          foundIds: [...state.foundIds],
-          missedIds: [...state.missedIds],
-          skippedIds: [...state.skippedIds],
-          everSkippedIds: [...(state.everSkippedIds || [])],
-          firstTryIds: [...state.firstTryIds],
-          wrongForCurrent: state.wrongForCurrent,
-          hintActive: state.hintActive,
-          totalClicks: state.totalClicks,
-          correctClicks: state.correctClicks,
-          streak: state.streak,
-          maxStreak: state.maxStreak,
-          updatedAt: Date.now(),
+
+  let activeRound = pickMostRecentRound(nextActiveRounds);
+
+  if (!preserveExistingRound) {
+    const sessionKey = buildRoundSessionKey(state);
+    if (hasActiveRound) {
+      const payload = {
+        sessionKey,
+        deckId: state.activeDeck ? state.activeDeck.id : null,
+        isSharedDeck: false,
+        questionType: state.questionType,
+        selectedLevel: state.selectedLevel || 'all',
+        weakSubsetMode: Boolean(state.weakSubsetMode),
+        skippedSubsetMode: Boolean(state.skippedSubsetMode),
+        selectedCat: state.selectedCat,
+        selectedSubcat: state.selectedSubcat,
+        selectedContinent: state.selectedContinent,
+        practiceSubsetIds: state.practiceSubsetIds ? [...state.practiceSubsetIds] : null,
+        roundPoolIds: state.roundPool.map((f) => f.id),
+        queueIds: state.queue.map((f) => f.id),
+        skippedQueueIds: (state.skippedQueue || []).map((f) => f.id),
+        skippedReviewGate: Boolean(state.skippedReviewGate),
+        skippedReviewStarted: Boolean(state.skippedReviewStarted),
+        currentTargetId: state.currentTarget ? state.currentTarget.id : null,
+        foundIds: [...state.foundIds],
+        missedIds: [...state.missedIds],
+        skippedIds: [...state.skippedIds],
+        everSkippedIds: [...(state.everSkippedIds || [])],
+        firstTryIds: [...state.firstTryIds],
+        wrongForCurrent: state.wrongForCurrent,
+        hintActive: state.hintActive,
+        totalClicks: state.totalClicks,
+        correctClicks: state.correctClicks,
+        streak: state.streak,
+        maxStreak: state.maxStreak,
+        updatedAt: Date.now(),
+      };
+
+      // Prune other unstarted 0-click slots so only genuinely started sessions accumulate
+      for (const [k, v] of Object.entries(nextActiveRounds)) {
+        if (k !== sessionKey && !isStartedRoundPayload(v)) {
+          delete nextActiveRounds[k];
         }
-      : null;
+      }
+      nextActiveRounds[sessionKey] = payload;
+
+      // Cap stored started sessions per pack to 8 most recently updated
+      const startedKeys = Object.entries(nextActiveRounds)
+        .filter(([k, v]) => k !== sessionKey && isStartedRoundPayload(v))
+        .sort((a, b) => (b[1].updatedAt || 0) - (a[1].updatedAt || 0));
+      if (startedKeys.length > 7) {
+        for (const [oldKey] of startedKeys.slice(7)) {
+          delete nextActiveRounds[oldKey];
+        }
+      }
+
+      activeRound = payload;
+    } else {
+      delete nextActiveRounds[sessionKey];
+      activeRound = pickMostRecentRound(nextActiveRounds);
+    }
+  } else if (existing?.activeRound && typeof existing.activeRound === 'object' && !activeRound) {
+    activeRound = existing.activeRound;
+  }
 
   return writeJson(progressKey(packId), {
     activeRound,
+    activeRounds: nextActiveRounds,
     itemStats: state.itemStats,
     lifetime: state.lifetime,
+  });
+}
+
+export function removeSavedActiveRound(packId, sessionKey) {
+  if (!packId || !sessionKey) return false;
+  const existing = readJson(progressKey(packId));
+  if (!existing) return false;
+  const nextActiveRounds = extractActiveRoundsMap(existing);
+  if (!Object.prototype.hasOwnProperty.call(nextActiveRounds, sessionKey)) {
+    return false;
+  }
+  delete nextActiveRounds[sessionKey];
+  const nextActiveRound = pickMostRecentRound(nextActiveRounds);
+  return writeJson(progressKey(packId), {
+    activeRound: nextActiveRound,
+    activeRounds: nextActiveRounds,
+    itemStats: existing.itemStats || {},
+    lifetime: sanitizeLifetime(existing.lifetime),
   });
 }
 

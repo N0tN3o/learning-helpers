@@ -47,10 +47,12 @@ import {
 } from './state/store.js';
 import { escapeHtml } from './utils/text.js';
 import {
+  buildRoundSessionKey,
   clearProgressStorage,
   loadActivePackId,
   loadProgress,
   loadSettings,
+  removeSavedActiveRound,
   saveProgress,
   saveSettings,
 } from './state/storage.js';
@@ -152,6 +154,34 @@ function clearStaleStudySelection() {
   }
 }
 
+function restoreOrStartPracticeForCurrentScope() {
+  const stored = loadProgress(state.pack.id, state.pack);
+  const scopeKey = buildRoundSessionKey({
+    ...state,
+    practiceSubsetIds: null,
+    weakSubsetMode: false,
+    skippedSubsetMode: false,
+  });
+  const match = stored.activeRounds?.[scopeKey];
+  if (match && quizEngine.restoreRound(match)) {
+    if (
+      state.foundIds.size > 0 ||
+      state.totalClicks > 0 ||
+      state.everSkippedIds.size > 0 ||
+      state.skippedReviewGate
+    ) {
+      hud.showToast(
+        'info',
+        t('toast.resumedTitle'),
+        t('toast.resumedSub', { found: state.foundIds.size, total: state.roundPool.length }),
+        2400
+      );
+    }
+    return;
+  }
+  quizEngine.startNewRound();
+}
+
 function handleFilterChange() {
   if (isExamRunning(state)) return;
 
@@ -170,7 +200,7 @@ function handleFilterChange() {
     state.quizFiltersDirty = true;
     quizEngine.prepareExamIdle();
   } else {
-    quizEngine.startNewRound();
+    restoreOrStartPracticeForCurrentScope();
   }
 }
 
@@ -526,7 +556,13 @@ function restoreStartedRoundContext(pack, ar) {
 
 function switchPack(
   packId,
-  { deck = null, reason = null, shouldClearHash = true, resumeActiveRound = false } = {}
+  {
+    deck = null,
+    reason = null,
+    shouldClearHash = true,
+    resumeActiveRound = false,
+    sessionKey = null,
+  } = {}
 ) {
   if (!confirmLeaveRunningExam()) {
     dom.packSelect.value = state.pack.id;
@@ -560,11 +596,24 @@ function switchPack(
   }
 
   const nextProgress = loadProgress(newPack.id, newPack);
+  const matchedRound =
+    resumeActiveRound
+      ? (sessionKey && nextProgress.activeRounds?.[sessionKey]) || nextProgress.activeRound
+      : nextProgress.activeRounds?.[
+          buildRoundSessionKey({
+            activeDeck: deck ? toActiveDeck(deck) : null,
+            selectedLevel: state.selectedLevel,
+            selectedCat: 'all',
+            selectedSubcat: 'all',
+            selectedContinent: 'all',
+            questionType: state.questionType,
+          })
+        ] || nextProgress.activeRound;
 
   let targetDeck = deck;
   let restoredFilters = null;
-  if (resumeActiveRound && !targetDeck && nextProgress.activeRound && !nextProgress.activeRound.isSharedDeck) {
-    const ctx = restoreStartedRoundContext(newPack, nextProgress.activeRound);
+  if (resumeActiveRound && !targetDeck && matchedRound && !matchedRound.isSharedDeck) {
+    const ctx = restoreStartedRoundContext(newPack, matchedRound);
     if (ctx) {
       targetDeck = ctx.deck;
       restoredFilters = {
@@ -575,12 +624,12 @@ function switchPack(
     }
   } else if (
     !targetDeck &&
-    nextProgress.activeRound &&
-    !nextProgress.activeRound.isSharedDeck &&
-    (nextProgress.activeRound.questionType || 'find') === state.questionType &&
-    (nextProgress.activeRound.selectedLevel || 'all') === (state.selectedLevel || 'all')
+    matchedRound &&
+    !matchedRound.isSharedDeck &&
+    (matchedRound.questionType || 'find') === state.questionType &&
+    (matchedRound.selectedLevel || 'all') === (state.selectedLevel || 'all')
   ) {
-    const ar = nextProgress.activeRound;
+    const ar = matchedRound;
     const savedDeck = ar.deckId
       ? loadDeck({ type: 'local', packId: newPack.id, deckId: ar.deckId }, packRegistry)
       : null;
@@ -661,7 +710,7 @@ function switchPack(
       );
     }
   } else {
-    const restored = quizEngine.restoreRound(nextProgress.activeRound);
+    const restored = quizEngine.restoreRound(matchedRound);
     if (!restored) {
       quizEngine.startNewRound();
     } else if (
@@ -720,7 +769,9 @@ function setMode(mode, shouldPersist = true) {
       const restoredSnap = quizEngine.restorePracticeSnapshot();
       if (!restoredSnap) {
         const stored = loadProgress(state.pack.id, state.pack);
-        const restoredSaved = quizEngine.restoreRound(stored.activeRound);
+        const storedRound =
+          stored.activeRounds?.[buildRoundSessionKey(state)] || stored.activeRound;
+        const restoredSaved = quizEngine.restoreRound(storedRound);
         if (!restoredSaved) {
           quizEngine.startNewRound();
         }
@@ -934,6 +985,7 @@ async function enterWorkspace({
   examPresetLabel = null,
   autoStartExam = false,
   resumeActiveRound = false,
+  sessionKey = null,
   isInitialBoot = false,
 } = {}) {
   const wasInitialized = mapInitialized;
@@ -955,11 +1007,16 @@ async function enterWorkspace({
   const targetPackId = packId || state.pack.id;
   if (resumeActiveRound) {
     if (targetPackId !== state.pack.id) {
-      switchPack(targetPackId, { shouldClearHash: false, resumeActiveRound: true });
+      switchPack(targetPackId, {
+        shouldClearHash: false,
+        resumeActiveRound: true,
+        sessionKey,
+      });
       return;
     }
     const saved = loadProgress(state.pack.id, state.pack);
-    const ar = saved.activeRound && !saved.activeRound.isSharedDeck ? saved.activeRound : null;
+    const rawRound = (sessionKey && saved.activeRounds?.[sessionKey]) || saved.activeRound;
+    const ar = rawRound && !rawRound.isSharedDeck ? rawRound : null;
     const ctx = restoreStartedRoundContext(state.pack, ar);
     if (ctx) {
       state.activeDeck = toActiveDeck(ctx.deck);
@@ -1046,7 +1103,7 @@ async function enterWorkspace({
       !state.roundPool.every((f) => matchesFilter(state, f)))
   ) {
     refreshPackUI();
-    quizEngine.startNewRound();
+    restoreOrStartPracticeForCurrentScope();
   } else {
     mapView.updateFeatureVisuals();
     hud.updateHUD();
@@ -1536,6 +1593,7 @@ function handleHashChange() {
         examPresetLabel: launch?.examPresetLabel || null,
         autoStartExam: Boolean(launch?.autoStartExam),
         resumeActiveRound: Boolean(launch?.resumeActiveRound),
+        sessionKey: launch?.sessionKey || null,
       });
       return;
     }
@@ -2439,10 +2497,10 @@ async function init() {
           window.location.hash = nextHash;
         }
       },
-      onContinueRound: ({ packId }) => {
+      onContinueRound: ({ packId, sessionKey = null }) => {
         if (!packRegistry.hasPack(packId)) return;
         const pack = packRegistry.getPackById(packId);
-        pendingHubLaunch = { mode: 'practice', resumeActiveRound: true };
+        pendingHubLaunch = { mode: 'practice', resumeActiveRound: true, sessionKey };
         const nextHash = buildRouteHash({
           view: 'workspace',
           subjectId: pack.subject,
@@ -2450,10 +2508,27 @@ async function init() {
         });
         if (window.location.hash === nextHash) {
           pendingHubLaunch = null;
-          enterWorkspace({ packId: pack.id, mode: 'practice', resumeActiveRound: true });
+          enterWorkspace({
+            packId: pack.id,
+            mode: 'practice',
+            resumeActiveRound: true,
+            sessionKey,
+          });
         } else {
           window.location.hash = nextHash;
         }
+      },
+      onDismissRound: ({ packId, sessionKey }) => {
+        if (!packId || !sessionKey) return;
+        removeSavedActiveRound(packId, sessionKey);
+        if (packId === state.pack.id && buildRoundSessionKey(state) === sessionKey) {
+          state.roundPool = [];
+          state.queue = [];
+          state.skippedQueue = [];
+          state.currentTarget = null;
+          state.quizFiltersDirty = true;
+        }
+        if (hubController) hubController.syncAppearance();
       },
       onOpenExamConfirm: ({ trackId }) => {
         openExamConfirmModal({ trackId });

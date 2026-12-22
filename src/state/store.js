@@ -286,6 +286,7 @@ export function recordItemOutcome(state, featureId, outcome) {
       correct: 0,
       firstTry: 0,
       missed: 0,
+      consecutiveFirstTry: 0,
       lastSeen: 0,
     };
   }
@@ -296,14 +297,18 @@ export function recordItemOutcome(state, featureId, outcome) {
     entry.attempts += 1;
     entry.correct += 1;
     entry.firstTry += 1;
+    entry.consecutiveFirstTry = (entry.consecutiveFirstTry || 0) + 1;
   } else if (outcome === 'found') {
     entry.attempts += 1;
     entry.correct += 1;
+    entry.consecutiveFirstTry = 0;
   } else if (outcome === 'wrong') {
     entry.attempts += 1;
     entry.missed += 1;
+    entry.consecutiveFirstTry = 0;
   } else if (outcome === 'hint' || outcome === 'skip') {
     entry.missed += 1;
+    entry.consecutiveFirstTry = 0;
   }
 }
 

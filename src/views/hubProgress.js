@@ -1,6 +1,6 @@
 import { featureMatchesLevel } from '../data/educationLevels.js';
 import { getWeakFeatures } from '../quiz/spacedRepetition.js';
-import { loadActivePackId, loadProgress } from '../state/storage.js';
+import { buildRoundSessionKey, loadActivePackId, loadProgress } from '../state/storage.js';
 
 export function hasStartedActiveRound(ar) {
   if (!ar || typeof ar !== 'object') return false;
@@ -18,27 +18,36 @@ export function hasStartedActiveRound(ar) {
   );
 }
 
-export function findContinuableRound(packs, packRegistry = null) {
-  if (!Array.isArray(packs) || packs.length === 0) return null;
+export function findAllContinuableRounds(packs, packRegistry = null) {
+  if (!Array.isArray(packs) || packs.length === 0) return [];
   const lastActiveId = packRegistry ? loadActivePackId(packRegistry) : null;
   const candidates = [];
 
   for (const pack of packs) {
     const progress = loadProgress(pack.id, pack);
-    const ar = progress.activeRound;
-    if (!hasStartedActiveRound(ar)) continue;
+    const roundsMap =
+      progress.activeRounds && Object.keys(progress.activeRounds).length > 0
+        ? progress.activeRounds
+        : progress.activeRound
+          ? {
+              [progress.activeRound.sessionKey || buildRoundSessionKey(progress.activeRound)]:
+                progress.activeRound,
+            }
+          : {};
 
-    candidates.push({
-      pack,
-      activeRound: ar,
-      found: Array.isArray(ar.foundIds) ? ar.foundIds.length : 0,
-      total: ar.roundPoolIds.length,
-      updatedAt: Number.isFinite(ar.updatedAt) ? ar.updatedAt : 0,
-      isLastActive: pack.id === lastActiveId,
-    });
+    for (const [sessionKey, ar] of Object.entries(roundsMap)) {
+      if (!hasStartedActiveRound(ar)) continue;
+      candidates.push({
+        pack,
+        sessionKey,
+        activeRound: ar,
+        found: Array.isArray(ar.foundIds) ? ar.foundIds.length : 0,
+        total: ar.roundPoolIds.length,
+        updatedAt: Number.isFinite(ar.updatedAt) ? ar.updatedAt : 0,
+        isLastActive: pack.id === lastActiveId,
+      });
+    }
   }
-
-  if (candidates.length === 0) return null;
 
   candidates.sort((a, b) => {
     if (b.updatedAt !== a.updatedAt) return b.updatedAt - a.updatedAt;
@@ -46,13 +55,17 @@ export function findContinuableRound(packs, packRegistry = null) {
     return 0;
   });
 
-  const best = candidates[0];
-  return {
-    pack: best.pack,
-    activeRound: best.activeRound,
-    found: best.found,
-    total: best.total,
-  };
+  return candidates.map(({ pack, sessionKey, activeRound, found, total }) => ({
+    pack,
+    sessionKey,
+    activeRound,
+    found,
+    total,
+  }));
+}
+
+export function findContinuableRound(packs, packRegistry = null) {
+  return findAllContinuableRounds(packs, packRegistry)[0] || null;
 }
 
 export function summarizePackProgress(pack, selectedLevel = 'all') {
@@ -83,7 +96,9 @@ export function summarizePackProgress(pack, selectedLevel = 'all') {
     weakCount,
     activeFound,
     activeTotal,
-    hasActiveRound: hasStartedActiveRound(progress.activeRound),
+    hasActiveRound: Object.values(progress.activeRounds || {}).some((ar) =>
+      hasStartedActiveRound(ar)
+    ),
   };
 }
 
