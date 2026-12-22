@@ -308,6 +308,7 @@ export function saveProgress(packId, state) {
           correctClicks: state.correctClicks,
           streak: state.streak,
           maxStreak: state.maxStreak,
+          updatedAt: Date.now(),
         }
       : null;
 

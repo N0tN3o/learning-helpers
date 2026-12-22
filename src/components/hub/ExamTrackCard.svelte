@@ -73,45 +73,48 @@
     {/if}
   </div>
 
-  <div class="track-list" role="list">
-    {#if computed.combinedPack && computed.combinedSummary}
-      <button
-        type="button"
-        class="track-row track-row--combined"
-        onclick={() => onOpenPack?.({ packId: computed.combinedPack.id })}
-      >
-        <span class="track-row-main">
-          <span class="track-row-title">{t('hub.trackCombinedTitle')}</span>
-          <span class="track-row-meta">
-            {t('hub.trackCombinedSub')} •
-            {t('hub.packProgressLabel', {
-              practiced: computed.combinedSummary.practiced,
-              total: computed.combinedSummary.total,
-            })} ({computed.combinedSummary.pct}%)
+  <div class="track-practice-block">
+    <div class="track-list-label">{t('hub.trackPracticeHeading')}</div>
+    <div class="track-list" role="list">
+      {#if computed.combinedPack && computed.combinedSummary}
+        <button
+          type="button"
+          class="track-row track-row--combined"
+          onclick={() => onOpenPack?.({ packId: computed.combinedPack.id, level: trackLevel })}
+        >
+          <span class="track-row-main">
+            <span class="track-row-title">{t('hub.trackCombinedTitle')}</span>
+            <span class="track-row-meta">
+              {t('hub.trackCombinedSub')} •
+              {t('hub.packProgressLabel', {
+                practiced: computed.combinedSummary.practiced,
+                total: computed.combinedSummary.total,
+              })} ({computed.combinedSummary.pct}%)
+            </span>
           </span>
-        </span>
-        <span class="track-row-arrow" aria-hidden="true">&rarr;</span>
-      </button>
-    {/if}
+          <span class="track-row-cta">{t('hub.trackRowPracticeCta')} &rarr;</span>
+        </button>
+      {/if}
 
-    {#each computed.trackPacks as { pack, summary } (pack.id)}
-      <button
-        type="button"
-        class="track-row"
-        onclick={() => onOpenPack?.({ packId: pack.id })}
-      >
-        <span class="track-row-main">
-          <span class="track-row-title">{pack.hubTitle || pack.title}</span>
-          <span class="track-row-meta">
-            {t('hub.packProgressLabel', {
-              practiced: summary.practiced,
-              total: summary.total,
-            })} ({summary.pct}%)
+      {#each computed.trackPacks as { pack, summary } (pack.id)}
+        <button
+          type="button"
+          class="track-row"
+          onclick={() => onOpenPack?.({ packId: pack.id, level: trackLevel })}
+        >
+          <span class="track-row-main">
+            <span class="track-row-title">{pack.hubTitle || pack.title}</span>
+            <span class="track-row-meta">
+              {t('hub.packProgressLabel', {
+                practiced: summary.practiced,
+                total: summary.total,
+              })} ({summary.pct}%)
+            </span>
           </span>
-        </span>
-        <span class="track-row-arrow" aria-hidden="true">&rarr;</span>
-      </button>
-    {/each}
+          <span class="track-row-cta">{t('hub.trackRowPracticeCta')} &rarr;</span>
+        </button>
+      {/each}
+    </div>
   </div>
 
   <div class="card-bottom">
@@ -133,10 +136,13 @@
     <div class="track-footer">
       <button
         type="button"
-        class="btn btn--exam"
+        class="btn btn--exam track-exam-btn"
         onclick={() => onOpenExamConfirm?.({ trackId: track.id })}
       >
-        {t('hub.trackExamBtn')}
+        <svg class="ui-icon" aria-hidden="true" focusable="false">
+          <use href="#icon-award"></use>
+        </svg>
+        <span>{t('hub.trackExamBtn')}</span>
       </button>
     </div>
   </div>
@@ -230,6 +236,20 @@
     color: var(--emerald-800);
   }
 
+  .track-practice-block {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+  }
+
+  .track-list-label {
+    font-size: 0.69rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--text-muted);
+  }
+
   .track-list {
     display: flex;
     flex-direction: column;
@@ -291,15 +311,22 @@
     line-height: 1.35;
   }
 
-  .track-row-arrow {
-    font-size: 0.88rem;
+  .track-row-cta {
+    font-size: 0.74rem;
     font-weight: 700;
     color: var(--accent-sky);
+    white-space: nowrap;
     flex-shrink: 0;
   }
 
-  .track-row--combined .track-row-arrow {
+  .track-row--combined .track-row-cta {
     color: var(--accent-indigo);
+  }
+
+  .track-exam-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
   }
 
   .card-bottom {

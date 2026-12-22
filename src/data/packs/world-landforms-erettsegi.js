@@ -146,9 +146,9 @@ const EXTRA_ERETTSEGI_LANDFORMS = [
 export const WORLD_LANDFORMS_ERETTSEGI_PACK = {
   ...WORLD_LANDFORMS_PACK,
   id: 'world-landforms-erettsegi',
-  title: 'Felszínformák — Érettségi bővített',
+  title: 'Felszínformák (Érettségi bővített)',
   subtitle: 'Szárazföldi felszínformák, sivatagok és medencék • 109 elem',
-  hubTitle: 'Felszínformák — Érettségi',
+  hubTitle: 'Felszínformák (Érettségi)',
   hubSubtitle: 'Bővített érettségi névanyag',
   summary: '101 felszínforma + sivatagok és medencék',
   description:

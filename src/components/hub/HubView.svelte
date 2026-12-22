@@ -2,8 +2,7 @@
   import { EDUCATION_LEVEL_ORDER, EDUCATION_LEVELS } from '../../data/educationLevels.js';
   import { loadSavedDecks } from '../../deck/deckService.js';
   import { t } from '../../i18n/index.js';
-  import { loadActivePackId } from '../../state/storage.js';
-  import { groupPacks, summarizePackProgress } from '../../views/hubProgress.js';
+  import { findContinuableRound, groupPacks } from '../../views/hubProgress.js';
   import ExamTrackCard from './ExamTrackCard.svelte';
   import HubTopBar from './HubTopBar.svelte';
   import TopicPackCard from './TopicPackCard.svelte';
@@ -16,6 +15,7 @@
     onSelectSubject,
     onBackToSubjects,
     onOpenPack,
+    onContinueRound,
     onOpenExamConfirm,
     onOpenDeck,
     onShareDeck,
@@ -57,24 +57,30 @@
 
   let continueInfo = $derived.by(() => {
     void hubState.revision;
-    if (subjectPacks.length === 0) return null;
-    const lastId = loadActivePackId(packRegistry);
-    const candidate = subjectPacks.find((p) => p.id === lastId) || subjectPacks[0];
-    if (!candidate) return null;
+    const foundRound = findContinuableRound(subjectPacks, packRegistry);
+    if (!foundRound) return null;
 
-    const summary = summarizePackProgress(candidate);
-    const lt = summary.progress.lifetime;
-    if (!summary.hasActiveRound && summary.practiced === 0 && lt.completedRounds === 0) {
-      return null;
+    const ar = foundRound.activeRound;
+    const parts = [
+      t('hub.continueRoundMeta', {
+        found: foundRound.found,
+        total: foundRound.total,
+      }),
+    ];
+    if (ar.selectedLevel && ar.selectedLevel !== 'all' && EDUCATION_LEVELS[ar.selectedLevel]) {
+      parts.push(t(EDUCATION_LEVELS[ar.selectedLevel].shortKey));
     }
-
-    const metaText = summary.hasActiveRound
-      ? t('hub.continueRoundMeta', { found: summary.activeFound, total: summary.activeTotal })
-      : t('hub.continueProgressMeta', { rounds: lt.completedRounds, acc: lt.bestAccuracy });
+    const qtypeKey =
+      ar.questionType === 'identify-choice'
+        ? 'questionType.choice'
+        : ar.questionType === 'identify-type'
+          ? 'questionType.type'
+          : 'questionType.find';
+    parts.push(t(qtypeKey));
 
     return {
-      pack: candidate,
-      metaText,
+      pack: foundRound.pack,
+      metaText: parts.join(' • '),
     };
   });
 
@@ -136,7 +142,7 @@
       <button
         type="button"
         class="btn btn--primary"
-        onclick={() => onOpenPack?.({ packId: continueInfo.pack.id })}
+        onclick={() => onContinueRound?.({ packId: continueInfo.pack.id })}
       >
         {t('hub.continueBtn')} &rarr;
       </button>

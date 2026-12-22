@@ -546,7 +546,7 @@ export function createHud({ dom, state }) {
 
   function renderPackHeaderAndLegend() {
     const pack = state.pack;
-    document.title = `${pack.title} — ${pack.subtitle}`;
+    document.title = `${pack.title} | ${pack.subtitle}`;
     if (dom.brandTitle) dom.brandTitle.textContent = pack.title;
     if (dom.brandSubtitle) dom.brandSubtitle.textContent = pack.subtitle;
     if (dom.sidebarBrandTitle) dom.sidebarBrandTitle.textContent = pack.title;
@@ -749,7 +749,7 @@ export function createHud({ dom, state }) {
       if (hasExams) {
         dom.lifetimeExams.textContent = state.lifetime.completedExams;
         const g = state.lifetime.bestExamGrade;
-        dom.lifetimeBestGrade.textContent = g > 0 ? `${g} (${t(`grade.grade${g}`)})` : '—';
+        dom.lifetimeBestGrade.textContent = g > 0 ? `${g} (${t(`grade.grade${g}`)})` : '-';
       }
     }
 

@@ -479,7 +479,55 @@ function clearAllFilters() {
   }
 }
 
-function switchPack(packId, { deck = null, reason = null, shouldClearHash = true } = {}) {
+function restoreStartedRoundContext(pack, ar) {
+  state.mode = 'practice';
+  hud.setModeUI('practice');
+
+  if (!ar || typeof ar !== 'object') {
+    return null;
+  }
+
+  const validQtype =
+    ar.questionType === 'find' ||
+    ar.questionType === 'identify-choice' ||
+    ar.questionType === 'identify-type'
+      ? ar.questionType
+      : 'find';
+  state.questionType = validQtype;
+  state.selectedLevel = isValidEducationLevel(ar.selectedLevel) ? ar.selectedLevel : 'all';
+
+  const savedDeck = ar.deckId
+    ? loadDeck({ type: 'local', packId: pack.id, deckId: ar.deckId }, packRegistry)
+    : null;
+  if (ar.deckId && !savedDeck) {
+    return null;
+  }
+
+  const validCat =
+    ar.selectedCat === 'all' || Boolean(pack.categories[ar.selectedCat]) ? ar.selectedCat : 'all';
+  const validSubcat =
+    ar.selectedSubcat === 'all' ||
+    (pack.subcategories?.[ar.selectedSubcat] &&
+      pack.subcategories[ar.selectedSubcat].parentCat === validCat)
+      ? ar.selectedSubcat
+      : 'all';
+  const validCont =
+    ar.selectedContinent === 'all' || pack.continents.includes(ar.selectedContinent)
+      ? ar.selectedContinent
+      : 'all';
+
+  return {
+    deck: savedDeck,
+    selectedCat: validCat,
+    selectedSubcat: validSubcat,
+    selectedContinent: validCont,
+  };
+}
+
+function switchPack(
+  packId,
+  { deck = null, reason = null, shouldClearHash = true, resumeActiveRound = false } = {}
+) {
   if (!confirmLeaveRunningExam()) {
     dom.packSelect.value = state.pack.id;
     return;
@@ -515,11 +563,22 @@ function switchPack(packId, { deck = null, reason = null, shouldClearHash = true
 
   let targetDeck = deck;
   let restoredFilters = null;
-  if (
+  if (resumeActiveRound && !targetDeck && nextProgress.activeRound && !nextProgress.activeRound.isSharedDeck) {
+    const ctx = restoreStartedRoundContext(newPack, nextProgress.activeRound);
+    if (ctx) {
+      targetDeck = ctx.deck;
+      restoredFilters = {
+        selectedCat: ctx.selectedCat,
+        selectedSubcat: ctx.selectedSubcat,
+        selectedContinent: ctx.selectedContinent,
+      };
+    }
+  } else if (
     !targetDeck &&
     nextProgress.activeRound &&
     !nextProgress.activeRound.isSharedDeck &&
-    (nextProgress.activeRound.questionType || 'find') === state.questionType
+    (nextProgress.activeRound.questionType || 'find') === state.questionType &&
+    (nextProgress.activeRound.selectedLevel || 'all') === (state.selectedLevel || 'all')
   ) {
     const ar = nextProgress.activeRound;
     const savedDeck = ar.deckId
@@ -874,6 +933,7 @@ async function enterWorkspace({
   examTier = null,
   examPresetLabel = null,
   autoStartExam = false,
+  resumeActiveRound = false,
   isInitialBoot = false,
 } = {}) {
   const wasInitialized = mapInitialized;
@@ -893,6 +953,41 @@ async function enterWorkspace({
   }
 
   const targetPackId = packId || state.pack.id;
+  if (resumeActiveRound) {
+    if (targetPackId !== state.pack.id) {
+      switchPack(targetPackId, { shouldClearHash: false, resumeActiveRound: true });
+      return;
+    }
+    const saved = loadProgress(state.pack.id, state.pack);
+    const ar = saved.activeRound && !saved.activeRound.isSharedDeck ? saved.activeRound : null;
+    const ctx = restoreStartedRoundContext(state.pack, ar);
+    if (ctx) {
+      state.activeDeck = toActiveDeck(ctx.deck);
+      state.selectedCat = ctx.selectedCat;
+      state.selectedSubcat = ctx.selectedSubcat;
+      state.selectedContinent = ctx.selectedContinent;
+    }
+    refreshPackUI();
+    persistSettings();
+    const restored = ar ? quizEngine.restoreRound(ar) : false;
+    if (!restored) {
+      quizEngine.startNewRound();
+    } else if (
+      state.foundIds.size > 0 ||
+      state.totalClicks > 0 ||
+      state.everSkippedIds.size > 0 ||
+      state.skippedReviewGate
+    ) {
+      hud.showToast(
+        'info',
+        t('toast.resumedTitle'),
+        t('toast.resumedSub', { found: state.foundIds.size, total: state.roundPool.length }),
+        2400
+      );
+    }
+    return;
+  }
+
   if (
     !wasInitialized &&
     isInitialBoot &&
@@ -944,6 +1039,14 @@ async function enterWorkspace({
 
   if (!wasInitialized) {
     bootInitialWorkspaceRound();
+  } else if (
+    state.mode === 'practice' &&
+    (state.quizFiltersDirty ||
+      state.roundPool.length === 0 ||
+      !state.roundPool.every((f) => matchesFilter(state, f)))
+  ) {
+    refreshPackUI();
+    quizEngine.startNewRound();
   } else {
     mapView.updateFeatureVisuals();
     hud.updateHUD();
@@ -1432,6 +1535,7 @@ function handleHashChange() {
         examTier: launch?.examTier || null,
         examPresetLabel: launch?.examPresetLabel || null,
         autoStartExam: Boolean(launch?.autoStartExam),
+        resumeActiveRound: Boolean(launch?.resumeActiveRound),
       });
       return;
     }
@@ -2313,9 +2417,14 @@ async function init() {
       onBackToSubjects: () => {
         window.location.hash = buildRouteHash({ view: 'landing' });
       },
-      onOpenPack: ({ packId }) => {
+      onOpenPack: ({ packId, level = null }) => {
         if (!packRegistry.hasPack(packId)) return;
         const pack = packRegistry.getPackById(packId);
+        if (level && isValidEducationLevel(level) && level !== state.selectedLevel) {
+          state.selectedLevel = level;
+          persistSettings();
+          refreshPackUI();
+        }
         const learningMode = state.mode === 'study' ? 'study' : 'practice';
         pendingHubLaunch = { mode: learningMode };
         const nextHash = buildRouteHash({
@@ -2326,6 +2435,22 @@ async function init() {
         if (window.location.hash === nextHash) {
           pendingHubLaunch = null;
           enterWorkspace({ packId: pack.id, mode: learningMode });
+        } else {
+          window.location.hash = nextHash;
+        }
+      },
+      onContinueRound: ({ packId }) => {
+        if (!packRegistry.hasPack(packId)) return;
+        const pack = packRegistry.getPackById(packId);
+        pendingHubLaunch = { mode: 'practice', resumeActiveRound: true };
+        const nextHash = buildRouteHash({
+          view: 'workspace',
+          subjectId: pack.subject,
+          packId: pack.id,
+        });
+        if (window.location.hash === nextHash) {
+          pendingHubLaunch = null;
+          enterWorkspace({ packId: pack.id, mode: 'practice', resumeActiveRound: true });
         } else {
           window.location.hash = nextHash;
         }

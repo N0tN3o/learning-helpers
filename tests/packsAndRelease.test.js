@@ -74,6 +74,18 @@ describe('pack data integrity', () => {
 
         const stage = RELEASE_CONFIG.packs[pack.id];
         expect(VALID_STAGES.has(stage)).toBe(true);
+
+        for (const field of ['title', 'subtitle', 'hubTitle', 'hubSubtitle', 'summary', 'description']) {
+          if (typeof pack[field] === 'string') {
+            expect(pack[field], `Unexpected em-dash in ${pack.id}.${field}`).not.toContain('\u2014');
+          }
+        }
+        for (const f of pack.features) {
+          expect(f.name, `Unexpected em-dash in ${f.id}.name`).not.toContain('\u2014');
+          if (typeof f.note === 'string') {
+            expect(f.note, `Unexpected em-dash in ${f.id}.note`).not.toContain('\u2014');
+          }
+        }
       });
 
       it('has unique IDs, valid categories/subcategories/continents, and non-colliding canonical names', () => {

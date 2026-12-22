@@ -1,0 +1,170 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { saveProgress, saveSettings } from '../src/state/storage.js';
+import { createState } from '../src/state/store.js';
+import { findContinuableRound, hasStartedActiveRound } from '../src/views/hubProgress.js';
+
+function createMemoryStorage() {
+  const map = new Map();
+  return {
+    get length() {
+      return map.size;
+    },
+    key(i) {
+      return [...map.keys()][i] ?? null;
+    },
+    getItem(k) {
+      return map.has(k) ? map.get(k) : null;
+    },
+    setItem(k, v) {
+      map.set(k, String(v));
+    },
+    removeItem(k) {
+      map.delete(k);
+    },
+    clear() {
+      map.clear();
+    },
+  };
+}
+
+const PACK_A = {
+  id: 'pack-a',
+  title: 'Pack A',
+  categories: { c: { id: 'c', label: 'Cat' } },
+  subcategories: {},
+  continents: ['Európa'],
+  features: [
+    { id: 'a1', name: 'Alpha', cat: 'c', type: 'point', continent: 'Európa', coords: [10, 45], levels: ['kozep', 'emelt'] },
+    { id: 'a2', name: 'Beta', cat: 'c', type: 'point', continent: 'Európa', coords: [11, 46], levels: ['kozep', 'emelt'] },
+  ],
+};
+
+const PACK_B = {
+  id: 'pack-b',
+  title: 'Pack B',
+  categories: { c: { id: 'c', label: 'Cat' } },
+  subcategories: {},
+  continents: ['Európa'],
+  features: [
+    { id: 'b1', name: 'Gamma', cat: 'c', type: 'point', continent: 'Európa', coords: [12, 47], levels: ['kozep', 'emelt'] },
+    { id: 'b2', name: 'Delta', cat: 'c', type: 'point', continent: 'Európa', coords: [13, 48], levels: ['kozep', 'emelt'] },
+  ],
+};
+
+const REGISTRY = {
+  DEFAULT_PACK_ID: 'pack-a',
+  hasPack: (id) => id === 'pack-a' || id === 'pack-b',
+  getPackById: (id) => (id === 'pack-b' ? PACK_B : PACK_A),
+};
+
+describe('hubProgress continue detection', () => {
+  beforeEach(() => {
+    vi.stubGlobal('localStorage', createMemoryStorage());
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('distinguishes unstarted 0-click rounds from genuinely started rounds', () => {
+    expect(hasStartedActiveRound(null)).toBe(false);
+    expect(
+      hasStartedActiveRound({
+        roundPoolIds: ['a1', 'a2'],
+        foundIds: [],
+        totalClicks: 0,
+        everSkippedIds: [],
+        skippedQueueIds: [],
+        skippedReviewGate: false,
+      })
+    ).toBe(false);
+
+    expect(
+      hasStartedActiveRound({
+        roundPoolIds: ['a1', 'a2'],
+        foundIds: ['a1'],
+        totalClicks: 1,
+      })
+    ).toBe(true);
+
+    expect(
+      hasStartedActiveRound({
+        roundPoolIds: ['a1', 'a2'],
+        foundIds: [],
+        totalClicks: 0,
+        skippedQueueIds: ['a1'],
+      })
+    ).toBe(true);
+
+    expect(
+      hasStartedActiveRound({
+        roundPoolIds: ['a1', 'a2'],
+        foundIds: [],
+        totalClicks: 0,
+        skippedReviewGate: true,
+      })
+    ).toBe(true);
+  });
+
+  it('continues the genuinely started round even after browsing another pack without clicking', () => {
+    // 1. User starts a round on Pack A (kozep, identify-choice) and answers 1 item
+    const stateA = createState(PACK_A, {
+      mode: 'practice',
+      selectedLevel: 'kozep',
+      questionType: 'identify-choice',
+    });
+    stateA.roundPool = [stateA.features[0], stateA.features[1]];
+    stateA.foundIds.add('a1');
+    stateA.totalClicks = 1;
+    stateA.correctClicks = 1;
+    stateA.currentTarget = stateA.features[1];
+    saveProgress(PACK_A.id, stateA);
+    saveSettings(stateA);
+
+    // 2. User opens Pack B, gets a fresh unstarted round (0 clicks), and returns to Hub
+    const stateB = createState(PACK_B, { mode: 'practice', selectedLevel: 'all' });
+    stateB.roundPool = [stateB.features[0], stateB.features[1]];
+    stateB.currentTarget = stateB.features[0];
+    stateB.queue = [stateB.features[1]];
+    saveProgress(PACK_B.id, stateB);
+    saveSettings(stateB);
+
+    const cont = findContinuableRound([PACK_A, PACK_B], REGISTRY);
+    expect(cont).not.toBeNull();
+    expect(cont.pack.id).toBe('pack-a');
+    expect(cont.found).toBe(1);
+    expect(cont.total).toBe(2);
+    expect(cont.activeRound.selectedLevel).toBe('kozep');
+    expect(cont.activeRound.questionType).toBe('identify-choice');
+  });
+
+  it('picks the most recently updated started round and returns null when none are started', () => {
+    expect(findContinuableRound([PACK_A, PACK_B], REGISTRY)).toBeNull();
+
+    localStorage.setItem(
+      'lh:v1:progress:pack-a',
+      JSON.stringify({
+        activeRound: {
+          roundPoolIds: ['a1', 'a2'],
+          foundIds: ['a1'],
+          totalClicks: 1,
+          updatedAt: 1000,
+        },
+      })
+    );
+    localStorage.setItem(
+      'lh:v1:progress:pack-b',
+      JSON.stringify({
+        activeRound: {
+          roundPoolIds: ['b1', 'b2'],
+          foundIds: ['b1'],
+          totalClicks: 1,
+          updatedAt: 2000,
+        },
+      })
+    );
+
+    const latest = findContinuableRound([PACK_A, PACK_B], REGISTRY);
+    expect(latest?.pack.id).toBe('pack-b');
+  });
+});
