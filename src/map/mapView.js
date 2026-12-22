@@ -519,17 +519,17 @@ export function createMapView({
           if (maxX < visMinX || minX > visMaxX || maxY < visMinY || minY > visMaxY) continue;
 
           const f = item.feature;
-          const isDim = dimUnmatched && !matchesFilter(state, f);
+          if (dimUnmatched && !matchesFilter(state, f)) continue;
           const isRev = isReverseTarget(f);
           const isFound = isQuiz && state.foundIds.has(f.id) && !isRev;
           const isMissed = isExamMissed(f);
           const isSkipped = isRoundSkipped(f);
           const isHint = hintTargetId === f.id;
           const isStudySel = state.mode === 'study' && state.selectedStudyId === f.id;
-          const isHovered = !isDim && state.hoveredId === f.id;
+          const isHovered = state.hoveredId === f.id;
           const isWrong = wrongWave !== null && wrongFlashAnim?.id === f.id;
 
-          let groupAlpha = isDim ? 0.18 : 1;
+          let groupAlpha = 1;
           if (isRev && revWave !== null && reverseAnim?.id === f.id) {
             groupAlpha *= 1 - 0.58 * revWave;
           } else if (isHint && hintWave !== null && hintAnim?.id === f.id) {
@@ -611,17 +611,17 @@ export function createMapView({
           if (maxX < visMinX || minX > visMaxX || maxY < visMinY || minY > visMaxY) continue;
 
           const f = item.feature;
-          const isDim = dimUnmatched && !matchesFilter(state, f);
+          if (dimUnmatched && !matchesFilter(state, f)) continue;
           const isRev = isReverseTarget(f);
           const isFound = isQuiz && state.foundIds.has(f.id) && !isRev;
           const isMissed = isExamMissed(f);
           const isSkipped = isRoundSkipped(f);
           const isHint = hintTargetId === f.id;
           const isStudySel = state.mode === 'study' && state.selectedStudyId === f.id;
-          const isHovered = !isDim && state.hoveredId === f.id;
+          const isHovered = state.hoveredId === f.id;
           const isWrong = wrongWave !== null && wrongFlashAnim?.id === f.id;
 
-          let groupAlpha = isDim ? 0.18 : 1;
+          let groupAlpha = 1;
           if (isRev && revWave !== null && reverseAnim?.id === f.id) {
             groupAlpha *= 1 - 0.58 * revWave;
           } else if (isHint && hintWave !== null && hintAnim?.id === f.id) {
@@ -693,17 +693,17 @@ export function createMapView({
           }
 
           const f = item.feature;
-          const isDim = dimUnmatched && !matchesFilter(state, f);
+          if (dimUnmatched && !matchesFilter(state, f)) continue;
           const isRev = isReverseTarget(f);
           const isFound = isQuiz && state.foundIds.has(f.id) && !isRev;
           const isMissed = isExamMissed(f);
           const isSkipped = isRoundSkipped(f);
           const isHint = hintTargetId === f.id;
           const isStudySel = state.mode === 'study' && state.selectedStudyId === f.id;
-          const isHovered = !isDim && state.hoveredId === f.id;
+          const isHovered = state.hoveredId === f.id;
           const isWrong = wrongWave !== null && wrongFlashAnim?.id === f.id;
 
-          let groupAlpha = isDim ? 0.18 : 1;
+          let groupAlpha = 1;
           let extraScale = isHovered && allowHoverScale ? 1.18 : 1;
           if (isRev && revWave !== null && reverseAnim?.id === f.id) {
             extraScale *= 1 + 0.22 * revWave;

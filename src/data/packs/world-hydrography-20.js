@@ -9,6 +9,8 @@ export const WORLD_HYDROGRAPHY_PACK = {
   tier: 'free',
   title: 'Vízrajzi Vaktérkép Gyakorló',
   subtitle: 'Folyók, tavak, tengerek, öblök és szorosok • 68 érettségi elem',
+  description:
+    'A Föld legfontosabb folyói, tavai, beltengerei, öblei és szorosai egyetlen vaktérképen.',
 
   categoryOrder: ['folyo', 'to', 'tenger', 'szoros'],
   layerOrder: ['tenger', 'folyo', 'to', 'szoros'],

@@ -9,6 +9,8 @@ export const WORLD_LANDFORMS_PACK = {
   tier: 'free',
   title: 'Topográfiai Vaktérkép Gyakorló',
   subtitle: 'A szárazföldek felszínformái • 101 hivatalos névanyag',
+  description:
+    'Az eredeti 101 elemes felszínforma-gyűjtemény vulkánokkal, ősmasszívumokkal, hegységekkel és síkságokkal.',
 
   categoryOrder: ['vulkan', 'osfold', 'rog', 'lanc', 'siksag'],
   layerOrder: ['osfold', 'siksag', 'rog', 'lanc', 'vulkan'],
