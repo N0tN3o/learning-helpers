@@ -20,6 +20,8 @@ export function createMapView({
   onFeatureClick,
   onFeatureHover,
   onTooltipMove,
+  onActiveZoomChange,
+  onLoadStateChange,
 }) {
   let currentPack = pack;
 
@@ -216,7 +218,11 @@ export function createMapView({
   }
 
   function setActiveZoomPill(key) {
-    if (!dom.zoomPillsBar) return;
+    if (typeof onActiveZoomChange === 'function') {
+      onActiveZoomChange(key);
+      return;
+    }
+    if (!dom?.zoomPillsBar) return;
     dom.zoomPillsBar.querySelectorAll('.zoom-pill').forEach((btn) => {
       const active = btn.dataset.region === key;
       btn.classList.toggle('is-active', active);
@@ -1445,7 +1451,11 @@ export function createMapView({
       syncViewportFit(false);
       renderAllFeatures();
       drawFrame();
-      dom.loadingOverlay.classList.add('is-hidden');
+      if (typeof onLoadStateChange === 'function') {
+        onLoadStateChange({ loading: false, errorText: null });
+      } else {
+        dom?.loadingOverlay?.classList.add('is-hidden');
+      }
 
       if (!isCoarsePointer()) {
         if (typeof window.requestIdleCallback === 'function') {
@@ -1462,7 +1472,11 @@ export function createMapView({
       return true;
     } catch (err) {
       console.error('World atlas load failed:', err);
-      dom.loadingText.textContent = t('map.loadError');
+      if (typeof onLoadStateChange === 'function') {
+        onLoadStateChange({ loading: true, errorText: t('map.loadError') });
+      } else if (dom?.loadingText) {
+        dom.loadingText.textContent = t('map.loadError');
+      }
       return false;
     }
   }

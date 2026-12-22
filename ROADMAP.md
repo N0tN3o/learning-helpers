@@ -100,8 +100,8 @@ Current packs in `src/data/packs/*.js` already include `id` and `subject: 'geogr
   - *Stage 1 (Current):* Git-backed declarative packs validated by Vitest + `release.config.js` channel gating + centralized `tokens.css` theming.
   - *Stage 2 (5–10+ packs / dedicated host):* Headless CMS & versioned JSON CDN (e.g., Supabase or Cloudflare D1/R2) for rapid pack/style updates without code redeploys, paired with remote feature flags & A/B testing (e.g., PostHog or edge bucketing).
 - **UI Framework Migration (Svelte 5):**
-  - *Stage 1 (Done on `dev`):* Installed Svelte 5 + `@sveltejs/vite-plugin-svelte` on Vite 6 and migrated the Subject Hub into reactive Svelte 5 components (`src/components/hub/*`) while keeping production bundles tree-shaken (`0` Svelte/Hub bytes in prod while `suiteHub: 'dev'`).
-  - *Stage 2 (Next):* Migrate the Workspace UI shell (`AppHeader`, `Sidebar`, `PromptBanner`, modals) into Svelte 5 components while keeping framework-agnostic `src/quiz/`, `src/deck/`, `src/data/`, `src/router/`, `src/map/`, and Vitest suites intact.
+  - *Stage 1 (Done on `dev`):* Installed Svelte 5 + `@sveltejs/vite-plugin-svelte` on Vite 6 and migrated the Subject Hub into reactive Svelte 5 components (`src/components/hub/*`) while keeping Hub & PerfLab chunks tree-shaken in prod while gated `'dev'`.
+  - *Stage 2 (Done on `dev`):* Migrated the Workspace UI shell (`AppHeader`, `PromptBanner`, `Sidebar`, `MapStage`, `SummaryModal`, `DeckBuilderModal`, `ShortcutsModal`, `ExamConfirmModal`, `MapTooltip`, `FeedbackToast` under `src/components/workspace/` bridged via `src/views/workspaceMount.js` & `workspaceState.svelte.js`) into Svelte 5 components, removing legacy imperative DOM modules (`src/ui/*`) while keeping framework-agnostic `src/quiz/`, `src/deck/`, `src/data/`, `src/router/`, `src/map/`, and Vitest suites intact.
 - **Per-Module WebGL / 3D Renderers:**
   - Keep lightweight Canvas 2D for 2D maps and flat diagrams.
   - Lazy-load WebGL (Three.js / MapLibre GL) strictly per-pack via the `renderer` field only when future subjects need 3D models (e.g., 3D globe, 3D anatomy, molecules, astronomy dome) or heavy street-level vector tiles.

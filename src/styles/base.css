@@ -25,6 +25,10 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+#workspace-root {
+  display: contents;
+}
+
 button,
 input,
 select {
