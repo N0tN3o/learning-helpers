@@ -92,7 +92,7 @@ export function mountWorkspaceView({
       x: event ? event.clientX : ws.tooltip.x,
       y: event ? event.clientY : ws.tooltip.y,
       catLabel: getCatLabelForPack(state.pack, f),
-      continent: f.continent || '',
+      continent: state.pack.continents.length > 1 ? f.continent || '' : '',
       name: f.name || '',
       note: f.note || '',
     });

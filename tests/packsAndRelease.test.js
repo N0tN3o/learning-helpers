@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { RELEASE_CONFIG, isStageEnabled } from '../release.config.js';
 import { VALID_FEATURE_LEVELS, featureMatchesLevel } from '../src/data/educationLevels.js';
+import { EUROPE_CAPITALS_PACK } from '../src/data/packs/europe-capitals.js';
+import { EUROPE_COUNTRIES_PACK } from '../src/data/packs/europe-countries.js';
 import { WORLD_ERETTSEGI_COMBINED_PACK } from '../src/data/packs/world-erettsegi-combined.js';
 import { WORLD_HYDROGRAPHY_PACK } from '../src/data/packs/world-hydrography-20.js';
 import { WORLD_LANDFORMS_PACK } from '../src/data/packs/world-landforms-101.js';
@@ -13,6 +15,8 @@ const ALL_PACKS = [
   WORLD_LANDFORMS_ERETTSEGI_PACK,
   WORLD_HYDROGRAPHY_PACK,
   WORLD_ERETTSEGI_COMBINED_PACK,
+  EUROPE_COUNTRIES_PACK,
+  EUROPE_CAPITALS_PACK,
 ];
 const VALID_STAGES = new Set(['prod', 'dev', 'off']);
 
@@ -35,6 +39,20 @@ describe('pack data integrity', () => {
     expect(WORLD_LANDFORMS_ERETTSEGI_PACK.features).toHaveLength(109);
     expect(WORLD_HYDROGRAPHY_PACK.features).toHaveLength(68);
     expect(WORLD_ERETTSEGI_COMBINED_PACK.features).toHaveLength(177);
+    expect(EUROPE_COUNTRIES_PACK.features).toHaveLength(46);
+    expect(EUROPE_CAPITALS_PACK.features).toHaveLength(46);
+    expect(
+      EUROPE_COUNTRIES_PACK.features.filter((f) => featureMatchesLevel(f, 'altalanos'))
+    ).toHaveLength(28);
+    expect(
+      EUROPE_COUNTRIES_PACK.features.filter((f) => featureMatchesLevel(f, 'kozep'))
+    ).toHaveLength(40);
+    expect(
+      EUROPE_CAPITALS_PACK.features.filter((f) => featureMatchesLevel(f, 'altalanos'))
+    ).toHaveLength(28);
+    expect(
+      EUROPE_CAPITALS_PACK.features.filter((f) => featureMatchesLevel(f, 'kozep'))
+    ).toHaveLength(40);
     expect(WORLD_ERETTSEGI_COMBINED_PACK.isCombined).toBe(true);
     expect(WORLD_ERETTSEGI_COMBINED_PACK.sourcePackIds).toEqual([
       'world-landforms-erettsegi',

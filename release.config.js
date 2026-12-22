@@ -30,6 +30,8 @@ export const RELEASE_CONFIG = {
     'world-landforms-erettsegi': 'prod',
     'world-hydrography-20': 'prod',
     'world-erettsegi-combined': 'prod',
+    'europe-countries': 'prod',
+    'europe-capitals': 'prod',
   },
 };
 

@@ -325,7 +325,9 @@
       colors,
       catLabel,
       showCatBadge: Boolean(rules.showCategoryBadge && hasTarget && !isExamFinished && cat),
-      showContinentBadge: Boolean(rules.showContinentHint && hasTarget && !isExamFinished),
+      showContinentBadge: Boolean(
+        rules.showContinentHint && hasTarget && !isExamFinished && pack.continents.length > 1
+      ),
       showKicker: !isExamFinished && hasTarget,
       targetNameText,
       showTargetName,

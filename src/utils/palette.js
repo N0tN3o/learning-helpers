@@ -12,6 +12,11 @@ const LIGHT_STD_CATS = {
   to: { color: '#0f766e', stroke: '#115e59' },
   tenger: { color: '#2563eb', stroke: '#1d4ed8' },
   szoros: { color: '#b45309', stroke: '#78350f' },
+  'nyugat-eu': { color: '#2563eb', stroke: '#1d4ed8' },
+  'kozep-eu': { color: '#0f766e', stroke: '#115e59' },
+  'eszak-eu': { color: '#2e7da3', stroke: '#1c5675' },
+  'del-eu': { color: '#b86535', stroke: '#7c3e18' },
+  'kelet-eu': { color: '#7e5ea6', stroke: '#573b7d' },
 };
 
 const LIGHT_STD_SUBCATS = {
@@ -31,6 +36,11 @@ const LIGHT_CB_CATS = {
   to: { color: '#1b85c2', stroke: '#004b75' },
   tenger: { color: '#005b96', stroke: '#00385e' },
   szoros: { color: '#d55e00', stroke: '#8f3d00' },
+  'nyugat-eu': { color: '#005b96', stroke: '#00385e' },
+  'kozep-eu': { color: '#1b85c2', stroke: '#004b75' },
+  'eszak-eu': { color: '#0072b2', stroke: '#004b75' },
+  'del-eu': { color: '#d98a00', stroke: '#804e00' },
+  'kelet-eu': { color: '#b55d90', stroke: '#7a2e5c' },
 };
 
 const LIGHT_CB_SUBCATS = {
@@ -50,6 +60,11 @@ const DARK_STD_CATS = {
   to: { color: '#2dd4bf', stroke: '#5eead4' },
   tenger: { color: '#60a5fa', stroke: '#93c5fd' },
   szoros: { color: '#fbbf24', stroke: '#fde68a' },
+  'nyugat-eu': { color: '#60a5fa', stroke: '#93c5fd' },
+  'kozep-eu': { color: '#2dd4bf', stroke: '#5eead4' },
+  'eszak-eu': { color: '#38bdf8', stroke: '#7dd3fc' },
+  'del-eu': { color: '#fb923c', stroke: '#fdba74' },
+  'kelet-eu': { color: '#c084fc', stroke: '#d8b4fe' },
 };
 
 const DARK_STD_SUBCATS = {
@@ -69,6 +84,11 @@ const DARK_CB_CATS = {
   to: { color: '#93d5fa', stroke: '#bae6fd' },
   tenger: { color: '#38bdf8', stroke: '#7dd3fc' },
   szoros: { color: '#ff7a33', stroke: '#ffb085' },
+  'nyugat-eu': { color: '#38bdf8', stroke: '#7dd3fc' },
+  'kozep-eu': { color: '#93d5fa', stroke: '#bae6fd' },
+  'eszak-eu': { color: '#56b4e9', stroke: '#93d5fa' },
+  'del-eu': { color: '#ffb733', stroke: '#ffd680' },
+  'kelet-eu': { color: '#f0a3cf', stroke: '#f5c2e0' },
 };
 
 const DARK_CB_SUBCATS = {

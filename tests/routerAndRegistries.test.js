@@ -53,6 +53,20 @@ describe('hashRouter allow-listing & Option B entry', () => {
       invalid: false,
     });
 
+    expect(parseHashRoute('#/geography/europe-countries', deps)).toEqual({
+      view: 'workspace',
+      subjectId: 'geography',
+      packId: 'europe-countries',
+      invalid: false,
+    });
+
+    expect(parseHashRoute('#/geography/europe-capitals', deps)).toEqual({
+      view: 'workspace',
+      subjectId: 'geography',
+      packId: 'europe-capitals',
+      invalid: false,
+    });
+
     expect(parseHashRoute('#/track/hu-erettsegi-geo', deps)).toEqual({
       view: 'track',
       trackId: 'hu-erettsegi-geo',
@@ -125,7 +139,7 @@ describe('registries & contextual pack grouping', () => {
       packRegistry.getPacksInGroup(syntheticPacks[2], syntheticPacks).map((p) => p.id)
     ).toEqual(['europe-capitals']);
 
-    // Live registry packs share world-physical
+    // Live registry packs group cleanly by packGroup
     const liveGroup = packRegistry.getPacksInGroup(packRegistry.getPackById('world-landforms-101'));
     expect(liveGroup.map((p) => p.id)).toEqual([
       'world-landforms-101',
@@ -133,6 +147,9 @@ describe('registries & contextual pack grouping', () => {
       'world-hydrography-20',
       'world-erettsegi-combined',
     ]);
+
+    const europeGroup = packRegistry.getPacksInGroup(packRegistry.getPackById('europe-countries'));
+    expect(europeGroup.map((p) => p.id)).toEqual(['europe-countries', 'europe-capitals']);
   });
 
   it('keeps subjects, exam tracks, and release.config.js in sync', () => {

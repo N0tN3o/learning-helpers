@@ -361,20 +361,23 @@ html[data-theme='dark'][data-palette='colorblind'] .progress-seg--deferred {
   border-color: var(--rose-200);
 }
 
-.badge--osfold {
+.badge--osfold,
+.badge--kelet-eu {
   background-color: var(--purple-50);
   color: var(--purple-800);
   border-color: var(--purple-200);
 }
 
-.badge--rog {
+.badge--rog,
+.badge--del-eu {
   background-color: var(--orange-50);
   color: var(--amber-900);
   border-color: var(--orange-200);
 }
 
 .badge--lanc,
-.badge--folyo {
+.badge--folyo,
+.badge--eszak-eu {
   background-color: var(--accent-sky-bg);
   color: var(--accent-sky-text);
   border-color: var(--accent-sky-light);
@@ -386,13 +389,15 @@ html[data-theme='dark'][data-palette='colorblind'] .progress-seg--deferred {
   border-color: var(--amber-200);
 }
 
-.badge--to {
+.badge--to,
+.badge--kozep-eu {
   background-color: var(--accent-teal-bg);
   color: var(--accent-teal-dark);
   border-color: var(--accent-teal-border);
 }
 
-.badge--tenger {
+.badge--tenger,
+.badge--nyugat-eu {
   background-color: var(--accent-indigo-bg);
   color: var(--accent-indigo-text);
   border-color: var(--accent-indigo-border);
@@ -2803,13 +2808,15 @@ html[data-palette='colorblind'] .badge--vulkan {
   border-color: #f4b183;
 }
 
-html[data-palette='colorblind'] .badge--osfold {
+html[data-palette='colorblind'] .badge--osfold,
+html[data-palette='colorblind'] .badge--kelet-eu {
   background-color: #fdf2f8;
   color: #7a2e5c;
   border-color: #e9b6d3;
 }
 
-html[data-palette='colorblind'] .badge--rog {
+html[data-palette='colorblind'] .badge--rog,
+html[data-palette='colorblind'] .badge--del-eu {
   background-color: #fffbeb;
   color: #804e00;
   border-color: #f6cf71;
@@ -2818,7 +2825,10 @@ html[data-palette='colorblind'] .badge--rog {
 html[data-palette='colorblind'] .badge--lanc,
 html[data-palette='colorblind'] .badge--folyo,
 html[data-palette='colorblind'] .badge--to,
-html[data-palette='colorblind'] .badge--tenger {
+html[data-palette='colorblind'] .badge--tenger,
+html[data-palette='colorblind'] .badge--nyugat-eu,
+html[data-palette='colorblind'] .badge--kozep-eu,
+html[data-palette='colorblind'] .badge--eszak-eu {
   background-color: #eff6ff;
   color: #004b75;
   border-color: #93c5fd;
@@ -2842,13 +2852,15 @@ html[data-theme='dark'][data-palette='colorblind'] .badge--vulkan {
   border-color: #d55e00;
 }
 
-html[data-theme='dark'][data-palette='colorblind'] .badge--osfold {
+html[data-theme='dark'][data-palette='colorblind'] .badge--osfold,
+html[data-theme='dark'][data-palette='colorblind'] .badge--kelet-eu {
   background-color: rgba(204, 121, 167, 0.22);
   color: #f9d5e9;
   border-color: #cc79a7;
 }
 
-html[data-theme='dark'][data-palette='colorblind'] .badge--rog {
+html[data-theme='dark'][data-palette='colorblind'] .badge--rog,
+html[data-theme='dark'][data-palette='colorblind'] .badge--del-eu {
   background-color: rgba(230, 159, 0, 0.22);
   color: #fde68a;
   border-color: #d98a00;
@@ -2857,7 +2869,10 @@ html[data-theme='dark'][data-palette='colorblind'] .badge--rog {
 html[data-theme='dark'][data-palette='colorblind'] .badge--lanc,
 html[data-theme='dark'][data-palette='colorblind'] .badge--folyo,
 html[data-theme='dark'][data-palette='colorblind'] .badge--to,
-html[data-theme='dark'][data-palette='colorblind'] .badge--tenger {
+html[data-theme='dark'][data-palette='colorblind'] .badge--tenger,
+html[data-theme='dark'][data-palette='colorblind'] .badge--nyugat-eu,
+html[data-theme='dark'][data-palette='colorblind'] .badge--kozep-eu,
+html[data-theme='dark'][data-palette='colorblind'] .badge--eszak-eu {
   background-color: rgba(86, 180, 233, 0.22);
   color: #d4effd;
   border-color: #56b4e9;

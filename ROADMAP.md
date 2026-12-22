@@ -81,7 +81,8 @@ Current packs in `src/data/packs/*.js` already include `id` and `subject: 'geogr
 - [x] Expand World Hydrography to 68 official Érettségi items (rivers, lakes, seas/gulfs, straits/canals) and add separate 109-item `world-landforms-erettsegi` pack while keeping original `world-landforms-101` intact (101 items) as the default pack
 - [x] Add Education Level curriculum tagging & filtering (`Teljes` / `Általános iskola` / `Középszintű érettségi` / `Emelt szintű érettségi`) across Hub, Workspace sidebar, and Exam Confirmation modal (Step A)
 - [x] Add combined physical geography pack (`world-erettsegi-combined`, 177 items reusing Landforms + Hydrography) and flexible configurable exam simulator (stratified sampling, custom item counts, auto/fixed/untimed timers, track presets including Érettségi I. 20/20) (Step B)
-- [ ] Expand regional/political geography packs (Europe / Hungary regional packs, countries & capitals)
+- [x] Add Europe political geography packs (`europe-countries`, `europe-capitals` — 46 states & 46 capitals backed by `world-atlas` 50m polygons, microstate markers, and regional viewport framing)
+- [ ] Expand remaining regional/political geography packs (Hungary Physical Geography & Regions, Hungary Counties & County Seats, World Countries & Capitals)
 - [ ] Verify performance budgets (`>= 30 FPS`, fast cold load) on Galaxy A54-class mobile hardware
 
 ---

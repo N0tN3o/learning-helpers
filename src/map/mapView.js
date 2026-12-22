@@ -8,6 +8,12 @@ import {
   isSubsetFilterActive,
   matchesFilter,
 } from '../state/store.js';
+import {
+  extractAtlasCountryMaps,
+  hasAtlasReference,
+  resolveAtlasCountryGeoJson,
+} from '../utils/atlasGeometry.js';
+import { getFeatureCenter } from '../utils/geo.js';
 import { getCategoryColors, getStatusColors } from '../utils/palette.js';
 
 const MAP_WIDTH = 1000;
@@ -67,6 +73,8 @@ export function createMapView({
   let borders110Data = null;
   let land50Data = null;
   let borders50Data = null;
+  let atlas110Maps = null;
+  let atlas50Maps = null;
   let land110Path = null;
   let borders110Path = null;
   let land50Path = null;
@@ -447,7 +455,12 @@ export function createMapView({
     const visMaxY = ((h - tr.y) / k - offY) / fitScale + pad;
 
     const allowDash = !perfFlags.noDashed && !isInteracting;
-    const useGestureLod = isInteracting && k < 3.0 && !perfFlags.forceAtlasRes && Boolean(land110Path);
+    const useGestureLod =
+      isInteracting &&
+      k < 3.0 &&
+      !perfFlags.forceAtlasRes &&
+      !currentPack.requireHighResAtlas &&
+      Boolean(land110Path);
     const use50m = !useGestureLod && activeAtlasRes === '50m';
 
     // 3. Graticule
@@ -824,6 +837,129 @@ export function createMapView({
           ctx.restore();
         }
       }
+
+      // --- Microstate Markers (always painted on top of all country polygons) ---
+      const microMargin = 14 * invScale;
+      for (let li = 0; li < featureLayers.length; li++) {
+        const polys = featureLayers[li].polygons;
+        for (let i = 0; i < polys.length; i++) {
+          const item = polys[i];
+          if (!item.microstateCenter) continue;
+          const [px, py] = item.microstateCenter;
+          if (
+            px + microMargin < visMinX ||
+            px - microMargin > visMaxX ||
+            py + microMargin < visMinY ||
+            py - microMargin > visMaxY
+          ) {
+            continue;
+          }
+
+          const f = item.feature;
+          if (dimUnmatched && !matchesFilter(state, f)) continue;
+          const isRev = isReverseTarget(f);
+          const isFound = isQuiz && state.foundIds.has(f.id) && !isRev;
+          const isMissed = isExamMissed(f);
+          const isSkipped = isRoundSkipped(f);
+          const isHint = hintTargetId === f.id;
+          const isStudySel = state.mode === 'study' && state.selectedStudyId === f.id;
+          const isHovered = state.hoveredId === f.id;
+          const isWrong = wrongWave !== null && wrongFlashAnim?.id === f.id;
+
+          let groupAlpha = 1;
+          let extraScale = isHovered && allowHoverScale ? 1.2 : 1;
+          if (isRev && revWave !== null && reverseAnim?.id === f.id) {
+            extraScale *= 1 + 0.22 * revWave;
+            groupAlpha *= 1 - 0.22 * revWave;
+          } else if (isHint && hintWave !== null && hintAnim?.id === f.id) {
+            groupAlpha *= 1 - 0.58 * hintWave;
+          }
+
+          let fillStyle = getFeatureFillStyle(f, vctx);
+          let fillAlpha = isRev ? 1 : isFound ? 0.95 : Math.min(0.95, getFeatureFillOpacity(f, isHovered, vctx) + 0.28);
+          let strokeStyle = isHint ? themeCache.fuchsia800 : '#ffffff';
+          let sw = 1.6;
+          let dash = null;
+
+          if (isSkipped) {
+            fillStyle = themeCache.skippedFill;
+            strokeStyle = '#ffffff';
+            fillAlpha = 0.92;
+            dash = [2.5, 1.5];
+          }
+          if (isMissed) {
+            fillStyle = themeCache.missedFill;
+            strokeStyle = '#ffffff';
+            fillAlpha = 0.96;
+          }
+          if (isFound) {
+            fillStyle = themeCache.solvedFill;
+            strokeStyle = '#ffffff';
+            fillAlpha = 0.95;
+          }
+          if (isStudySel) {
+            strokeStyle = themeCache.textStrong;
+            sw = 2.2;
+          }
+          if (isHint) {
+            fillStyle = themeCache.fuchsia600;
+            strokeStyle = themeCache.fuchsia800;
+            fillAlpha = 0.96;
+            sw = 2.1;
+          }
+          if (isRev) {
+            fillStyle = themeCache.reverseFill;
+            strokeStyle = themeCache.reverseStroke;
+            fillAlpha = 1;
+            sw = 2.3;
+          }
+          if (isWrong) {
+            strokeStyle = wrongWave > 0.5 ? themeCache.errorRedBright : themeCache.errorRed;
+            fillStyle = wrongWave > 0.35 ? themeCache.errorRedBright : fillStyle;
+            sw = 2.2;
+          }
+
+          ctx.save();
+          ctx.translate(px, py);
+          ctx.scale(invScale, invScale);
+
+          if (isHovered || isHint || isRev || isStudySel) {
+            ctx.globalAlpha = 0.85 * groupAlpha;
+            ctx.strokeStyle = isRev
+              ? themeCache.reverseStroke
+              : isHint
+                ? themeCache.fuchsia600
+                : themeCache.islandRingStroke;
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.arc(0, 0, 8.5, 0, Math.PI * 2);
+            ctx.setLineDash(allowDash ? [2.2, 1.8] : []);
+            ctx.stroke();
+            if (allowDash) ctx.setLineDash([]);
+          }
+
+          if (extraScale !== 1) ctx.scale(extraScale, extraScale);
+
+          ctx.beginPath();
+          ctx.arc(0, 0, 4.6, 0, Math.PI * 2);
+          ctx.globalAlpha = fillAlpha * groupAlpha;
+          ctx.fillStyle = fillStyle;
+          ctx.fill();
+          ctx.globalAlpha = groupAlpha;
+          ctx.strokeStyle = strokeStyle;
+          ctx.lineWidth = sw;
+          ctx.setLineDash(allowDash && dash ? dash : []);
+          ctx.stroke();
+          if (allowDash && dash) ctx.setLineDash([]);
+
+          ctx.beginPath();
+          ctx.arc(0, 0, 1.5, 0, Math.PI * 2);
+          ctx.fillStyle = '#ffffff';
+          ctx.fill();
+
+          ctx.restore();
+        }
+      }
     }
 
     ctx.globalAlpha = 1;
@@ -867,6 +1003,26 @@ export function createMapView({
       }
     }
     if (bestPoint) return bestPoint;
+
+    // 1b. Microstate polygon markers (tested before regular polygons so Vatican/San Marino/Monaco/etc. aren't swallowed by neighbors)
+    let bestMicro = null;
+    let bestMicroDist2 = hitR2;
+    for (let li = featureLayers.length - 1; li >= 0; li--) {
+      const polys = featureLayers[li].polygons;
+      for (let i = polys.length - 1; i >= 0; i--) {
+        const item = polys[i];
+        if (!item.microstateCenter) continue;
+        if (dimUnmatched && !matchesFilter(state, item.feature)) continue;
+        const dx = mx - item.microstateCenter[0];
+        const dy = my - item.microstateCenter[1];
+        const d2 = dx * dx + dy * dy;
+        if (d2 <= bestMicroDist2) {
+          bestMicroDist2 = d2;
+          bestMicro = item.feature;
+        }
+      }
+    }
+    if (bestMicro) return bestMicro;
 
     // Reset CTM to identity so isPointInStroke / isPointInPath operate directly in map-data space
     ctx.save();
@@ -920,7 +1076,7 @@ export function createMapView({
   // ==================== D3 ZOOM + RESIZE ====================
   const zoom = d3
     .zoom()
-    .scaleExtent([1, 22])
+    .scaleExtent([1, 36])
     .on('start', (event) => {
       if (suppressZoomEvents) return;
       if (event?.sourceEvent) pendingTransition = null;
@@ -1159,7 +1315,6 @@ export function createMapView({
   function zoomToProjected(px, py, scale = 1.05, duration = 600) {
     if (!viewportFit.ready) syncViewportFit(false);
     const token = ++transitionToken;
-    pendingTransition = { token, px, py, scale, duration, startedAt: performance.now() };
     const targetTr =
       scale <= 1.06
         ? d3.zoomIdentity
@@ -1171,6 +1326,13 @@ export function createMapView({
             const sy = h / 2 - by * scale;
             return d3.zoomIdentity.translate(sx, sy).scale(scale);
           })();
+    if (duration <= 0) {
+      pendingTransition = null;
+      canvasSel.interrupt();
+      canvasSel.call(zoom.transform, targetTr);
+      return;
+    }
+    pendingTransition = { token, px, py, scale, duration, startedAt: performance.now() };
     canvasSel
       .transition()
       .duration(duration)
@@ -1202,6 +1364,18 @@ export function createMapView({
   function zoomToFeature(feature, { maxScale = 15 } = {}) {
     setActiveZoomPill(null);
 
+    if (
+      feature.zoomTarget &&
+      Number.isFinite(feature.zoomTarget.lon) &&
+      Number.isFinite(feature.zoomTarget.lat)
+    ) {
+      const targetScale = Number.isFinite(feature.zoomTarget.scale)
+        ? Math.min(maxScale, feature.zoomTarget.scale)
+        : 6;
+      zoomToLonLat(feature.zoomTarget.lon, feature.zoomTarget.lat, targetScale, 650);
+      return;
+    }
+
     if (feature.type === 'point') {
       const [px, py] = projection(feature.coords);
       let nearest = Infinity;
@@ -1220,16 +1394,32 @@ export function createMapView({
       return;
     }
 
-    const pts = feature.coords.map((c) => projection(c));
     let minX = Infinity;
     let maxX = -Infinity;
     let minY = Infinity;
     let maxY = -Infinity;
-    for (const [x, y] of pts) {
-      if (x < minX) minX = x;
-      if (x > maxX) maxX = x;
-      if (y < minY) minY = y;
-      if (y > maxY) maxY = y;
+
+    // Prefer exact projected bbox from built atlas polygons when available
+    let usedBuiltBbox = false;
+    if (hasAtlasReference(feature)) {
+      for (let li = 0; li < featureLayers.length; li++) {
+        const hit = featureLayers[li].polygons.find((p) => p.feature.id === feature.id);
+        if (hit && hit.bbox && hit.bbox.every(Number.isFinite)) {
+          [minX, minY, maxX, maxY] = hit.bbox;
+          usedBuiltBbox = true;
+          break;
+        }
+      }
+    }
+
+    if (!usedBuiltBbox) {
+      const pts = feature.coords.map((c) => projection(c));
+      for (const [x, y] of pts) {
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+      }
     }
 
     const cx = (minX + maxX) / 2;
@@ -1252,9 +1442,16 @@ export function createMapView({
     canvasSel.transition().duration(280).call(zoom.scaleBy, 1 / 1.55);
   }
 
-  function zoomReset() {
-    setActiveZoomPill('world');
-    zoomToProjected(MAP_WIDTH / 2, MAP_HEIGHT / 2, 1, 500);
+  function zoomReset({ animate = true } = {}) {
+    const defaultView = Array.isArray(currentPack.regionViews) ? currentPack.regionViews[0] : null;
+    const dur = animate ? 500 : 0;
+    if (defaultView && defaultView.scale > 1.06) {
+      setActiveZoomPill(defaultView.id);
+      zoomToLonLat(defaultView.lon, defaultView.lat, defaultView.scale, dur);
+      return;
+    }
+    setActiveZoomPill(defaultView?.id || 'world');
+    zoomToProjected(MAP_WIDTH / 2, MAP_HEIGHT / 2, 1, dur);
   }
 
   // ==================== FEATURE CACHING & STATE UPDATES ====================
@@ -1269,11 +1466,37 @@ export function createMapView({
       const catFeatures = state.features.filter((f) => f.cat === catId);
       if (catFeatures.length === 0) return;
 
+      const activeAtlasMaps = atlas50Maps || atlas110Maps;
       const polygons = catFeatures
         .filter((f) => f.type === 'polygon')
         .slice()
         .sort((a, b) => b._area - a._area)
         .map((f) => {
+          const microstateCenter = f.microstate
+            ? projection(f.center || getFeatureCenter(f))
+            : null;
+
+          if (hasAtlasReference(f) && activeAtlasMaps) {
+            const geo = resolveAtlasCountryGeoJson(f, activeAtlasMaps);
+            if (geo) {
+              const d = geoPath(geo) || '';
+              const bounds = geoPath.bounds(geo);
+              if (
+                d &&
+                bounds &&
+                Number.isFinite(bounds[0][0]) &&
+                Number.isFinite(bounds[1][0])
+              ) {
+                return {
+                  feature: f,
+                  path: new Path2D(d),
+                  bbox: [bounds[0][0] - 2, bounds[0][1] - 2, bounds[1][0] + 2, bounds[1][1] + 2],
+                  microstateCenter,
+                };
+              }
+            }
+          }
+
           const pts = f.coords.map((c) => projection(c));
           let minX = Infinity;
           let maxX = -Infinity;
@@ -1291,6 +1514,7 @@ export function createMapView({
             feature: f,
             path: new Path2D(d),
             bbox: [minX - 6, minY - 6, maxX + 6, maxY + 6],
+            microstateCenter,
           };
         });
 
@@ -1383,6 +1607,9 @@ export function createMapView({
   function setPack(newPack) {
     currentPack = newPack;
     renderAllFeatures();
+    if (newPack?.requireHighResAtlas && !highResLoaded) {
+      upgradeToHighResAtlas();
+    }
   }
 
   function flashWrongElement(feature) {
@@ -1412,11 +1639,19 @@ export function createMapView({
         const { default: world50 } = await import('world-atlas/countries-50m.json');
         land50Data = topojson.feature(world50, world50.objects.land);
         borders50Data = topojson.mesh(world50, world50.objects.countries, (a, b) => a !== b);
+        atlas50Maps = extractAtlasCountryMaps(world50);
         land50Path = new Path2D(geoPath(land50Data) || '');
         borders50Path = new Path2D(geoPath(borders50Data) || '');
         setAtlasAttr('50m');
         highResLoaded = true;
-        requestRender();
+        if (
+          currentPack.requireHighResAtlas ||
+          state.features.some((f) => hasAtlasReference(f))
+        ) {
+          renderAllFeatures();
+        } else {
+          requestRender();
+        }
       } catch (err) {
         highResPromise = null;
         console.warn('50m world atlas upgrade skipped; staying on 110m:', err);
@@ -1443,6 +1678,7 @@ export function createMapView({
       const { default: world110 } = await import('world-atlas/countries-110m.json');
       land110Data = topojson.feature(world110, world110.objects.land);
       borders110Data = topojson.mesh(world110, world110.objects.countries, (a, b) => a !== b);
+      atlas110Maps = extractAtlasCountryMaps(world110);
       land110Path = new Path2D(geoPath(land110Data) || '');
       borders110Path = new Path2D(geoPath(borders110Data) || '');
       setAtlasAttr('110m');
@@ -1450,6 +1686,9 @@ export function createMapView({
       bordersVisible = Boolean(getEffectiveRules(state).showBorders);
       syncViewportFit(false);
       renderAllFeatures();
+      if (currentPack.regionViews?.[0]?.scale > 1.06) {
+        zoomReset({ animate: false });
+      }
       drawFrame();
       if (typeof onLoadStateChange === 'function') {
         onLoadStateChange({ loading: false, errorText: null });
@@ -1457,7 +1696,9 @@ export function createMapView({
         dom?.loadingOverlay?.classList.add('is-hidden');
       }
 
-      if (!isCoarsePointer()) {
+      if (currentPack.requireHighResAtlas) {
+        upgradeToHighResAtlas();
+      } else if (!isCoarsePointer()) {
         if (typeof window.requestIdleCallback === 'function') {
           window.requestIdleCallback(() => {
             upgradeToHighResAtlas();

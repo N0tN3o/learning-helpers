@@ -69,7 +69,10 @@
     const isPractice = appState.mode === 'practice';
     const isExam = appState.mode === 'exam';
 
-    const sameGroupPacks = packRegistry.getPacksInGroup(pack);
+    const hasSuiteHub = typeof __FEATURE_SUITE_HUB__ !== 'undefined' && __FEATURE_SUITE_HUB__;
+    const sameGroupPacks = hasSuiteHub
+      ? packRegistry.getPacksInGroup(pack)
+      : packRegistry.getAllPacks();
     const packScoped = getPackScopedFeatures(appState);
     const levelScoped = getLevelScopedFeatures(appState);
     const continentScoped = getFeaturesForContinent(appState);
@@ -240,7 +243,10 @@
             colorblindMode: vm.colorblindMode,
             theme: vm.theme,
           }).color,
-          shortCont: getShortContinent(f.continent),
+          shortCont:
+            vm.pack.continents.length > 1
+              ? getShortContinent(f.continent)
+              : vm.pack.categories[f.cat]?.short || '',
         })),
       });
     }
@@ -655,23 +661,25 @@
       {/if}
     </section>
 
-    <!-- Continent Filter -->
-    <section class={['sidebar-section', vm.locked && 'is-exam-locked']}>
-      <label for="continent-select" class="section-label section-label--spaced">
-        {t('sidebar.continentLabel')}
-      </label>
-      <select
-        id="continent-select"
-        class="select-input"
-        value={vm.selectedContinent}
-        disabled={vm.locked}
-        onchange={(e) => onSelectContinent?.(e.currentTarget.value)}
-      >
-        {#each vm.continentOptions as opt (opt.id)}
-          <option value={opt.id} disabled={opt.disabled}>{opt.label}</option>
-        {/each}
-      </select>
-    </section>
+    <!-- Continent Filter (shown for multi-continent packs) -->
+    {#if vm.pack.continents.length > 1}
+      <section class={['sidebar-section', vm.locked && 'is-exam-locked']}>
+        <label for="continent-select" class="section-label section-label--spaced">
+          {t('sidebar.continentLabel')}
+        </label>
+        <select
+          id="continent-select"
+          class="select-input"
+          value={vm.selectedContinent}
+          disabled={vm.locked}
+          onchange={(e) => onSelectContinent?.(e.currentTarget.value)}
+        >
+          {#each vm.continentOptions as opt (opt.id)}
+            <option value={opt.id} disabled={opt.disabled}>{opt.label}</option>
+          {/each}
+        </select>
+      </section>
+    {/if}
 
     <!-- Study Mode Searchable List -->
     {#if vm.isStudy}

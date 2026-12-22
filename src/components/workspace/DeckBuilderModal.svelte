@@ -131,7 +131,10 @@
         items: items.map((f) => ({
           id: f.id,
           name: f.name,
-          shortCont: getShortContinent(f.continent),
+          shortCont:
+            pack.continents.length > 1
+              ? getShortContinent(f.continent)
+              : pack.categories[f.cat]?.short || '',
           checked: selectedIds.has(f.id),
         })),
       });

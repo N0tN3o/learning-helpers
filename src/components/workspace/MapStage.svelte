@@ -82,6 +82,7 @@
       feature: feat,
       catLabel: getCategoryLabel(appState.pack, feat),
       badgeClass: cat?.badgeClass || '',
+      showContinent: appState.pack.continents.length > 1,
       continent: feat.continent,
       name: feat.name,
       note: feat.note || '',
@@ -196,9 +197,11 @@
               <span id="study-detail-cat" class={`badge ${studyDetail.badgeClass}`}>
                 {studyDetail.catLabel}
               </span>
-              <span id="study-detail-continent" class="badge badge--continent">
-                {studyDetail.continent}
-              </span>
+              {#if studyDetail.showContinent}
+                <span id="study-detail-continent" class="badge badge--continent">
+                  {studyDetail.continent}
+                </span>
+              {/if}
             </div>
             <div id="study-detail-name" class="study-detail-name">{studyDetail.name}</div>
           </div>
