@@ -30,6 +30,7 @@ export const EUROPE_COUNTRIES_PACK = {
   renderer: 'geo-map-canvas',
   tier: 'free',
   requireHighResAtlas: true,
+  regionalBasemap: 'europe-10m',
   title: 'Európa országai',
   subtitle: 'Politikai vaktérkép • 46 európai állam',
   hubTitle: 'Európa országai',

@@ -13,6 +13,7 @@ export const EUROPE_CAPITALS_PACK = {
   renderer: 'geo-map-canvas',
   tier: 'free',
   requireHighResAtlas: true,
+  regionalBasemap: 'europe-10m',
   title: 'Európa fővárosai',
   subtitle: 'Politikai vaktérkép • 46 európai főváros',
   hubTitle: 'Európa fővárosai',

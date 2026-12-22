@@ -15,6 +15,7 @@ import {
 } from '../utils/atlasGeometry.js';
 import { getFeatureCenter } from '../utils/geo.js';
 import { getCategoryColors, getStatusColors } from '../utils/palette.js';
+import { loadRegionalBasemap } from './basemapLoader.js';
 
 const MAP_WIDTH = 1000;
 const MAP_HEIGHT = 540;
@@ -31,12 +32,11 @@ export function createMapView({
 }) {
   let currentPack = pack;
 
-  const projection = d3
-    .geoNaturalEarth1()
-    .scale(178)
-    .translate([MAP_WIDTH / 2, MAP_HEIGHT / 2 + 12]);
-
-  const geoPath = d3.geoPath().projection(projection).digits(2);
+  let projection = null;
+  let geoPath = null;
+  let graticulePath = null;
+  let activeProjectionKey = null;
+  let focusCountryPath = null;
 
   const polygonLine = d3
     .line()
@@ -49,6 +49,18 @@ export function createMapView({
     .x((d) => d[0])
     .y((d) => d[1])
     .curve(d3.curveCatmullRom.alpha(0.5));
+
+  const linearPolygonLine = d3
+    .line()
+    .x((d) => d[0])
+    .y((d) => d[1])
+    .curve(d3.curveLinearClosed);
+
+  const linearOpenLine = d3
+    .line()
+    .x((d) => d[0])
+    .y((d) => d[1])
+    .curve(d3.curveLinear);
 
   const stageEl = dom.canvas?.parentElement || document.querySelector('.map-stage');
 
@@ -68,7 +80,6 @@ export function createMapView({
   const ctx = canvas.getContext('2d', { alpha: false });
 
   // Cached basemap GeoJSON & Path2D geometry
-  const graticulePath = new Path2D(geoPath(d3.geoGraticule10()) || '');
   let land110Data = null;
   let borders110Data = null;
   let land50Data = null;
@@ -80,6 +91,169 @@ export function createMapView({
   let land50Path = null;
   let borders50Path = null;
   let activeAtlasRes = '110m';
+
+  // Optional lazy-loaded 10m regional basemap (countries + lakes + rivers)
+  let activeRegionalId = null;
+  let regionalData = null;
+  let regionalLandPath = null;
+  let regionalBordersPath = null;
+  let regionalLakesPath = null;
+  let regionalRiversPath = null;
+
+  function getActiveAtlasMaps() {
+    if (regionalData && regionalData.id === currentPack?.regionalBasemap) {
+      return regionalData.atlasMaps;
+    }
+    return atlas50Maps || atlas110Maps;
+  }
+
+  function getProjectionKey(p) {
+    if (!p?.mapProjection) return 'world-natural-earth';
+    return JSON.stringify({
+      type: p.mapProjection.type || 'mercator',
+      center: p.mapProjection.center,
+      scale: p.mapProjection.scale,
+      graticuleStep: p.mapProjection.graticuleStep || [1, 1],
+    });
+  }
+
+  function rebuildFocusCountryPath() {
+    if (!currentPack?.focusAtlasId || !geoPath) {
+      focusCountryPath = null;
+      return;
+    }
+    const maps = getActiveAtlasMaps();
+    const geo = maps ? resolveAtlasCountryGeoJson({ atlasId: currentPack.focusAtlasId }, maps) : null;
+    if (geo) {
+      const d = geoPath(geo) || '';
+      focusCountryPath = d ? new Path2D(d) : null;
+    } else {
+      focusCountryPath = null;
+    }
+  }
+
+  function rebuildBasemapPaths() {
+    if (!geoPath) return;
+    if (land110Data) land110Path = new Path2D(geoPath(land110Data) || '');
+    if (borders110Data) borders110Path = new Path2D(geoPath(borders110Data) || '');
+    if (land50Data) land50Path = new Path2D(geoPath(land50Data) || '');
+    if (borders50Data) borders50Path = new Path2D(geoPath(borders50Data) || '');
+
+    if (regionalData && regionalData.id === currentPack?.regionalBasemap) {
+      regionalLandPath = regionalData.landData
+        ? new Path2D(geoPath(regionalData.landData) || '')
+        : null;
+      regionalBordersPath = regionalData.bordersData
+        ? new Path2D(geoPath(regionalData.bordersData) || '')
+        : null;
+      regionalLakesPath = regionalData.lakesData
+        ? new Path2D(geoPath(regionalData.lakesData) || '')
+        : null;
+      regionalRiversPath = regionalData.riversData
+        ? new Path2D(geoPath(regionalData.riversData) || '')
+        : null;
+    } else {
+      regionalLandPath = null;
+      regionalBordersPath = null;
+      regionalLakesPath = null;
+      regionalRiversPath = null;
+    }
+
+    rebuildFocusCountryPath();
+  }
+
+  function syncRegionalBasemap(p) {
+    const targetId = p?.regionalBasemap || null;
+    if (!targetId) {
+      activeRegionalId = null;
+      regionalData = null;
+      regionalLandPath = null;
+      regionalBordersPath = null;
+      regionalLakesPath = null;
+      regionalRiversPath = null;
+      if (highResLoaded) setAtlasAttr('50m');
+      else if (land110Data) setAtlasAttr('110m');
+      rebuildBasemapPaths();
+      return;
+    }
+
+    if (regionalData && regionalData.id === targetId) {
+      activeRegionalId = targetId;
+      rebuildBasemapPaths();
+      setAtlasAttr('10m');
+      return;
+    }
+
+    activeRegionalId = targetId;
+    regionalLandPath = null;
+    regionalBordersPath = null;
+    regionalLakesPath = null;
+    regionalRiversPath = null;
+
+    loadRegionalBasemap(targetId).then((raw) => {
+      if (!raw || activeRegionalId !== targetId || currentPack?.regionalBasemap !== targetId) {
+        return;
+      }
+      const countriesTopo = raw.countries;
+      const landData = countriesTopo?.objects?.countries
+        ? topojson.feature(countriesTopo, countriesTopo.objects.countries)
+        : null;
+      const bordersData = countriesTopo?.objects?.countries
+        ? topojson.mesh(countriesTopo, countriesTopo.objects.countries, (a, b) => a !== b)
+        : null;
+      const atlasMaps = countriesTopo ? extractAtlasCountryMaps(countriesTopo) : null;
+
+      regionalData = {
+        id: targetId,
+        landData,
+        bordersData,
+        atlasMaps,
+        lakesData: raw.lakes || null,
+        riversData: raw.rivers || null,
+      };
+      rebuildBasemapPaths();
+      setAtlasAttr('10m');
+      renderAllFeatures();
+      requestRender();
+    });
+  }
+
+  function configureProjectionForPack(p) {
+    const nextKey = getProjectionKey(p);
+    if (nextKey === activeProjectionKey) {
+      rebuildFocusCountryPath();
+      return false;
+    }
+
+    if (p?.mapProjection?.type === 'mercator') {
+      const mp = p.mapProjection;
+      projection = d3
+        .geoMercator()
+        .center(mp.center)
+        .scale(mp.scale)
+        .translate([MAP_WIDTH / 2, MAP_HEIGHT / 2])
+        .clipExtent([
+          [-260, -260],
+          [MAP_WIDTH + 260, MAP_HEIGHT + 260],
+        ]);
+      geoPath = d3.geoPath().projection(projection).digits(2);
+      const step = mp.graticuleStep || [1, 1];
+      graticulePath = new Path2D(geoPath(d3.geoGraticule().step(step)()) || '');
+    } else {
+      projection = d3
+        .geoNaturalEarth1()
+        .scale(178)
+        .translate([MAP_WIDTH / 2, MAP_HEIGHT / 2 + 12]);
+      geoPath = d3.geoPath().projection(projection).digits(2);
+      graticulePath = new Path2D(geoPath(d3.geoGraticule10()) || '');
+    }
+
+    activeProjectionKey = nextKey;
+    rebuildBasemapPaths();
+    return true;
+  }
+
+  configureProjectionForPack(currentPack);
 
   let highResLoaded = false;
   let highResPromise = null;
@@ -194,6 +368,9 @@ export function createMapView({
     const read = (name, fallback) => cs.getPropertyValue(name).trim() || fallback;
     themeCache = {
       oceanBg: read('--ocean-bg', '#d4e4f4'),
+      waterBasemapFill: read('--water-basemap-fill', '#c3dff5'),
+      waterBasemapStroke: read('--water-basemap-stroke', '#4c82a8'),
+      waterBasemapRiver: read('--water-basemap-river', '#5b97bf'),
       landFill: read('--land-fill', '#f8f6f0'),
       coastStroke: read('--coast-stroke', '#64748b'),
       countryStroke: read('--country-stroke', '#94a3b8'),
@@ -411,6 +588,18 @@ export function createMapView({
     return 0.5 - 0.5 * Math.cos(phase * Math.PI * 2);
   }
 
+  function drawRegionalLakes(k, isDarkTheme) {
+    if (!regionalLakesPath) return;
+    ctx.setLineDash([]);
+    ctx.globalAlpha = isDarkTheme ? 0.94 : 0.96;
+    ctx.fillStyle = themeCache.waterBasemapFill;
+    ctx.fill(regionalLakesPath);
+    ctx.globalAlpha = isDarkTheme ? 0.92 : 0.95;
+    ctx.strokeStyle = themeCache.waterBasemapStroke;
+    ctx.lineWidth = Math.max(0.4, (focusCountryPath ? 1.15 : 0.7) / Math.pow(k, 0.7));
+    ctx.stroke(regionalLakesPath);
+  }
+
   function drawFrame(now = performance.now()) {
     rafId = 0;
     if (!ctx) return;
@@ -461,7 +650,10 @@ export function createMapView({
       !perfFlags.forceAtlasRes &&
       !currentPack.requireHighResAtlas &&
       Boolean(land110Path);
-    const use50m = !useGestureLod && activeAtlasRes === '50m';
+    const use50m =
+      !useGestureLod &&
+      (activeAtlasRes === '50m' || activeAtlasRes === '10m') &&
+      Boolean(land50Path);
 
     // 3. Graticule
     if (!perfFlags.noBgLines) {
@@ -474,27 +666,92 @@ export function createMapView({
     }
 
     // 4. Land + coastline stroke
-    const landPath = use50m && land50Path ? land50Path : land110Path;
-    if (landPath) {
+    const baseLandPath = use50m && land50Path ? land50Path : land110Path;
+    const baseBordersPath = use50m && borders50Path ? borders50Path : borders110Path;
+    const hasRegional10m = Boolean(regionalLandPath);
+    const isDarkTheme = state.theme === 'dark';
+
+    if (focusCountryPath) {
+      const activeLand = regionalLandPath || baseLandPath;
+      const activeBorders = regionalBordersPath || baseBordersPath;
+      if (activeLand) {
+        ctx.globalAlpha = 0.52;
+        ctx.fillStyle = themeCache.landFill;
+        ctx.fill(activeLand);
+        ctx.strokeStyle = themeCache.coastStroke;
+        ctx.lineWidth = Math.max(0.06, 0.55 / k);
+        ctx.stroke(activeLand);
+      }
+
+      // 5a. Neighbor country borders (soft context)
+      if (bordersVisible && !perfFlags.noBgLines && activeBorders) {
+        ctx.globalAlpha = 0.42;
+        ctx.strokeStyle = themeCache.countryStroke;
+        ctx.lineWidth = Math.max(0.05, 0.5 / k);
+        ctx.stroke(activeBorders);
+      }
+
+      // 5b. Highlighted focus country silhouette & crisp national border
       ctx.globalAlpha = 1;
       ctx.fillStyle = themeCache.landFill;
-      ctx.fill(landPath);
+      ctx.fill(focusCountryPath);
       ctx.strokeStyle = themeCache.coastStroke;
-      ctx.lineWidth = Math.max(0.06, 0.65 / k);
-      ctx.stroke(landPath);
+      ctx.lineWidth = Math.max(0.45, 1.35 / Math.pow(k, 0.7));
+      ctx.stroke(focusCountryPath);
+    } else {
+      if (baseLandPath) {
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = themeCache.landFill;
+        ctx.fill(baseLandPath);
+        ctx.strokeStyle = themeCache.coastStroke;
+        ctx.lineWidth = Math.max(0.06, 0.65 / k);
+        ctx.stroke(baseLandPath);
+      }
+
+      if (hasRegional10m) {
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = themeCache.landFill;
+        ctx.fill(regionalLandPath);
+        ctx.strokeStyle = themeCache.coastStroke;
+        ctx.lineWidth = Math.max(0.05, 0.55 / k);
+        ctx.stroke(regionalLandPath);
+      }
+
+      // 5. Country borders
+      if (bordersVisible && !perfFlags.noBgLines) {
+        if (baseBordersPath && !hasRegional10m) {
+          ctx.globalAlpha = 0.64;
+          ctx.strokeStyle = themeCache.countryStroke;
+          ctx.lineWidth = Math.max(0.05, 0.48 / k);
+          ctx.stroke(baseBordersPath);
+        } else if (hasRegional10m) {
+          if (baseBordersPath) {
+            ctx.globalAlpha = 0.45;
+            ctx.strokeStyle = themeCache.countryStroke;
+            ctx.lineWidth = Math.max(0.05, 0.45 / k);
+            ctx.stroke(baseBordersPath);
+          }
+          if (regionalBordersPath) {
+            ctx.globalAlpha = 0.72;
+            ctx.strokeStyle = themeCache.countryStroke;
+            ctx.lineWidth = Math.max(0.05, 0.48 / k);
+            ctx.stroke(regionalBordersPath);
+          }
+        }
+      }
     }
 
-    // 5. Country borders
-    const bordersPath = use50m && borders50Path ? borders50Path : borders110Path;
-    if (bordersVisible && !perfFlags.noBgLines && bordersPath) {
-      ctx.globalAlpha = 0.64;
-      ctx.strokeStyle = themeCache.countryStroke;
-      ctx.lineWidth = Math.max(0.05, 0.48 / k);
-      ctx.stroke(bordersPath);
+    // 5c. High-resolution regional basemap hydrography (rivers beneath interactive features)
+    if (!perfFlags.noBgLines && regionalRiversPath) {
+      ctx.globalAlpha = isDarkTheme ? 0.54 : 0.66;
+      ctx.strokeStyle = themeCache.waterBasemapRiver;
+      ctx.lineWidth = Math.max(0.35, (focusCountryPath ? 1.05 : 0.7) / Math.pow(k, 0.65));
+      ctx.stroke(regionalRiversPath);
     }
 
     // 6. Feature layers
     let hasRunningAnim = false;
+    let lakesDrawn = false;
     if (!perfFlags.noFeatures && featureLayers.length > 0) {
       const vctx = buildVisualCtx();
       const { rules, isQuiz, reverseActive } = vctx;
@@ -529,6 +786,19 @@ export function createMapView({
 
       for (let li = 0; li < featureLayers.length; li++) {
         const layer = featureLayers[li];
+
+        if (
+          !lakesDrawn &&
+          !perfFlags.noBgLines &&
+          regionalLakesPath &&
+          (layer.catId === 'to-hu' ||
+            layer.catId === 'to' ||
+            layer.catId === 'folyo' ||
+            (layer.polygons.length === 0 && (layer.lines.length > 0 || layer.points.length > 0)))
+        ) {
+          drawRegionalLakes(k, isDarkTheme);
+          lakesDrawn = true;
+        }
 
         // --- Polygons ---
         const polys = layer.polygons;
@@ -838,6 +1108,11 @@ export function createMapView({
         }
       }
 
+      if (!lakesDrawn && !perfFlags.noBgLines && regionalLakesPath) {
+        drawRegionalLakes(k, isDarkTheme);
+        lakesDrawn = true;
+      }
+
       // --- Microstate Markers (always painted on top of all country polygons) ---
       const microMargin = 14 * invScale;
       for (let li = 0; li < featureLayers.length; li++) {
@@ -960,6 +1235,10 @@ export function createMapView({
           ctx.restore();
         }
       }
+    }
+
+    if (!lakesDrawn && !perfFlags.noBgLines && regionalLakesPath) {
+      drawRegionalLakes(k, isDarkTheme);
     }
 
     ctx.globalAlpha = 1;
@@ -1466,7 +1745,7 @@ export function createMapView({
       const catFeatures = state.features.filter((f) => f.cat === catId);
       if (catFeatures.length === 0) return;
 
-      const activeAtlasMaps = atlas50Maps || atlas110Maps;
+      const activeAtlasMaps = getActiveAtlasMaps();
       const polygons = catFeatures
         .filter((f) => f.type === 'polygon')
         .slice()
@@ -1508,12 +1787,12 @@ export function createMapView({
             if (y < minY) minY = y;
             if (y > maxY) maxY = y;
           }
-          const d = polygonLine(pts) || '';
-          // Add slight Catmull-Rom overshoot padding to bbox
+          const d = (f.exactPath ? linearPolygonLine(pts) : polygonLine(pts)) || '';
+          const bboxPad = f.exactPath ? 2 : 6;
           return {
             feature: f,
             path: new Path2D(d),
-            bbox: [minX - 6, minY - 6, maxX + 6, maxY + 6],
+            bbox: [minX - bboxPad, minY - bboxPad, maxX + bboxPad, maxY + bboxPad],
             microstateCenter,
           };
         });
@@ -1534,11 +1813,12 @@ export function createMapView({
             if (y < minY) minY = y;
             if (y > maxY) maxY = y;
           }
-          const d = openLine(pts) || '';
+          const d = (f.exactPath ? linearOpenLine(pts) : openLine(pts)) || '';
+          const bboxPad = f.exactPath ? 2 : 6;
           return {
             feature: f,
             path: new Path2D(d),
-            bbox: [minX - 6, minY - 6, maxX + 6, maxY + 6],
+            bbox: [minX - bboxPad, minY - bboxPad, maxX + bboxPad, maxY + bboxPad],
           };
         });
 
@@ -1606,8 +1886,10 @@ export function createMapView({
 
   function setPack(newPack) {
     currentPack = newPack;
+    configureProjectionForPack(newPack);
+    syncRegionalBasemap(newPack);
     renderAllFeatures();
-    if (newPack?.requireHighResAtlas && !highResLoaded) {
+    if ((newPack?.requireHighResAtlas || newPack?.focusAtlasId) && !highResLoaded) {
       upgradeToHighResAtlas();
     }
   }
@@ -1640,12 +1922,14 @@ export function createMapView({
         land50Data = topojson.feature(world50, world50.objects.land);
         borders50Data = topojson.mesh(world50, world50.objects.countries, (a, b) => a !== b);
         atlas50Maps = extractAtlasCountryMaps(world50);
-        land50Path = new Path2D(geoPath(land50Data) || '');
-        borders50Path = new Path2D(geoPath(borders50Data) || '');
-        setAtlasAttr('50m');
+        rebuildBasemapPaths();
         highResLoaded = true;
+        if (!(regionalData && regionalData.id === currentPack?.regionalBasemap)) {
+          setAtlasAttr('50m');
+        }
         if (
           currentPack.requireHighResAtlas ||
+          currentPack.focusAtlasId ||
           state.features.some((f) => hasAtlasReference(f))
         ) {
           renderAllFeatures();
@@ -1679,8 +1963,7 @@ export function createMapView({
       land110Data = topojson.feature(world110, world110.objects.land);
       borders110Data = topojson.mesh(world110, world110.objects.countries, (a, b) => a !== b);
       atlas110Maps = extractAtlasCountryMaps(world110);
-      land110Path = new Path2D(geoPath(land110Data) || '');
-      borders110Path = new Path2D(geoPath(borders110Data) || '');
+      rebuildBasemapPaths();
       setAtlasAttr('110m');
 
       bordersVisible = Boolean(getEffectiveRules(state).showBorders);
@@ -1696,7 +1979,11 @@ export function createMapView({
         dom?.loadingOverlay?.classList.add('is-hidden');
       }
 
-      if (currentPack.requireHighResAtlas) {
+      if (currentPack.regionalBasemap) {
+        syncRegionalBasemap(currentPack);
+      }
+
+      if (currentPack.requireHighResAtlas || currentPack.focusAtlasId) {
         upgradeToHighResAtlas();
       } else if (!isCoarsePointer()) {
         if (typeof window.requestIdleCallback === 'function') {

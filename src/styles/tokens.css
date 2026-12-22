@@ -89,6 +89,9 @@
 
   /* Map Atlas Palette */
   --ocean-bg: #d4e4f4;
+  --water-basemap-fill: #c3dff5;
+  --water-basemap-stroke: #4c82a8;
+  --water-basemap-river: #5b97bf;
   --loading-overlay-bg: rgba(212, 228, 244, 0.95);
   --prompt-bg: rgba(248, 250, 252, 0.94);
   --land-fill: #f8f6f0;
@@ -207,6 +210,9 @@ html[data-theme='dark'] {
   --fuchsia-700: #f0abfc;
 
   --ocean-bg: #08111f;
+  --water-basemap-fill: #1b3654;
+  --water-basemap-stroke: #5b93bd;
+  --water-basemap-river: #487ba3;
   --loading-overlay-bg: rgba(8, 17, 31, 0.95);
   --prompt-bg: rgba(17, 24, 39, 0.96);
   --land-fill: #1c2636;

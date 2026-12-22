@@ -32,6 +32,7 @@ export const RELEASE_CONFIG = {
     'world-erettsegi-combined': 'prod',
     'europe-countries': 'prod',
     'europe-capitals': 'prod',
+    'hungary-physical': 'prod',
   },
 };
 

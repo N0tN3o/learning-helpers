@@ -5,6 +5,7 @@ import { WORLD_HYDROGRAPHY_PACK } from './packs/world-hydrography-20.js';
 import { WORLD_ERETTSEGI_COMBINED_PACK } from './packs/world-erettsegi-combined.js';
 import { EUROPE_COUNTRIES_PACK } from './packs/europe-countries.js';
 import { EUROPE_CAPITALS_PACK } from './packs/europe-capitals.js';
+import { HUNGARY_PHYSICAL_PACK } from './packs/hungary-physical.js';
 
 const ALL_PACKS = [
   WORLD_LANDFORMS_PACK,
@@ -13,6 +14,7 @@ const ALL_PACKS = [
   WORLD_ERETTSEGI_COMBINED_PACK,
   EUROPE_COUNTRIES_PACK,
   EUROPE_CAPITALS_PACK,
+  HUNGARY_PHYSICAL_PACK,
 ];
 const filteredPacks = ALL_PACKS.filter((p) => isPackEnabled(p.id));
 

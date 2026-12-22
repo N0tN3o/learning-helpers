@@ -67,6 +67,13 @@ describe('hashRouter allow-listing & Option B entry', () => {
       invalid: false,
     });
 
+    expect(parseHashRoute('#/geography/hungary-physical', deps)).toEqual({
+      view: 'workspace',
+      subjectId: 'geography',
+      packId: 'hungary-physical',
+      invalid: false,
+    });
+
     expect(parseHashRoute('#/track/hu-erettsegi-geo', deps)).toEqual({
       view: 'track',
       trackId: 'hu-erettsegi-geo',
@@ -150,6 +157,9 @@ describe('registries & contextual pack grouping', () => {
 
     const europeGroup = packRegistry.getPacksInGroup(packRegistry.getPackById('europe-countries'));
     expect(europeGroup.map((p) => p.id)).toEqual(['europe-countries', 'europe-capitals']);
+
+    const hungaryGroup = packRegistry.getPacksInGroup(packRegistry.getPackById('hungary-physical'));
+    expect(hungaryGroup.map((p) => p.id)).toEqual(['hungary-physical']);
   });
 
   it('keeps subjects, exam tracks, and release.config.js in sync', () => {
