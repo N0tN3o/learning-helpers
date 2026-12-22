@@ -349,10 +349,13 @@ export function loadProgress(packId, pack = null) {
 }
 
 export function saveProgress(packId, state) {
+  const scope = state.roundScope || null;
+  const wrongPackScope = Boolean(scope && scope.packId && scope.packId !== packId);
   const studyWithoutLoadedRound =
     state.mode === 'study' && state.roundPool.length === 0 && state.currentTarget === null;
   const preserveExistingRound =
-    Boolean(state.activeDeck?.isShared) ||
+    wrongPackScope ||
+    Boolean(scope ? scope.isSharedDeck : state.activeDeck?.isShared) ||
     Boolean(state.quizFiltersDirty) ||
     state.mode === 'exam' ||
     Boolean(state.practiceSnapshot) ||
@@ -368,19 +371,20 @@ export function saveProgress(packId, state) {
   let activeRound = pickMostRecentRound(nextActiveRounds);
 
   if (!preserveExistingRound) {
-    const sessionKey = buildRoundSessionKey(state);
+    const scopeSrc = scope || state;
+    const sessionKey = scope?.sessionKey || buildRoundSessionKey(scopeSrc);
     if (hasActiveRound) {
       const payload = {
         sessionKey,
-        deckId: state.activeDeck ? state.activeDeck.id : null,
+        deckId: scope ? scope.deckId : state.activeDeck ? state.activeDeck.id : null,
         isSharedDeck: false,
-        questionType: state.questionType,
-        selectedLevel: state.selectedLevel || 'all',
-        weakSubsetMode: Boolean(state.weakSubsetMode),
-        skippedSubsetMode: Boolean(state.skippedSubsetMode),
-        selectedCat: state.selectedCat,
-        selectedSubcat: state.selectedSubcat,
-        selectedContinent: state.selectedContinent,
+        questionType: scopeSrc.questionType || 'find',
+        selectedLevel: scopeSrc.selectedLevel || 'all',
+        weakSubsetMode: Boolean(scopeSrc.weakSubsetMode),
+        skippedSubsetMode: Boolean(scopeSrc.skippedSubsetMode),
+        selectedCat: scopeSrc.selectedCat || 'all',
+        selectedSubcat: scopeSrc.selectedSubcat || 'all',
+        selectedContinent: scopeSrc.selectedContinent || 'all',
         practiceSubsetIds: state.practiceSubsetIds ? [...state.practiceSubsetIds] : null,
         roundPoolIds: state.roundPool.map((f) => f.id),
         queueIds: state.queue.map((f) => f.id),

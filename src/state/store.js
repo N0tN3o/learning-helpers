@@ -173,6 +173,7 @@ export function createState(pack, savedSettings = {}, savedProgress = null, init
     examTimerEnabled,
 
     roundPool: [],
+    roundScope: null,
     queue: [],
     skippedQueue: [],
     skippedReviewGate: false,
@@ -251,6 +252,7 @@ export function switchPackState(state, newPack, savedProgress = null, initialDec
   state.selectedStudyId = null;
   state.hoveredId = null;
   state.roundPool = [];
+  state.roundScope = null;
   state.queue = [];
   state.skippedQueue = [];
   state.skippedReviewGate = false;

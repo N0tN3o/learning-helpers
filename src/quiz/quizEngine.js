@@ -13,6 +13,7 @@ import {
 } from './difficulty.js';
 import { sampleExamPool } from './examSampler.js';
 import { buildSmartQueue } from './spacedRepetition.js';
+import { buildRoundSessionKey } from '../state/storage.js';
 import {
   getFilteredFeatures,
   isExamRunning,
@@ -142,6 +143,23 @@ export function createQuizEngine({
     }
   }
 
+  function buildCurrentRoundScope() {
+    return Object.freeze({
+      packId: state.pack.id,
+      deckId: state.activeDeck ? state.activeDeck.id : null,
+      isSharedDeck: Boolean(state.activeDeck?.isShared),
+      questionType: state.questionType,
+      selectedLevel: state.selectedLevel || 'all',
+      selectedCat: state.selectedCat,
+      selectedSubcat: state.selectedSubcat,
+      selectedContinent: state.selectedContinent,
+      weakSubsetMode: Boolean(state.weakSubsetMode),
+      skippedSubsetMode: Boolean(state.skippedSubsetMode),
+      hasSubset: Boolean(state.practiceSubsetIds && state.practiceSubsetIds.size > 0),
+      sessionKey: buildRoundSessionKey(state),
+    });
+  }
+
   function capturePracticeSnapshot() {
     flushPendingAdvance();
     if (state.roundPool.length === 0 && !state.currentTarget && !state.skippedReviewGate) {
@@ -159,6 +177,7 @@ export function createQuizEngine({
       selectedSubcat: state.selectedSubcat,
       selectedContinent: state.selectedContinent,
       practiceSubsetIds: state.practiceSubsetIds ? new Set(state.practiceSubsetIds) : null,
+      roundScope: state.roundScope ? { ...state.roundScope } : buildCurrentRoundScope(),
       roundPool: state.roundPool.slice(),
       queue: state.queue.slice(),
       skippedQueue: state.skippedQueue.slice(),
@@ -204,6 +223,7 @@ export function createQuizEngine({
     state.practiceSubsetIds = snap.practiceSubsetIds ? new Set(snap.practiceSubsetIds) : null;
     state.weakSubsetMode = Boolean(snap.weakSubsetMode);
     state.skippedSubsetMode = Boolean(snap.skippedSubsetMode);
+    state.roundScope = snap.roundScope ? Object.freeze({ ...snap.roundScope }) : buildCurrentRoundScope();
     state.roundPool = snap.roundPool.slice();
     state.queue = snap.queue.slice();
     state.skippedQueue = Array.isArray(snap.skippedQueue) ? snap.skippedQueue.slice() : [];
@@ -285,6 +305,7 @@ export function createQuizEngine({
     const pool = customPool || getFilteredFeatures(state);
     hud.hideSummaryModal();
 
+    state.roundScope = buildCurrentRoundScope();
     state.roundPool = pool.slice();
     state.skippedQueue = [];
     state.skippedReviewGate = false;
@@ -484,6 +505,7 @@ export function createQuizEngine({
 
     state.weakSubsetMode = Boolean(savedRound.weakSubsetMode && restoredPracticeSubset);
     state.skippedSubsetMode = Boolean(savedRound.skippedSubsetMode && restoredPracticeSubset);
+    state.roundScope = buildCurrentRoundScope();
     state.roundPool = roundPool;
     state.queue = dedupedQueue;
     state.skippedQueue = dedupedSkippedQueue;
@@ -611,6 +633,7 @@ export function createQuizEngine({
     state.practiceSubsetIds = null;
     state.weakSubsetMode = false;
     state.skippedSubsetMode = false;
+    state.roundScope = null;
     state.roundPool = [];
     state.queue = [];
     state.skippedQueue = [];
@@ -663,6 +686,7 @@ export function createQuizEngine({
       typeof options.presetLabel === 'string' && options.presetLabel.trim()
         ? options.presetLabel.trim()
         : null;
+    state.roundScope = null;
 
     state.roundPool = sampledPool.slice();
     state.queue = sampledPool.slice();

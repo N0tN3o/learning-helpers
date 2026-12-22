@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createQuizEngine } from '../src/quiz/quizEngine.js';
 import {
   buildRoundSessionKey,
+  loadProgress,
   removeSavedActiveRound,
   saveProgress,
   saveSettings,
@@ -224,5 +226,81 @@ describe('hubProgress continue detection', () => {
     expect(removeSavedActiveRound(PACK_A.id, emeltKey)).toBe(true);
     const afterDismiss = findAllContinuableRounds([PACK_A, PACK_B], REGISTRY);
     expect(afterDismiss.map((r) => r.pack.id)).toEqual(['pack-b']);
+  });
+
+  it('never clones or overwrites another level slot when selectedLevel changes on Hub before persist', () => {
+    const mocks = {
+      mapView: { updateFeatureVisuals: vi.fn(), zoomToFeature: vi.fn(), flashWrongElement: vi.fn() },
+      hud: {
+        renderLegend: vi.fn(),
+        updateHUD: vi.fn(),
+        updateTimerDisplay: vi.fn(),
+        showToast: vi.fn(),
+        showStudyDetail: vi.fn(),
+        showSummaryModal: vi.fn(),
+        hideSummaryModal: vi.fn(),
+        getCategoryLabel: vi.fn((f) => f.cat),
+      },
+      sidebar: {
+        setExamLocked: vi.fn(),
+        closeMobileSidebar: vi.fn(),
+        updateStudyList: vi.fn(),
+        renderDifficultyControls: vi.fn(),
+        syncStudySelection: vi.fn(),
+      },
+    };
+
+    const MULTI_LVL_PACK = {
+      id: 'pack-lvl',
+      title: 'Multi Level Pack',
+      categories: { c: { id: 'c', label: 'Cat' } },
+      subcategories: {},
+      continents: ['Európa'],
+      features: [
+        { id: 'f1', name: 'One', cat: 'c', type: 'point', continent: 'Európa', coords: [10, 45], levels: ['altalanos', 'kozep', 'emelt'] },
+        { id: 'f2', name: 'Two', cat: 'c', type: 'point', continent: 'Európa', coords: [11, 46], levels: ['altalanos', 'kozep', 'emelt'] },
+        { id: 'f3', name: 'Three', cat: 'c', type: 'point', continent: 'Európa', coords: [12, 47], levels: ['emelt'] },
+      ],
+    };
+
+    // 1. Seed a genuine 3-item Teljes (all) round with 1 found
+    const fullState = createState(MULTI_LVL_PACK, { mode: 'practice', selectedLevel: 'all' });
+    const fullEngine = createQuizEngine({
+      state: fullState,
+      ...mocks,
+      onStateChange: () => saveProgress(MULTI_LVL_PACK.id, fullState),
+    });
+    fullEngine.startNewRound();
+    fullEngine.handleFeatureClick(fullState.currentTarget);
+
+    // 2. Now play an Általános (2-item) round and answer 1 item
+    const altState = createState(MULTI_LVL_PACK, { mode: 'practice', selectedLevel: 'altalanos' });
+    const altEngine = createQuizEngine({
+      state: altState,
+      ...mocks,
+      onStateChange: () => saveProgress(MULTI_LVL_PACK.id, altState),
+    });
+    altEngine.startNewRound();
+    expect(altState.roundPool).toHaveLength(2);
+    expect(altState.roundScope?.selectedLevel).toBe('altalanos');
+    altEngine.handleFeatureClick(altState.currentTarget);
+
+    // 3. Simulate Hub level pill mutating selectedLevel to 'all' BEFORE another saveProgress fires
+    altState.selectedLevel = 'all';
+    saveProgress(MULTI_LVL_PACK.id, altState);
+
+    // 4. Verify Teljes round still has 3 items (NOT overwritten by 2-item Általános pool!)
+    const stored = loadProgress(MULTI_LVL_PACK.id, MULTI_LVL_PACK);
+    const allKey = 'normal||all|all|all|all|find';
+    const altKey = 'normal||altalanos|all|all|all|find';
+    expect(stored.activeRounds[allKey]?.roundPoolIds).toHaveLength(3);
+    expect(stored.activeRounds[altKey]?.roundPoolIds).toHaveLength(2);
+
+    // 5. Verify roundScope still identifies the Altalanos session key even after Hub level changed
+    expect(altState.roundScope?.sessionKey).toBe(altKey);
+    expect(removeSavedActiveRound(MULTI_LVL_PACK.id, altState.roundScope.sessionKey)).toBe(true);
+    const afterDismiss = loadProgress(MULTI_LVL_PACK.id, MULTI_LVL_PACK);
+    expect(afterDismiss.activeRounds[altKey]).toBeUndefined();
+    expect(afterDismiss.activeRounds[allKey]?.roundPoolIds).toHaveLength(3);
   });
 });

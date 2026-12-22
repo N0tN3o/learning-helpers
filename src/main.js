@@ -562,6 +562,7 @@ function switchPack(
     shouldClearHash = true,
     resumeActiveRound = false,
     sessionKey = null,
+    persistPrevious = true,
   } = {}
 ) {
   if (!confirmLeaveRunningExam()) {
@@ -573,8 +574,10 @@ function switchPack(
   if (isExamRunning(state)) {
     quizEngine.abortExam(true);
   }
-  quizEngine.flushPendingAdvance();
-  persistProgress();
+  if (persistPrevious) {
+    quizEngine.flushPendingAdvance();
+    persistProgress();
+  }
   quizEngine.clearTimers();
   sidebar.setExamLocked(false);
   deckBuilder.closeModal();
@@ -823,6 +826,7 @@ function resetSavedProgress() {
   state.weakSubsetMode = false;
   state.skippedSubsetMode = false;
   state.quizFiltersDirty = false;
+  state.roundScope = null;
   state.roundPool = [];
   state.queue = [];
   state.skippedQueue = [];
@@ -989,6 +993,7 @@ async function enterWorkspace({
   isInitialBoot = false,
 } = {}) {
   const wasInitialized = mapInitialized;
+  const cameFromHub = currentView === 'hub';
   currentView = 'workspace';
   document.body.classList.remove('is-hub-view');
   if (dom.suiteHub) dom.suiteHub.classList.add('is-hidden');
@@ -1011,6 +1016,7 @@ async function enterWorkspace({
         shouldClearHash: false,
         resumeActiveRound: true,
         sessionKey,
+        persistPrevious: !cameFromHub,
       });
       return;
     }
@@ -1062,7 +1068,12 @@ async function enterWorkspace({
       state.mode = mode;
       hud.setModeUI(state.mode);
     }
-    switchPack(targetPackId, { deck, reason, shouldClearHash: false });
+    switchPack(targetPackId, {
+      deck,
+      reason,
+      shouldClearHash: false,
+      persistPrevious: !cameFromHub,
+    });
     if (autoStartExam && state.mode === 'exam') {
       quizEngine.startExam({ presetLabel: examPresetLabel });
     }
@@ -2480,6 +2491,7 @@ async function init() {
         const pack = packRegistry.getPackById(packId);
         if (level && isValidEducationLevel(level) && level !== state.selectedLevel) {
           state.selectedLevel = level;
+          state.quizFiltersDirty = true;
           persistSettings();
           refreshPackUI();
         }
@@ -2521,7 +2533,9 @@ async function init() {
       onDismissRound: ({ packId, sessionKey }) => {
         if (!packId || !sessionKey) return;
         removeSavedActiveRound(packId, sessionKey);
-        if (packId === state.pack.id && buildRoundSessionKey(state) === sessionKey) {
+        const activeKey = state.roundScope?.sessionKey || buildRoundSessionKey(state);
+        if (packId === state.pack.id && activeKey === sessionKey) {
+          state.roundScope = null;
           state.roundPool = [];
           state.queue = [];
           state.skippedQueue = [];
@@ -2560,6 +2574,7 @@ async function init() {
       onSelectLevel: (level) => {
         if (!isValidEducationLevel(level) || level === state.selectedLevel) return;
         state.selectedLevel = level;
+        state.quizFiltersDirty = true;
         persistSettings();
         refreshPackUI();
         if (hubController) hubController.syncAppearance();
