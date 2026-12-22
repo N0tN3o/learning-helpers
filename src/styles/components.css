@@ -383,14 +383,14 @@ html[data-theme='dark'][data-palette='colorblind'] .progress-seg--deferred {
   border-color: var(--accent-sky-light);
 }
 
-.badge--siksag {
+.badge--siksag,
+.badge--kozep-eu {
   background-color: var(--amber-50);
   color: var(--amber-800);
   border-color: var(--amber-200);
 }
 
-.badge--to,
-.badge--kozep-eu {
+.badge--to {
   background-color: var(--accent-teal-bg);
   color: var(--accent-teal-dark);
   border-color: var(--accent-teal-border);
@@ -2827,7 +2827,6 @@ html[data-palette='colorblind'] .badge--folyo,
 html[data-palette='colorblind'] .badge--to,
 html[data-palette='colorblind'] .badge--tenger,
 html[data-palette='colorblind'] .badge--nyugat-eu,
-html[data-palette='colorblind'] .badge--kozep-eu,
 html[data-palette='colorblind'] .badge--eszak-eu {
   background-color: #eff6ff;
   color: #004b75;
@@ -2840,7 +2839,8 @@ html[data-palette='colorblind'] .badge--szoros {
   border-color: #f4a56d;
 }
 
-html[data-palette='colorblind'] .badge--siksag {
+html[data-palette='colorblind'] .badge--siksag,
+html[data-palette='colorblind'] .badge--kozep-eu {
   background-color: #fefce8;
   color: #5c5206;
   border-color: #e5dc7a;
@@ -2871,7 +2871,6 @@ html[data-theme='dark'][data-palette='colorblind'] .badge--folyo,
 html[data-theme='dark'][data-palette='colorblind'] .badge--to,
 html[data-theme='dark'][data-palette='colorblind'] .badge--tenger,
 html[data-theme='dark'][data-palette='colorblind'] .badge--nyugat-eu,
-html[data-theme='dark'][data-palette='colorblind'] .badge--kozep-eu,
 html[data-theme='dark'][data-palette='colorblind'] .badge--eszak-eu {
   background-color: rgba(86, 180, 233, 0.22);
   color: #d4effd;
@@ -2884,7 +2883,8 @@ html[data-theme='dark'][data-palette='colorblind'] .badge--szoros {
   border-color: #d55e00;
 }
 
-html[data-theme='dark'][data-palette='colorblind'] .badge--siksag {
+html[data-theme='dark'][data-palette='colorblind'] .badge--siksag,
+html[data-theme='dark'][data-palette='colorblind'] .badge--kozep-eu {
   background-color: rgba(217, 212, 91, 0.2);
   color: #f5f3b8;
   border-color: #b5ae38;

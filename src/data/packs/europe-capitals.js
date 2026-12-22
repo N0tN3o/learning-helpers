@@ -29,7 +29,7 @@ export const EUROPE_CAPITALS_PACK = {
       id: 'kozep-eu',
       label: 'Közép-Európa',
       short: 'Közép-Eu.',
-      color: '#0f766e',
+      color: '#d4ab35',
       stroke: '#ffffff',
       badgeClass: 'badge--kozep-eu',
       geometry: 'point',
