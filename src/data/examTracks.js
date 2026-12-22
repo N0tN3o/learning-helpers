@@ -32,10 +32,11 @@ const ALL_EXAM_TRACKS = [
   {
     id: 'hu-erettsegi-geo',
     subject: 'geography',
-    title: 'Magyar Érettségi — Földrajz',
-    subtitle: 'Közép- és emelt szintű topográfiai névanyag',
+    title: 'Magyar Érettségi',
+    subtitle: 'Földrajz',
+    summary: 'Közép- és emelt szintű topográfiai névanyag',
     description:
-      'Gyakorold a vizsgakövetelményeket témakörönként vagy közös térképen, és indíts 20/20-as vagy egyéni időzített próbavizsgát.',
+      'Gyakorold a vizsgakövetelményeket, és indíts időzített vizsgát.',
     badge: 'Érettségi',
     packIds: ['world-landforms-erettsegi', 'world-hydrography-20'],
     combinedPackId: 'world-erettsegi-combined',

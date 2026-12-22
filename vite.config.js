@@ -1,3 +1,4 @@
+import { svelte } from '@sveltejs/vite-plugin-svelte';
 import { defineConfig, loadEnv } from 'vite';
 import { RELEASE_CONFIG, isStageEnabled } from './release.config.js';
 
@@ -36,6 +37,7 @@ export default defineConfig(({ command, mode }) => {
 
   return {
     base: './',
+    plugins: [svelte()],
     define: {
       __RELEASE_CHANNEL__: JSON.stringify(channel),
       __FEATURE_PERF_LAB__: JSON.stringify(Boolean(resolvedFeatures.perfLab)),

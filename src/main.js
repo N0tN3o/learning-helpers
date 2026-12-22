@@ -14,7 +14,6 @@ import {
   isValidEducationLevel,
 } from './data/educationLevels.js';
 import { buildRouteHash, parseHashRoute } from './router/hashRouter.js';
-import { createHubView } from './views/hubView.js';
 import { applyI18nToDom, t } from './i18n/index.js';
 import {
   buildDeckShareUrl,
@@ -2300,7 +2299,8 @@ async function init() {
   bindEvents();
 
   if (__FEATURE_SUITE_HUB__) {
-    hubController = createHubView({
+    const { mountHubView } = await import('./views/hubMount.js');
+    hubController = mountHubView({
       root: dom.suiteHub,
       state,
       subjectRegistry,

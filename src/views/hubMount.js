@@ -1,0 +1,78 @@
+import { mount, unmount } from 'svelte';
+import HubView from '../components/hub/HubView.svelte';
+import { createHubState } from './hubState.svelte.js';
+
+export function mountHubView({
+  root,
+  state,
+  subjectRegistry,
+  packRegistry,
+  examTracks,
+  onSelectSubject,
+  onBackToSubjects,
+  onOpenPack,
+  onOpenExamConfirm,
+  onOpenDeck,
+  onShareDeck,
+  onSelectLevel,
+  onToggleTheme,
+  onToggleColorblind,
+}) {
+  if (!root) {
+    return {
+      render() {},
+      syncAppearance() {},
+      destroy() {},
+    };
+  }
+
+  const hubState = createHubState({
+    route: null,
+    selectedLevel: state.selectedLevel || 'all',
+    theme: state.theme || 'light',
+    colorblindMode: Boolean(state.colorblindMode),
+  });
+
+  root.innerHTML = '';
+  let mounted = mount(HubView, {
+    target: root,
+    props: {
+      hubState,
+      subjectRegistry,
+      packRegistry,
+      examTracks,
+      onSelectSubject,
+      onBackToSubjects,
+      onOpenPack,
+      onOpenExamConfirm,
+      onOpenDeck,
+      onShareDeck,
+      onSelectLevel,
+      onToggleTheme,
+      onToggleColorblind,
+    },
+  });
+
+  function syncFromAppState() {
+    hubState.selectedLevel = state.selectedLevel || 'all';
+    hubState.theme = state.theme || 'light';
+    hubState.colorblindMode = Boolean(state.colorblindMode);
+    hubState.bump();
+  }
+
+  return {
+    render(route) {
+      hubState.route = route;
+      syncFromAppState();
+    },
+    syncAppearance() {
+      syncFromAppState();
+    },
+    destroy() {
+      if (mounted) {
+        unmount(mounted);
+        mounted = null;
+      }
+    },
+  };
+}

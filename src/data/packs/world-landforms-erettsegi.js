@@ -148,8 +148,11 @@ export const WORLD_LANDFORMS_ERETTSEGI_PACK = {
   id: 'world-landforms-erettsegi',
   title: 'Felszínformák — Érettségi bővített',
   subtitle: 'Szárazföldi felszínformák, sivatagok és medencék • 109 elem',
+  hubTitle: 'Felszínformák — Érettségi',
+  hubSubtitle: 'Bővített érettségi névanyag',
+  summary: '101 felszínforma + sivatagok és medencék',
   description:
-    'A magyar földrajz érettségi teljes szárazföldi névanyaga, a sivatagokkal és medencékkel kibővítve.',
+    'A teljes szárazföldi érettségi névanyag gyakorláshoz és vizsgához.',
   packGroup: 'world-physical',
   packGroupLabel: 'Világ természetföldrajza',
   examTracks: ['hu-erettsegi-geo'],

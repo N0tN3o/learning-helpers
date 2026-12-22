@@ -14,8 +14,11 @@ export const WORLD_ERETTSEGI_COMBINED_PACK = composeCombinedPack(
     tier: 'free',
     title: 'Teljes topográfia',
     subtitle: 'Felszínformák + Vízrajz • 177 elem',
+    hubTitle: 'Teljes topográfia',
+    hubSubtitle: 'Felszínformák + Vízrajz',
+    summary: 'Minden szárazföldi és vízrajzi elem egy térképen',
     description:
-      'Szárazföldi felszínformák és vízrajz egy közös térképen — vegyes gyakorláshoz és érettségi próbavizsgához.',
+      'Vegyes gyakorlás és összetett vizsgafelkészülés a teljes tananyagból.',
   },
   [WORLD_LANDFORMS_ERETTSEGI_PACK, WORLD_HYDROGRAPHY_PACK],
   {
