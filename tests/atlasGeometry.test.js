@@ -5,12 +5,16 @@ import europe10m from '../src/data/basemaps/europe-10m.json';
 import hungary10m from '../src/data/basemaps/hungary-10m.json';
 import { EUROPE_CAPITALS_PACK } from '../src/data/packs/europe-capitals.js';
 import { EUROPE_COUNTRIES_PACK } from '../src/data/packs/europe-countries.js';
+import { HUNGARY_COUNTIES_PACK } from '../src/data/packs/hungary-counties.js';
+import { HUNGARY_COUNTY_SEATS_PACK } from '../src/data/packs/hungary-county-seats.js';
 import { HUNGARY_PHYSICAL_PACK } from '../src/data/packs/hungary-physical.js';
 import { hasRegionalBasemap } from '../src/map/basemapLoader.js';
 import {
   clipGeoJsonByLonLatBox,
   extractAtlasCountryMaps,
+  extractSubRegionMaps,
   resolveAtlasCountryGeoJson,
+  resolveAtlasSubRegionGeoJson,
 } from '../src/utils/atlasGeometry.js';
 
 function countGeometryVertices(geom) {
@@ -114,8 +118,67 @@ describe('10m regional basemaps (Hungary & Europe)', () => {
 
     expect(HUNGARY_PHYSICAL_PACK.regionalBasemap).toBe('hungary-10m');
     expect(HUNGARY_PHYSICAL_PACK.hasSubBorders).toBe(true);
+    expect(HUNGARY_COUNTIES_PACK.regionalBasemap).toBe('hungary-10m');
+    expect(Boolean(HUNGARY_COUNTIES_PACK.hasSubBorders)).toBe(false);
+    expect(HUNGARY_COUNTY_SEATS_PACK.regionalBasemap).toBe('hungary-10m');
+    expect(HUNGARY_COUNTY_SEATS_PACK.hasSubBorders).toBe(true);
     expect(EUROPE_COUNTRIES_PACK.regionalBasemap).toBe('europe-10m');
     expect(EUROPE_CAPITALS_PACK.regionalBasemap).toBe('europe-10m');
+  });
+
+  it('resolves all 20 Hungary counties via subRegions and places all 19 county seats inside their county polygons', () => {
+    const huProj = d3
+      .geoMercator()
+      .center(HUNGARY_COUNTIES_PACK.mapProjection.center)
+      .scale(HUNGARY_COUNTIES_PACK.mapProjection.scale)
+      .translate([500, 270]);
+    const huPath = d3.geoPath().projection(huProj);
+    const subMaps = extractSubRegionMaps(hungary10m.subRegions);
+
+    for (const f of HUNGARY_COUNTIES_PACK.features) {
+      const geo = resolveAtlasSubRegionGeoJson(f, subMaps);
+      expect(geo, `Failed to resolve subRegion geometry for ${f.id}`).not.toBeNull();
+      const pathStr = huPath(geo);
+      expect(pathStr && pathStr.length > 0, `Empty Mercator SVG path for ${f.id}`).toBe(true);
+      const bounds = huPath.bounds(geo);
+      expect(Number.isFinite(bounds[0][0]), `Non-finite minX for ${f.id}`).toBe(true);
+      expect(Number.isFinite(bounds[0][1]), `Non-finite minY for ${f.id}`).toBe(true);
+      expect(Number.isFinite(bounds[1][0]), `Non-finite maxX for ${f.id}`).toBe(true);
+      expect(Number.isFinite(bounds[1][1]), `Non-finite maxY for ${f.id}`).toBe(true);
+    }
+
+    const seatToCounty = {
+      'hu-cs-budapest': 'hu-budapest',
+      'hu-cs-pecs': 'hu-baranya',
+      'hu-cs-szekesfehervar': 'hu-fejer',
+      'hu-cs-gyor': 'hu-gyor-moson-sopron',
+      'hu-cs-tatabanya': 'hu-komarom-esztergom',
+      'hu-cs-kaposvar': 'hu-somogy',
+      'hu-cs-szekszard': 'hu-tolna',
+      'hu-cs-szombathely': 'hu-vas',
+      'hu-cs-veszprem': 'hu-veszprem',
+      'hu-cs-zalaegerszeg': 'hu-zala',
+      'hu-cs-miskolc': 'hu-borsod-abauj-zemplen',
+      'hu-cs-eger': 'hu-heves',
+      'hu-cs-salgotarjan': 'hu-nograd',
+      'hu-cs-kecskemet': 'hu-bacs-kiskun',
+      'hu-cs-bekescsaba': 'hu-bekes',
+      'hu-cs-szeged': 'hu-csongrad-csanad',
+      'hu-cs-debrecen': 'hu-hajdu-bihar',
+      'hu-cs-szolnok': 'hu-jasz-nagykun-szolnok',
+      'hu-cs-nyiregyhaza': 'hu-szabolcs-szatmar-bereg',
+    };
+
+    for (const seat of HUNGARY_COUNTY_SEATS_PACK.features) {
+      const expectedSubId = seatToCounty[seat.id];
+      expect(expectedSubId, `Unmapped seat ${seat.id}`).toBeTruthy();
+      const countyGeo = subMaps.byId.get(expectedSubId);
+      expect(countyGeo, `Missing county ${expectedSubId}`).toBeTruthy();
+      expect(
+        d3.geoContains(countyGeo, seat.coords),
+        `County seat ${seat.id} (${seat.coords}) lies outside ${expectedSubId}`
+      ).toBe(true);
+    }
   });
 
   it('includes all 20 Hungarian counties (19 counties + Budapest) and internal county borders in hungary-10m', () => {

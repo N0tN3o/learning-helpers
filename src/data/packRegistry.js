@@ -6,6 +6,8 @@ import { WORLD_ERETTSEGI_COMBINED_PACK } from './packs/world-erettsegi-combined.
 import { EUROPE_COUNTRIES_PACK } from './packs/europe-countries.js';
 import { EUROPE_CAPITALS_PACK } from './packs/europe-capitals.js';
 import { HUNGARY_PHYSICAL_PACK } from './packs/hungary-physical.js';
+import { HUNGARY_COUNTIES_PACK } from './packs/hungary-counties.js';
+import { HUNGARY_COUNTY_SEATS_PACK } from './packs/hungary-county-seats.js';
 
 const ALL_PACKS = [
   WORLD_LANDFORMS_PACK,
@@ -15,6 +17,8 @@ const ALL_PACKS = [
   EUROPE_COUNTRIES_PACK,
   EUROPE_CAPITALS_PACK,
   HUNGARY_PHYSICAL_PACK,
+  HUNGARY_COUNTIES_PACK,
+  HUNGARY_COUNTY_SEATS_PACK,
 ];
 const filteredPacks = ALL_PACKS.filter((p) => isPackEnabled(p.id));
 

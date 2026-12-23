@@ -131,4 +131,24 @@ describe('answerMatcher', () => {
     expect(closest?.feature.id).toBe('f-kaukazus');
     expect(closest?.dist).toBe(1);
   });
+
+  it('accepts feature aliases in buildAcceptedAnswers and matchFeatureAnswer', () => {
+    const pest = { id: 'hu-c-pest', name: 'Pest megye', aliases: ['Pest'] };
+    const becs = { id: 'eu-cap-becs', name: 'Bécs', aliases: ['Wien'] };
+
+    expect(buildAcceptedAnswers(pest)).toContain('pest megye');
+    expect(buildAcceptedAnswers(pest)).toContain('pest');
+    expect(matchFeatureAnswer('Pest', pest, [pest, becs])).toEqual({
+      matched: true,
+      exact: true,
+    });
+    expect(matchFeatureAnswer('Pest megye', pest, [pest, becs])).toEqual({
+      matched: true,
+      exact: true,
+    });
+    expect(matchFeatureAnswer('Wien', becs, [pest, becs])).toEqual({
+      matched: true,
+      exact: true,
+    });
+  });
 });

@@ -62,9 +62,19 @@ export function buildAcceptedAnswers(feature) {
     }
   };
 
+  const addAliases = () => {
+    if (!Array.isArray(feature?.aliases)) return;
+    for (const alias of feature.aliases) {
+      if (typeof alias === 'string' && alias.trim()) {
+        addWithExpansions(alias);
+      }
+    }
+  };
+
   const parenMatch = rawName.match(/\(([^)]+)\)/);
   if (!parenMatch) {
     addWithExpansions(rawName);
+    addAliases();
     return [...candidates];
   }
 
@@ -83,6 +93,7 @@ export function buildAcceptedAnswers(feature) {
       addWithExpansions(`${withoutHg} ${parenNorm}`);
       addWithExpansions(`${withoutHg} ${dirWord}`);
     }
+    addAliases();
     return [...candidates];
   }
 
@@ -95,6 +106,7 @@ export function buildAcceptedAnswers(feature) {
     addWithExpansions(parenRaw);
   }
 
+  addAliases();
   return [...candidates];
 }
 

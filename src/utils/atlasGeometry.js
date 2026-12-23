@@ -21,6 +21,26 @@ export function extractAtlasCountryMaps(topoData) {
   return { byId, byName };
 }
 
+export function extractSubRegionMaps(featureCollection) {
+  const byId = new Map();
+  const byName = new Map();
+  const features = Array.isArray(featureCollection?.features) ? featureCollection.features : [];
+  for (const feat of features) {
+    if (!feat || typeof feat !== 'object') continue;
+    if (feat.id !== undefined && feat.id !== null) {
+      byId.set(String(feat.id), feat);
+    }
+    if (feat.properties?.id !== undefined && feat.properties?.id !== null) {
+      byId.set(String(feat.properties.id), feat);
+    }
+    const name = feat.properties?.name;
+    if (typeof name === 'string' && name.trim()) {
+      byName.set(name.trim(), feat);
+    }
+  }
+  return { byId, byName };
+}
+
 export function computeRingMeanLonLat(ring) {
   if (!Array.isArray(ring) || ring.length === 0) return [0, 0];
   let lonSum = 0;
@@ -82,11 +102,40 @@ export function clipGeoJsonByLonLatBox(geoFeature, clipBox) {
 export function hasAtlasReference(feature) {
   if (!feature || typeof feature !== 'object') return false;
   return Boolean(
-    feature.atlasId ||
+    feature.atlasSubRegionId ||
+      feature.atlasId ||
       (Array.isArray(feature.atlasIds) && feature.atlasIds.length > 0) ||
       feature.atlasName ||
       (Array.isArray(feature.atlasNames) && feature.atlasNames.length > 0)
   );
+}
+
+export function resolveAtlasSubRegionGeoJson(feature, subRegionMaps) {
+  if (!feature?.atlasSubRegionId || !subRegionMaps?.byId) return null;
+  const hit = subRegionMaps.byId.get(String(feature.atlasSubRegionId));
+  if (!hit?.geometry) return null;
+
+  const geom = hit.geometry;
+  let normalized = null;
+  if (geom.type === 'Polygon' && Array.isArray(geom.coordinates)) {
+    normalized = {
+      type: 'Feature',
+      properties: hit.properties || {},
+      geometry: { type: 'Polygon', coordinates: geom.coordinates },
+    };
+  } else if (geom.type === 'MultiPolygon' && Array.isArray(geom.coordinates)) {
+    normalized = {
+      type: 'Feature',
+      properties: hit.properties || {},
+      geometry: { type: 'MultiPolygon', coordinates: geom.coordinates },
+    };
+  }
+  if (!normalized) return null;
+
+  if (Array.isArray(feature.atlasClipBox) && feature.atlasClipBox.length === 4) {
+    return clipGeoJsonByLonLatBox(normalized, feature.atlasClipBox);
+  }
+  return normalized;
 }
 
 export function resolveAtlasCountryGeoJson(feature, atlasMaps) {

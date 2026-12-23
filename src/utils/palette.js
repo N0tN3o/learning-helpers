@@ -20,6 +20,10 @@ const LIGHT_STD_CATS = {
   dombsag: { color: '#7e5ea6', stroke: '#573b7d' },
   hegyseg: { color: '#b86535', stroke: '#7c3e18' },
   'to-hu': { color: '#2563eb', stroke: '#1d4ed8' },
+  'kozep-mo': { color: '#d4ab35', stroke: '#8c6910' },
+  dunantul: { color: '#2563eb', stroke: '#1d4ed8' },
+  'eszak-mo': { color: '#b86535', stroke: '#7c3e18' },
+  alfold: { color: '#7e5ea6', stroke: '#573b7d' },
 };
 
 const LIGHT_STD_SUBCATS = {
@@ -47,6 +51,10 @@ const LIGHT_CB_CATS = {
   dombsag: { color: '#b55d90', stroke: '#7a2e5c' },
   hegyseg: { color: '#d98a00', stroke: '#804e00' },
   'to-hu': { color: '#005b96', stroke: '#00385e' },
+  'kozep-mo': { color: '#a6961e', stroke: '#6b6008' },
+  dunantul: { color: '#005b96', stroke: '#00385e' },
+  'eszak-mo': { color: '#d98a00', stroke: '#804e00' },
+  alfold: { color: '#b55d90', stroke: '#7a2e5c' },
 };
 
 const LIGHT_CB_SUBCATS = {
@@ -74,6 +82,10 @@ const DARK_STD_CATS = {
   dombsag: { color: '#c084fc', stroke: '#d8b4fe' },
   hegyseg: { color: '#fb923c', stroke: '#fdba74' },
   'to-hu': { color: '#60a5fa', stroke: '#93c5fd' },
+  'kozep-mo': { color: '#facc15', stroke: '#fde047' },
+  dunantul: { color: '#60a5fa', stroke: '#93c5fd' },
+  'eszak-mo': { color: '#fb923c', stroke: '#fdba74' },
+  alfold: { color: '#c084fc', stroke: '#d8b4fe' },
 };
 
 const DARK_STD_SUBCATS = {
@@ -101,6 +113,10 @@ const DARK_CB_CATS = {
   dombsag: { color: '#f0a3cf', stroke: '#f5c2e0' },
   hegyseg: { color: '#ffb733', stroke: '#ffd680' },
   'to-hu': { color: '#38bdf8', stroke: '#7dd3fc' },
+  'kozep-mo': { color: '#d9d45b', stroke: '#ece88a' },
+  dunantul: { color: '#38bdf8', stroke: '#7dd3fc' },
+  'eszak-mo': { color: '#ffb733', stroke: '#ffd680' },
+  alfold: { color: '#f0a3cf', stroke: '#f5c2e0' },
 };
 
 const DARK_CB_SUBCATS = {

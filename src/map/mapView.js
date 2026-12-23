@@ -10,8 +10,10 @@ import {
 } from '../state/store.js';
 import {
   extractAtlasCountryMaps,
+  extractSubRegionMaps,
   hasAtlasReference,
   resolveAtlasCountryGeoJson,
+  resolveAtlasSubRegionGeoJson,
 } from '../utils/atlasGeometry.js';
 import { getFeatureCenter } from '../utils/geo.js';
 import { getCategoryColors, getStatusColors } from '../utils/palette.js';
@@ -106,6 +108,13 @@ export function createMapView({
       return regionalData.atlasMaps;
     }
     return atlas50Maps || atlas110Maps;
+  }
+
+  function getActiveSubRegionMaps() {
+    if (regionalData && regionalData.id === currentPack?.regionalBasemap) {
+      return regionalData.subRegionMaps;
+    }
+    return null;
   }
 
   function getProjectionKey(p) {
@@ -215,6 +224,7 @@ export function createMapView({
         landData,
         bordersData,
         atlasMaps,
+        subRegionMaps: raw.subRegions ? extractSubRegionMaps(raw.subRegions) : null,
         lakesData: raw.lakes || null,
         riversData: raw.rivers || null,
         subBordersData: raw.subBorders || null,
@@ -706,7 +716,12 @@ export function createMapView({
       ctx.fillStyle = themeCache.landFill;
       ctx.fill(focusCountryPath);
 
-      if (subBordersVisible && !perfFlags.noBgLines && regionalSubBordersPath) {
+      if (
+        currentPack?.hasSubBorders &&
+        subBordersVisible &&
+        !perfFlags.noBgLines &&
+        regionalSubBordersPath
+      ) {
         ctx.globalAlpha = isDarkTheme ? 0.56 : 0.66;
         ctx.strokeStyle = themeCache.subBorderStroke;
         ctx.lineWidth = Math.max(0.35, 0.85 / Math.pow(k, 0.7));
@@ -1770,6 +1785,7 @@ export function createMapView({
       if (catFeatures.length === 0) return;
 
       const activeAtlasMaps = getActiveAtlasMaps();
+      const activeSubRegionMaps = getActiveSubRegionMaps();
       const polygons = catFeatures
         .filter((f) => f.type === 'polygon')
         .slice()
@@ -1779,24 +1795,28 @@ export function createMapView({
             ? projection(f.center || getFeatureCenter(f))
             : null;
 
-          if (hasAtlasReference(f) && activeAtlasMaps) {
-            const geo = resolveAtlasCountryGeoJson(f, activeAtlasMaps);
-            if (geo) {
-              const d = geoPath(geo) || '';
-              const bounds = geoPath.bounds(geo);
-              if (
-                d &&
-                bounds &&
-                Number.isFinite(bounds[0][0]) &&
-                Number.isFinite(bounds[1][0])
-              ) {
-                return {
-                  feature: f,
-                  path: new Path2D(d),
-                  bbox: [bounds[0][0] - 2, bounds[0][1] - 2, bounds[1][0] + 2, bounds[1][1] + 2],
-                  microstateCenter,
-                };
-              }
+          let geo = null;
+          if (f.atlasSubRegionId && activeSubRegionMaps) {
+            geo = resolveAtlasSubRegionGeoJson(f, activeSubRegionMaps);
+          } else if (hasAtlasReference(f) && activeAtlasMaps) {
+            geo = resolveAtlasCountryGeoJson(f, activeAtlasMaps);
+          }
+
+          if (geo) {
+            const d = geoPath(geo) || '';
+            const bounds = geoPath.bounds(geo);
+            if (
+              d &&
+              bounds &&
+              Number.isFinite(bounds[0][0]) &&
+              Number.isFinite(bounds[1][0])
+            ) {
+              return {
+                feature: f,
+                path: new Path2D(d),
+                bbox: [bounds[0][0] - 2, bounds[0][1] - 2, bounds[1][0] + 2, bounds[1][1] + 2],
+                microstateCenter,
+              };
             }
           }
 

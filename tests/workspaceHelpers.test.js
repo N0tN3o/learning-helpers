@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import * as examTracks from '../src/data/examTracks.js';
 import * as packRegistry from '../src/data/packRegistry.js';
+import { HUNGARY_COUNTIES_PACK } from '../src/data/packs/hungary-counties.js';
+import { HUNGARY_COUNTY_SEATS_PACK } from '../src/data/packs/hungary-county-seats.js';
 import { HUNGARY_PHYSICAL_PACK } from '../src/data/packs/hungary-physical.js';
 import { WORLD_ERETTSEGI_COMBINED_PACK } from '../src/data/packs/world-erettsegi-combined.js';
 import { WORLD_LANDFORMS_PACK } from '../src/data/packs/world-landforms-101.js';
@@ -207,6 +209,18 @@ describe('workspaceHelpers', () => {
 
     hu.examTier = 'hard';
     expect(buildExamRuleChips(hu).map((c) => c.text)).toContain('Határok nélkül');
+
+    const seats = makeState(HUNGARY_COUNTY_SEATS_PACK);
+    seats.mode = 'exam';
+    seats.examTier = 'easy';
+    expect(buildExamRuleChips(seats).map((c) => c.text)).toContain('Megyehatárokkal');
+    seats.examTier = 'medium';
+    expect(buildExamRuleChips(seats).map((c) => c.text)).toContain('Megyehatárok nélkül');
+
+    const counties = makeState(HUNGARY_COUNTIES_PACK);
+    counties.mode = 'exam';
+    counties.examTier = 'medium';
+    expect(buildExamRuleChips(counties).map((c) => c.text)).toContain('Országhatárokkal');
 
     const world = makeState(WORLD_LANDFORMS_PACK);
     world.mode = 'exam';

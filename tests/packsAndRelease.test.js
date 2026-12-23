@@ -3,6 +3,8 @@ import { RELEASE_CONFIG, isStageEnabled } from '../release.config.js';
 import { VALID_FEATURE_LEVELS, featureMatchesLevel } from '../src/data/educationLevels.js';
 import { EUROPE_CAPITALS_PACK } from '../src/data/packs/europe-capitals.js';
 import { EUROPE_COUNTRIES_PACK } from '../src/data/packs/europe-countries.js';
+import { HUNGARY_COUNTIES_PACK } from '../src/data/packs/hungary-counties.js';
+import { HUNGARY_COUNTY_SEATS_PACK } from '../src/data/packs/hungary-county-seats.js';
 import { HUNGARY_PHYSICAL_PACK } from '../src/data/packs/hungary-physical.js';
 import { WORLD_ERETTSEGI_COMBINED_PACK } from '../src/data/packs/world-erettsegi-combined.js';
 import { WORLD_HYDROGRAPHY_PACK } from '../src/data/packs/world-hydrography-20.js';
@@ -19,6 +21,8 @@ const ALL_PACKS = [
   EUROPE_COUNTRIES_PACK,
   EUROPE_CAPITALS_PACK,
   HUNGARY_PHYSICAL_PACK,
+  HUNGARY_COUNTIES_PACK,
+  HUNGARY_COUNTY_SEATS_PACK,
 ];
 const VALID_STAGES = new Set(['prod', 'dev', 'off']);
 
@@ -44,6 +48,8 @@ describe('pack data integrity', () => {
     expect(EUROPE_COUNTRIES_PACK.features).toHaveLength(46);
     expect(EUROPE_CAPITALS_PACK.features).toHaveLength(46);
     expect(HUNGARY_PHYSICAL_PACK.features).toHaveLength(66);
+    expect(HUNGARY_COUNTIES_PACK.features).toHaveLength(20);
+    expect(HUNGARY_COUNTY_SEATS_PACK.features).toHaveLength(19);
     expect(
       EUROPE_COUNTRIES_PACK.features.filter((f) => featureMatchesLevel(f, 'altalanos'))
     ).toHaveLength(28);
@@ -68,12 +74,14 @@ describe('pack data integrity', () => {
     expect(huAlt).toBeGreaterThan(25);
     expect(huKozep).toBeGreaterThan(huAlt);
     expect(huEmelt).toBe(66);
-    for (const f of HUNGARY_PHYSICAL_PACK.features) {
-      const [lon, lat] = getFeatureCenter(f);
-      expect(lon, `${f.id} lon out of Hungary bounds`).toBeGreaterThanOrEqual(16.0);
-      expect(lon, `${f.id} lon out of Hungary bounds`).toBeLessThanOrEqual(23.0);
-      expect(lat, `${f.id} lat out of Hungary bounds`).toBeGreaterThanOrEqual(45.65);
-      expect(lat, `${f.id} lat out of Hungary bounds`).toBeLessThanOrEqual(48.65);
+    for (const pack of [HUNGARY_PHYSICAL_PACK, HUNGARY_COUNTIES_PACK, HUNGARY_COUNTY_SEATS_PACK]) {
+      for (const f of pack.features) {
+        const [lon, lat] = getFeatureCenter(f);
+        expect(lon, `${f.id} lon out of Hungary bounds`).toBeGreaterThanOrEqual(16.0);
+        expect(lon, `${f.id} lon out of Hungary bounds`).toBeLessThanOrEqual(23.0);
+        expect(lat, `${f.id} lat out of Hungary bounds`).toBeGreaterThanOrEqual(45.65);
+        expect(lat, `${f.id} lat out of Hungary bounds`).toBeLessThanOrEqual(48.65);
+      }
     }
     expect(WORLD_ERETTSEGI_COMBINED_PACK.isCombined).toBe(true);
     expect(WORLD_ERETTSEGI_COMBINED_PACK.sourcePackIds).toEqual([
