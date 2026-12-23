@@ -1,7 +1,7 @@
 <script>
   import { EDUCATION_LEVELS } from '../../data/educationLevels.js';
   import { t } from '../../i18n/index.js';
-  import { summarizePackProgress } from '../../views/hubProgress.js';
+  import { recommendTrackNextStep, summarizePackProgress } from '../../views/hubProgress.js';
 
   let {
     track,
@@ -38,6 +38,14 @@
     const practicedItems = trackPacks.reduce((s, item) => s + item.summary.practiced, 0);
     const pct = totalItems > 0 ? Math.round((practicedItems / totalItems) * 100) : 0;
 
+    const nextStep = recommendTrackNextStep({
+      track,
+      trackPacks,
+      currentLevel: lvl,
+      currentPracticeTier: hubState.practiceTier || 'easy',
+      combinedPack,
+    });
+
     return {
       trackPacks,
       combinedPack,
@@ -46,8 +54,37 @@
       totalItems,
       practicedItems,
       pct,
+      nextStep,
     };
   });
+
+  function formatNextStepKicker(step) {
+    if (!step) return '';
+    const params = { ...(step.kickerParams || {}) };
+    if (params.tierKey) {
+      params.tier = t(params.tierKey);
+      delete params.tierKey;
+    }
+    if (params.levelKey) {
+      params.level = t(params.levelKey);
+      delete params.levelKey;
+    }
+    return t(step.kickerKey, params);
+  }
+
+  function handleNextStepClick() {
+    const action = computed.nextStep?.action;
+    if (!action) return;
+    if (action.type === 'exam') {
+      onOpenExamConfirm?.({ trackId: action.trackId || track.id });
+    } else {
+      onOpenPack?.({
+        packId: action.packId,
+        level: action.level || trackLevel,
+        practiceTier: action.practiceTier || null,
+      });
+    }
+  }
 </script>
 
 <article class={['track-card', isHighlighted && 'is-highlighted']}>
@@ -107,23 +144,26 @@
     </div>
   </div>
 
-  {#if computed.combinedPack && computed.combinedSummary}
+  {#if computed.nextStep}
     <button
       type="button"
-      class="combined-banner"
-      onclick={() => onOpenPack?.({ packId: computed.combinedPack.id, level: trackLevel })}
+      class={['next-step-banner', `next-step-banner--${computed.nextStep.kind}`]}
+      onclick={handleNextStepClick}
     >
-      <div class="combined-main">
-        <span class="combined-kicker">{t('hub.trackCombinedTag')}</span>
-        <span class="combined-title">{t('hub.trackCombinedTitleFull')}</span>
-        <span class="combined-meta">
-          {t('hub.packProgressLabel', {
-            practiced: computed.combinedSummary.practiced,
-            total: computed.combinedSummary.total,
-          })} ({computed.combinedSummary.pct}%)
+      <div class="next-step-main">
+        <span class="next-step-kicker">{formatNextStepKicker(computed.nextStep)}</span>
+        <span class="next-step-title">
+          {computed.nextStep.titleKey ? t(computed.nextStep.titleKey) : computed.nextStep.title}
+        </span>
+        <span class="next-step-meta">
+          {t(computed.nextStep.metaKey, computed.nextStep.metaParams || {})}{#if typeof computed.nextStep.pct === 'number'} ({computed.nextStep.pct}%){/if}
         </span>
       </div>
-      <span class="combined-cta">{t('hub.trackRowPracticeCta')} &rarr;</span>
+      <span class="next-step-cta">
+        {computed.nextStep.action.type === 'exam'
+          ? t('hub.trackExamBtn')
+          : t('hub.trackRowPracticeCta')} &rarr;
+      </span>
     </button>
   {/if}
 
@@ -151,6 +191,28 @@
           </div>
         </button>
       {/each}
+
+      {#if computed.combinedPack && computed.combinedSummary}
+        <button
+          type="button"
+          class="syllabus-tile syllabus-tile--combined"
+          onclick={() => onOpenPack?.({ packId: computed.combinedPack.id, level: trackLevel })}
+        >
+          <div class="syllabus-top">
+            <span class="syllabus-title">{computed.combinedPack.hubTitle || computed.combinedPack.title}</span>
+            <span class="syllabus-badge-combined">{t('hub.packCombinedBadge')}</span>
+          </div>
+          <div class="syllabus-bar">
+            <div class="syllabus-bar-fill" style:width={`${computed.combinedSummary.pct}%`}></div>
+          </div>
+          <div class="syllabus-foot">
+            <span class="syllabus-meta">
+              {computed.combinedSummary.practiced} / {computed.combinedSummary.total} elem ({computed.combinedSummary.pct}%)
+            </span>
+            <span class="syllabus-cta">{t('hub.trackRowPracticeCta')} &rarr;</span>
+          </div>
+        </button>
+      {/if}
     </div>
   </div>
 </article>
@@ -280,8 +342,8 @@
     transition: width 0.25s ease;
   }
 
-  /* Featured Combined Row */
-  .combined-banner {
+  /* Dynamic Next-Step Banner */
+  .next-step-banner {
     width: 100%;
     border: 1px solid var(--accent-indigo-border);
     border-radius: var(--radius-md);
@@ -299,18 +361,28 @@
     transition: background-color 0.14s ease, border-color 0.14s ease;
   }
 
-  .combined-banner:hover {
+  .next-step-banner:hover {
     background-color: var(--accent-indigo-light);
   }
 
-  .combined-main {
+  .next-step-banner--weak {
+    border-color: var(--amber-800);
+    background-color: var(--amber-50);
+  }
+
+  .next-step-banner--exam {
+    border-color: var(--solved-stroke);
+    background-color: var(--emerald-50);
+  }
+
+  .next-step-main {
     display: flex;
     flex-direction: column;
     gap: 0.1rem;
     min-width: 0;
   }
 
-  .combined-kicker {
+  .next-step-kicker {
     font-size: 0.67rem;
     font-weight: 700;
     text-transform: uppercase;
@@ -318,22 +390,38 @@
     color: var(--accent-indigo-text);
   }
 
-  .combined-title {
+  .next-step-banner--weak .next-step-kicker {
+    color: var(--amber-800);
+  }
+
+  .next-step-banner--exam .next-step-kicker {
+    color: var(--emerald-800);
+  }
+
+  .next-step-title {
     font-size: 0.88rem;
     font-weight: 700;
     color: var(--text-strong);
   }
 
-  .combined-meta {
+  .next-step-meta {
     font-size: 0.74rem;
     color: var(--text-secondary);
   }
 
-  .combined-cta {
+  .next-step-cta {
     font-size: 0.78rem;
     font-weight: 700;
     color: var(--accent-indigo);
     white-space: nowrap;
+  }
+
+  .next-step-banner--weak .next-step-cta {
+    color: var(--amber-800);
+  }
+
+  .next-step-banner--exam .next-step-cta {
+    color: var(--emerald-800);
   }
 
   /* Syllabus Pack Grid */
@@ -427,5 +515,47 @@
     font-size: 0.71rem;
     font-weight: 700;
     color: var(--accent-sky);
+  }
+
+  .syllabus-tile--combined {
+    background-color: var(--accent-indigo-bg);
+    border-color: var(--accent-indigo-border);
+  }
+
+  .syllabus-tile--combined:hover {
+    background-color: var(--accent-indigo-light);
+    border-color: var(--accent-indigo);
+  }
+
+  .syllabus-badge-combined {
+    font-size: 0.64rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--accent-indigo-text);
+    background-color: var(--panel-bg);
+    border: 1px solid var(--accent-indigo-border);
+    border-radius: var(--radius-sm);
+    padding: 0.08rem 0.36rem;
+    flex-shrink: 0;
+  }
+
+  @media (max-width: 640px) {
+    .track-card {
+      padding: 1rem;
+    }
+
+    .track-hero-copy {
+      min-width: 0;
+    }
+
+    .track-hero-cta {
+      width: 100%;
+    }
+
+    .track-exam-btn {
+      width: 100%;
+      justify-content: center;
+    }
   }
 </style>

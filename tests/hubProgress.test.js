@@ -14,6 +14,7 @@ import {
   findAllContinuableRounds,
   findContinuableRound,
   hasStartedActiveRound,
+  recommendTrackNextStep,
   summarizeSubjectProgress,
 } from '../src/views/hubProgress.js';
 
@@ -347,5 +348,182 @@ describe('hubProgress continue detection', () => {
     const afterSubReset = summarizeSubjectProgress('geography', subRegistry, 'all');
     expect(afterSubReset.practicedItems).toBe(0);
     expect(afterSubReset.packsWithProgress).toBe(0);
+  });
+
+  it('recommends smart next steps across syllabus order, weak spots, difficulty, education level, and exam', () => {
+    const track = { id: 'hu-erettsegi-geo', title: 'Magyar Érettségi' };
+    const mkPack = (id, title) => ({
+      id,
+      hubTitle: title,
+      title,
+      categories: { c: { id: 'c', label: 'Cat' } },
+      subcategories: {},
+      continents: ['Európa'],
+      features: [
+        { id: `${id}-1`, name: `${title} 1`, cat: 'c', type: 'point', continent: 'Európa', coords: [10, 45], levels: ['altalanos', 'kozep', 'emelt'] },
+        { id: `${id}-2`, name: `${title} 2`, cat: 'c', type: 'point', continent: 'Európa', coords: [11, 46], levels: ['emelt'] },
+      ],
+    });
+    const p1 = mkPack('p1', 'Felszínformák');
+    const p2 = mkPack('p2', 'Vízrajz');
+    const combined = mkPack('comb', 'Kombinált csomag');
+
+    const emptySummary = (total = 1) => ({
+      practiced: 0,
+      total,
+      pct: 0,
+      weakCount: 0,
+      hasActiveRound: false,
+    });
+    const masteredSummary = (total = 1) => ({
+      practiced: total,
+      total,
+      pct: 100,
+      weakCount: 0,
+      hasActiveRound: false,
+    });
+
+    // 1. Fresh user -> starts with pack 1
+    expect(
+      recommendTrackNextStep({
+        track,
+        trackPacks: [
+          { pack: p1, summary: emptySummary(10) },
+          { pack: p2, summary: emptySummary(8) },
+        ],
+        currentLevel: 'kozep',
+        currentPracticeTier: 'easy',
+        combinedPack: combined,
+      })
+    ).toMatchObject({
+      kind: 'start',
+      action: { type: 'pack', packId: 'p1', level: 'kozep' },
+    });
+
+    // 2. Weak spots on high-progress pack -> weak-spot cleanup
+    expect(
+      recommendTrackNextStep({
+        track,
+        trackPacks: [
+          { pack: p1, summary: { practiced: 10, total: 10, pct: 100, weakCount: 2, hasActiveRound: false } },
+          { pack: p2, summary: emptySummary(8) },
+        ],
+        currentLevel: 'kozep',
+        currentPracticeTier: 'easy',
+      })
+    ).toMatchObject({
+      kind: 'weak',
+      metaParams: { count: 2 },
+      action: { type: 'pack', packId: 'p1', level: 'kozep' },
+    });
+
+    // 3. In-progress pack -> continue highest-completion started pack
+    expect(
+      recommendTrackNextStep({
+        track,
+        trackPacks: [
+          { pack: p1, summary: { practiced: 2, total: 10, pct: 20, weakCount: 0, hasActiveRound: false } },
+          { pack: p2, summary: { practiced: 6, total: 10, pct: 60, weakCount: 0, hasActiveRound: false } },
+        ],
+        currentLevel: 'kozep',
+        currentPracticeTier: 'easy',
+      })
+    ).toMatchObject({
+      kind: 'continue',
+      pct: 60,
+      action: { type: 'pack', packId: 'p2', level: 'kozep' },
+    });
+
+    // 4. Pack 1 mastered, Pack 2 unstarted -> next pack in line
+    expect(
+      recommendTrackNextStep({
+        track,
+        trackPacks: [
+          { pack: p1, summary: masteredSummary(10) },
+          { pack: p2, summary: emptySummary(8) },
+        ],
+        currentLevel: 'kozep',
+        currentPracticeTier: 'easy',
+      })
+    ).toMatchObject({
+      kind: 'next-pack',
+      metaParams: { prev: 'Felszínformák', total: 8 },
+      action: { type: 'pack', packId: 'p2', level: 'kozep' },
+    });
+
+    // 5. All mastered on easy -> step up difficulty to medium
+    expect(
+      recommendTrackNextStep({
+        track,
+        trackPacks: [
+          { pack: p1, summary: masteredSummary(1) },
+          { pack: p2, summary: masteredSummary(1) },
+        ],
+        currentLevel: 'kozep',
+        currentPracticeTier: 'easy',
+        combinedPack: combined,
+      })
+    ).toMatchObject({
+      kind: 'step-difficulty',
+      kickerParams: { tierKey: 'tier.medium' },
+      action: { type: 'pack', packId: 'comb', level: 'kozep', practiceTier: 'medium' },
+    });
+
+    // 6. All mastered on medium -> step up difficulty to hard
+    expect(
+      recommendTrackNextStep({
+        track,
+        trackPacks: [
+          { pack: p1, summary: masteredSummary(1) },
+          { pack: p2, summary: masteredSummary(1) },
+        ],
+        currentLevel: 'kozep',
+        currentPracticeTier: 'medium',
+        combinedPack: combined,
+      })
+    ).toMatchObject({
+      kind: 'step-difficulty',
+      kickerParams: { tierKey: 'tier.hard' },
+      action: { type: 'pack', packId: 'comb', level: 'kozep', practiceTier: 'hard' },
+    });
+
+    // 7. All mastered on kozep + hard -> step up education level to emelt (first unmastered pack at emelt)
+    const st1 = createState(p1, { mode: 'practice' });
+    st1.itemStats['p1-1'] = { attempts: 1, correct: 1, firstTry: 1, missed: 0, lastSeen: 10 };
+    saveProgress(p1.id, st1);
+
+    expect(
+      recommendTrackNextStep({
+        track,
+        trackPacks: [
+          { pack: p1, summary: masteredSummary(1) },
+          { pack: p2, summary: masteredSummary(1) },
+        ],
+        currentLevel: 'kozep',
+        currentPracticeTier: 'hard',
+        combinedPack: combined,
+      })
+    ).toMatchObject({
+      kind: 'step-level',
+      kickerParams: { levelKey: 'level.emelt' },
+      action: { type: 'pack', packId: 'p1', level: 'emelt' },
+    });
+
+    // 8. All mastered on emelt + hard -> ready for mock exam
+    expect(
+      recommendTrackNextStep({
+        track,
+        trackPacks: [
+          { pack: p1, summary: masteredSummary(2) },
+          { pack: p2, summary: masteredSummary(2) },
+        ],
+        currentLevel: 'emelt',
+        currentPracticeTier: 'hard',
+        combinedPack: combined,
+      })
+    ).toMatchObject({
+      kind: 'exam',
+      action: { type: 'exam', trackId: 'hu-erettsegi-geo' },
+    });
   });
 });

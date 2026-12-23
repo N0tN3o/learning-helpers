@@ -38,6 +38,7 @@ export function mountHubView({
   const hubState = createHubState({
     route: null,
     selectedLevel: state.selectedLevel || 'all',
+    practiceTier: state.practiceTier || 'easy',
     theme: state.theme || 'light',
     colorblindMode: Boolean(state.colorblindMode),
     analyticsEnabled: state.analyticsEnabled !== false,
@@ -74,6 +75,7 @@ export function mountHubView({
 
   function syncFromAppState() {
     hubState.selectedLevel = state.selectedLevel || 'all';
+    hubState.practiceTier = state.practiceTier || 'easy';
     hubState.theme = state.theme || 'light';
     hubState.colorblindMode = Boolean(state.colorblindMode);
     hubState.analyticsEnabled = state.analyticsEnabled !== false;

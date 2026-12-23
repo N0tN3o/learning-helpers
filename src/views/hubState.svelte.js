@@ -1,6 +1,7 @@
 export function createHubState(initial = {}) {
   let route = $state(initial.route || null);
   let selectedLevel = $state(initial.selectedLevel || 'all');
+  let practiceTier = $state(initial.practiceTier || 'easy');
   let theme = $state(initial.theme || 'light');
   let colorblindMode = $state(Boolean(initial.colorblindMode));
   let analyticsEnabled = $state(initial.analyticsEnabled !== false);
@@ -18,6 +19,12 @@ export function createHubState(initial = {}) {
     },
     set selectedLevel(val) {
       selectedLevel = val;
+    },
+    get practiceTier() {
+      return practiceTier;
+    },
+    set practiceTier(val) {
+      practiceTier = val || 'easy';
     },
     get theme() {
       return theme;

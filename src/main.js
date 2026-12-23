@@ -1779,11 +1779,20 @@ async function init() {
             : buildRouteHash({ view: 'subject', subjectId: subjects[0]?.id || 'geography' });
         window.location.hash = target;
       },
-      onOpenPack: ({ packId, level = null }) => {
+      onOpenPack: ({ packId, level = null, practiceTier = null }) => {
         if (!packRegistry.hasPack(packId)) return;
         const pack = packRegistry.getPackById(packId);
+        let settingsChanged = false;
         if (level && isValidEducationLevel(level) && level !== state.selectedLevel) {
           state.selectedLevel = level;
+          settingsChanged = true;
+        }
+        if (practiceTier && PRACTICE_PRESETS[practiceTier] && practiceTier !== state.practiceTier) {
+          state.practiceTier = practiceTier;
+          state.practiceRules = { ...PRACTICE_PRESETS[practiceTier] };
+          settingsChanged = true;
+        }
+        if (settingsChanged) {
           state.quizFiltersDirty = true;
           persistSettings();
           refreshPackUI();

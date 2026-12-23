@@ -945,4 +945,68 @@
     gap: 0.4rem;
     flex-shrink: 0;
   }
+
+  @media (max-width: 640px) {
+    .hub-content {
+      padding: 1rem 0.9rem 2.5rem;
+      gap: 1.35rem;
+    }
+
+    .overview-card {
+      padding: 0.95rem 1rem;
+      gap: 0.7rem;
+    }
+
+    .overview-metrics {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      width: 100%;
+      gap: 0.45rem;
+    }
+
+    .overview-metric {
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      gap: 0.1rem;
+      padding: 0.48rem 0.35rem;
+    }
+
+    .overview-foot {
+      flex-direction: column;
+      align-items: stretch;
+      gap: 0.7rem;
+    }
+
+    .level-inline {
+      flex-direction: column;
+      align-items: stretch;
+      width: 100%;
+      gap: 0.45rem;
+    }
+
+    .level-pills {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 0.25rem;
+      padding: 0.24rem;
+      width: 100%;
+    }
+
+    .level-pill {
+      width: 100%;
+      min-height: 2.35rem;
+      padding: 0.45rem 0.55rem;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      font-size: 0.78rem;
+    }
+
+    .overview-profile-link {
+      justify-content: flex-start;
+      padding: 0.3rem 0;
+    }
+  }
 </style>

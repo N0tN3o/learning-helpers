@@ -178,3 +178,172 @@ export function summarizeSubjectProgress(subjectId, packRegistry, selectedLevel 
     packSummaries,
   };
 }
+
+function isTrackPackMastered(summary) {
+  return Boolean(summary && summary.total > 0 && summary.pct >= 85 && summary.weakCount === 0);
+}
+
+export function recommendTrackNextStep({
+  track,
+  trackPacks = [],
+  currentLevel = 'kozep',
+  currentPracticeTier = 'easy',
+  combinedPack = null,
+}) {
+  if (!Array.isArray(trackPacks) || trackPacks.length === 0) {
+    return null;
+  }
+
+  const labelOf = (pack) => pack?.hubTitle || pack?.title || '';
+
+  // 1. Fresh user: no progress and no active round in any syllabus pack
+  const hasAnyActivity = trackPacks.some(
+    ({ summary }) => summary.practiced > 0 || summary.hasActiveRound
+  );
+  if (!hasAnyActivity) {
+    const first = trackPacks[0];
+    return {
+      kind: 'start',
+      kickerKey: 'hub.nextStepStartTag',
+      kickerParams: {},
+      title: labelOf(first.pack),
+      metaKey: 'hub.nextStepStartReason',
+      metaParams: { total: first.summary.total },
+      action: { type: 'pack', packId: first.pack.id, level: currentLevel },
+    };
+  }
+
+  // 2a. Almost-mastered pack with remaining weak spots (first in syllabus order)
+  const weakItem = trackPacks.find(
+    ({ summary }) => summary.practiced > 0 && summary.pct >= 85 && summary.weakCount > 0
+  );
+  if (weakItem) {
+    return {
+      kind: 'weak',
+      kickerKey: 'hub.nextStepWeakTag',
+      kickerParams: {},
+      title: labelOf(weakItem.pack),
+      metaKey: 'hub.nextStepWeakReason',
+      metaParams: { count: weakItem.summary.weakCount },
+      action: { type: 'pack', packId: weakItem.pack.id, level: currentLevel },
+    };
+  }
+
+  // 2b. Started pack below mastery threshold (highest completion %, tie-break by syllabus order)
+  const inProgressItems = trackPacks.filter(
+    ({ summary }) =>
+      !isTrackPackMastered(summary) &&
+      ((summary.practiced > 0 && summary.pct < 85) || summary.hasActiveRound)
+  );
+  if (inProgressItems.length > 0) {
+    let best = inProgressItems[0];
+    for (let i = 1; i < inProgressItems.length; i += 1) {
+      if (inProgressItems[i].summary.pct > best.summary.pct) {
+        best = inProgressItems[i];
+      }
+    }
+    return {
+      kind: 'continue',
+      kickerKey: 'hub.nextStepContinueTag',
+      kickerParams: {},
+      title: labelOf(best.pack),
+      metaKey: 'hub.packProgressLabel',
+      metaParams: { practiced: best.summary.practiced, total: best.summary.total },
+      pct: best.summary.pct,
+      action: { type: 'pack', packId: best.pack.id, level: currentLevel },
+    };
+  }
+
+  // 3. At least one pack mastered, next unmastered syllabus pack in line
+  const nextIndex = trackPacks.findIndex(({ summary }) => !isTrackPackMastered(summary));
+  if (nextIndex !== -1) {
+    const nextItem = trackPacks[nextIndex];
+    let prevMastered = null;
+    for (let i = nextIndex - 1; i >= 0; i -= 1) {
+      if (isTrackPackMastered(trackPacks[i].summary)) {
+        prevMastered = trackPacks[i];
+        break;
+      }
+    }
+    if (!prevMastered) {
+      prevMastered = trackPacks.find(({ summary }) => isTrackPackMastered(summary)) || null;
+    }
+    return {
+      kind: 'next-pack',
+      kickerKey: 'hub.nextStepNextTag',
+      kickerParams: {},
+      title: labelOf(nextItem.pack),
+      metaKey: 'hub.nextStepNextReason',
+      metaParams: {
+        prev: prevMastered ? labelOf(prevMastered.pack) : track?.title || '',
+        total: nextItem.summary.total,
+      },
+      action: { type: 'pack', packId: nextItem.pack.id, level: currentLevel },
+    };
+  }
+
+  // 4. All syllabus packs mastered at current level: step up difficulty, then education level, then mock exam
+  const stepTarget = combinedPack || trackPacks[0].pack;
+  if (currentPracticeTier === 'easy') {
+    return {
+      kind: 'step-difficulty',
+      kickerKey: 'hub.nextStepDifficultyTag',
+      kickerParams: { tierKey: 'tier.medium' },
+      title: labelOf(stepTarget),
+      metaKey: 'hub.nextStepDifficultyReason',
+      metaParams: {},
+      action: {
+        type: 'pack',
+        packId: stepTarget.id,
+        level: currentLevel,
+        practiceTier: 'medium',
+      },
+    };
+  }
+  if (currentPracticeTier === 'medium') {
+    return {
+      kind: 'step-difficulty',
+      kickerKey: 'hub.nextStepDifficultyTag',
+      kickerParams: { tierKey: 'tier.hard' },
+      title: labelOf(stepTarget),
+      metaKey: 'hub.nextStepDifficultyReason',
+      metaParams: {},
+      action: {
+        type: 'pack',
+        packId: stepTarget.id,
+        level: currentLevel,
+        practiceTier: 'hard',
+      },
+    };
+  }
+
+  if (currentLevel === 'altalanos' || currentLevel === 'kozep') {
+    const nextLevel = currentLevel === 'altalanos' ? 'kozep' : 'emelt';
+    const nextLevelPack =
+      trackPacks.find(({ pack }) => !isTrackPackMastered(summarizePackProgress(pack, nextLevel)))
+        ?.pack || stepTarget;
+    return {
+      kind: 'step-level',
+      kickerKey: 'hub.nextStepLevelTag',
+      kickerParams: { levelKey: nextLevel === 'kozep' ? 'level.kozep' : 'level.emelt' },
+      title: labelOf(nextLevelPack),
+      metaKey: 'hub.nextStepLevelReason',
+      metaParams: {},
+      action: {
+        type: 'pack',
+        packId: nextLevelPack.id,
+        level: nextLevel,
+      },
+    };
+  }
+
+  return {
+    kind: 'exam',
+    kickerKey: 'hub.nextStepExamTag',
+    kickerParams: {},
+    titleKey: 'hub.nextStepExamTitle',
+    metaKey: 'hub.nextStepExamReason',
+    metaParams: {},
+    action: { type: 'exam', trackId: track?.id || null },
+  };
+}

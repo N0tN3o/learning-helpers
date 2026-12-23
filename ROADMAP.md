@@ -86,7 +86,7 @@ Current packs in `src/data/packs/*.js` already include `id` and `subject: 'geogr
 - [x] Expand remaining regional/political geography packs (Hungary Counties & County Seats, World Countries & Capitals)
 - [x] Revamp Subject Hub UI & refresh Exam Prep section (bring Érettségi / exam tracks up to date with Europe, Hungary, and World packs)
 - [x] Add local Profile / Account page (no login yet): default education level setting, per-subject & per-pack progress overview, and local data reset/deletion controls
-- [ ] Verify performance budgets (`>= 30 FPS`, fast cold load) on Galaxy A54-class mobile hardware
+- [x] Verify performance budgets (`>= 30 FPS`, fast cold load) on Galaxy A54-class mobile hardware
 
 ---
 
