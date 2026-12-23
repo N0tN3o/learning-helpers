@@ -99,6 +99,7 @@ export function createMapView({
   let regionalBordersPath = null;
   let regionalLakesPath = null;
   let regionalRiversPath = null;
+  let regionalSubBordersPath = null;
 
   function getActiveAtlasMaps() {
     if (regionalData && regionalData.id === currentPack?.regionalBasemap) {
@@ -152,11 +153,15 @@ export function createMapView({
       regionalRiversPath = regionalData.riversData
         ? new Path2D(geoPath(regionalData.riversData) || '')
         : null;
+      regionalSubBordersPath = regionalData.subBordersData
+        ? new Path2D(geoPath(regionalData.subBordersData) || '')
+        : null;
     } else {
       regionalLandPath = null;
       regionalBordersPath = null;
       regionalLakesPath = null;
       regionalRiversPath = null;
+      regionalSubBordersPath = null;
     }
 
     rebuildFocusCountryPath();
@@ -171,6 +176,7 @@ export function createMapView({
       regionalBordersPath = null;
       regionalLakesPath = null;
       regionalRiversPath = null;
+      regionalSubBordersPath = null;
       if (highResLoaded) setAtlasAttr('50m');
       else if (land110Data) setAtlasAttr('110m');
       rebuildBasemapPaths();
@@ -189,6 +195,7 @@ export function createMapView({
     regionalBordersPath = null;
     regionalLakesPath = null;
     regionalRiversPath = null;
+    regionalSubBordersPath = null;
 
     loadRegionalBasemap(targetId).then((raw) => {
       if (!raw || activeRegionalId !== targetId || currentPack?.regionalBasemap !== targetId) {
@@ -210,6 +217,7 @@ export function createMapView({
         atlasMaps,
         lakesData: raw.lakes || null,
         riversData: raw.rivers || null,
+        subBordersData: raw.subBorders || null,
       };
       rebuildBasemapPaths();
       setAtlasAttr('10m');
@@ -261,6 +269,7 @@ export function createMapView({
   let interactEndTimer = null;
   let isInteracting = false;
   let bordersVisible = true;
+  let subBordersVisible = true;
 
   // Cached pack layers in paint order: [{ catId, polygons, lines, points }]
   let featureLayers = [];
@@ -374,6 +383,7 @@ export function createMapView({
       landFill: read('--land-fill', '#f8f6f0'),
       coastStroke: read('--coast-stroke', '#64748b'),
       countryStroke: read('--country-stroke', '#94a3b8'),
+      subBorderStroke: read('--sub-border-stroke', '#8a9bb0'),
       graticuleStroke: read('--graticule-stroke', '#94a3b8'),
       islandRingFill: read('--island-ring-fill', 'rgba(194, 65, 92, 0.08)'),
       islandRingStroke: read('--island-ring-stroke', 'rgba(194, 65, 92, 0.55)'),
@@ -691,10 +701,24 @@ export function createMapView({
         ctx.stroke(activeBorders);
       }
 
-      // 5b. Highlighted focus country silhouette & crisp national border
+      // 5b. Highlighted focus country silhouette, internal county borders, & crisp national border
       ctx.globalAlpha = 1;
       ctx.fillStyle = themeCache.landFill;
       ctx.fill(focusCountryPath);
+
+      if (subBordersVisible && !perfFlags.noBgLines && regionalSubBordersPath) {
+        ctx.globalAlpha = isDarkTheme ? 0.56 : 0.66;
+        ctx.strokeStyle = themeCache.subBorderStroke;
+        ctx.lineWidth = Math.max(0.35, 0.85 / Math.pow(k, 0.7));
+        if (allowDash) {
+          const dScale = 1 / Math.pow(k, 0.7);
+          ctx.setLineDash([3.2 * dScale, 2.4 * dScale]);
+        }
+        ctx.stroke(regionalSubBordersPath);
+        if (allowDash) ctx.setLineDash([]);
+      }
+
+      ctx.globalAlpha = 1;
       ctx.strokeStyle = themeCache.coastStroke;
       ctx.lineWidth = Math.max(0.45, 1.35 / Math.pow(k, 0.7));
       ctx.stroke(focusCountryPath);
@@ -1850,6 +1874,7 @@ export function createMapView({
     const { rules, isQuiz, reverseActive } = vctx;
 
     setBordersVisible(rules.showBorders);
+    setSubBordersVisible(rules.showSubBorders);
 
     const activeReverseId =
       isQuiz &&
@@ -1913,6 +1938,14 @@ export function createMapView({
     }
   }
 
+  function setSubBordersVisible(visible) {
+    const next = Boolean(visible);
+    if (subBordersVisible !== next) {
+      subBordersVisible = next;
+      requestRender();
+    }
+  }
+
   function upgradeToHighResAtlas() {
     if (highResLoaded) return Promise.resolve();
     if (highResPromise) return highResPromise;
@@ -1966,7 +1999,9 @@ export function createMapView({
       rebuildBasemapPaths();
       setAtlasAttr('110m');
 
-      bordersVisible = Boolean(getEffectiveRules(state).showBorders);
+      const initRules = getEffectiveRules(state);
+      bordersVisible = Boolean(initRules.showBorders);
+      subBordersVisible = Boolean(initRules.showSubBorders);
       syncViewportFit(false);
       renderAllFeatures();
       if (currentPack.regionViews?.[0]?.scale > 1.06) {

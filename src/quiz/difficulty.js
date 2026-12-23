@@ -4,6 +4,7 @@ export const DEFAULT_PRACTICE_RULES = {
   showCategoryBadge: true,
   showContinentHint: true,
   showBorders: true,
+  showSubBorders: true,
   uniformColor: false,
   autoHintOnWrong: true,
 };
@@ -14,6 +15,7 @@ export const PRACTICE_PRESETS = {
     showCategoryBadge: true,
     showContinentHint: true,
     showBorders: true,
+    showSubBorders: true,
     uniformColor: false,
     autoHintOnWrong: true,
   },
@@ -22,6 +24,7 @@ export const PRACTICE_PRESETS = {
     showCategoryBadge: false,
     showContinentHint: false,
     showBorders: true,
+    showSubBorders: false,
     uniformColor: false,
     autoHintOnWrong: true,
   },
@@ -30,6 +33,7 @@ export const PRACTICE_PRESETS = {
     showCategoryBadge: false,
     showContinentHint: false,
     showBorders: false,
+    showSubBorders: false,
     uniformColor: true,
     autoHintOnWrong: false,
   },
@@ -43,6 +47,7 @@ export const EXAM_TIERS = {
     showCategoryBadge: true,
     showContinentHint: true,
     showBorders: true,
+    showSubBorders: true,
     uniformColor: false,
     typeAssistMode: 'remaining',
     secPerItem: 20,
@@ -52,6 +57,7 @@ export const EXAM_TIERS = {
     showCategoryBadge: false,
     showContinentHint: false,
     showBorders: true,
+    showSubBorders: false,
     uniformColor: false,
     typeAssistMode: 'all',
     secPerItem: 14,
@@ -61,6 +67,7 @@ export const EXAM_TIERS = {
     showCategoryBadge: false,
     showContinentHint: false,
     showBorders: false,
+    showSubBorders: false,
     uniformColor: true,
     typeAssistMode: 'spellcheck',
     secPerItem: 9,
@@ -71,6 +78,7 @@ const PRACTICE_RULE_KEYS = [
   'showCategoryBadge',
   'showContinentHint',
   'showBorders',
+  'showSubBorders',
   'uniformColor',
   'autoHintOnWrong',
 ];
@@ -86,6 +94,9 @@ export function sanitizePracticeRules(rawRules, legacyFallback = null) {
     } else if (typeof legacy[key] === 'boolean') {
       out[key] = legacy[key];
     }
+  }
+  if (typeof src.showSubBorders !== 'boolean' && typeof legacy.showSubBorders !== 'boolean') {
+    out.showSubBorders = out.showBorders && out.showCategoryBadge;
   }
   return out;
 }
@@ -109,6 +120,7 @@ export function getEffectiveRules(state) {
       showCategoryBadge: true,
       showContinentHint: true,
       showBorders: pr.showBorders,
+      showSubBorders: pr.showSubBorders,
       uniformColor: false,
       allowHint: false,
       autoHintAfter: null,
@@ -125,6 +137,7 @@ export function getEffectiveRules(state) {
       showCategoryBadge: tier.showCategoryBadge,
       showContinentHint: tier.showContinentHint,
       showBorders: tier.showBorders,
+      showSubBorders: tier.showSubBorders,
       uniformColor: tier.uniformColor,
       allowHint: false,
       autoHintAfter: null,
@@ -154,6 +167,7 @@ export function getEffectiveRules(state) {
     showCategoryBadge: pr.showCategoryBadge,
     showContinentHint: pr.showContinentHint,
     showBorders: pr.showBorders,
+    showSubBorders: pr.showSubBorders,
     uniformColor: pr.uniformColor,
     allowHint: true,
     autoHintAfter: pr.autoHintOnWrong ? 2 : null,

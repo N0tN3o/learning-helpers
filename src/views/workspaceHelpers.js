@@ -81,13 +81,21 @@ export function getTypeAssistRuleLabel(assistMode) {
   return t('exam.ruleSpellcheckOnly');
 }
 
+function getExamBorderRuleLabel(tier, pack) {
+  if (!tier.showBorders) return t('exam.ruleNoBorders');
+  if (pack?.hasSubBorders) {
+    return tier.showSubBorders ? t('exam.ruleSubBorders') : t('exam.ruleNoSubBorders');
+  }
+  return t('exam.ruleBorders');
+}
+
 export function buildExamSetupRulesText(state, poolCount) {
   const tier = EXAM_TIERS[state.examTier] || EXAM_TIERS.medium;
   const effectiveCount = resolveEffectiveExamCount(poolCount, state.examQuestionCount);
   const items = [
     getQuestionTypeLabel(state.questionType),
     tier.uniformColor ? t('exam.ruleMonochrome') : t('exam.ruleColored'),
-    tier.showBorders ? t('exam.ruleBorders') : t('exam.ruleNoBorders'),
+    getExamBorderRuleLabel(tier, state.pack),
     t('exam.ruleOneTry'),
   ];
   if (state.questionType === 'identify-type') {
@@ -121,8 +129,8 @@ export function buildExamRuleChips(state) {
       strict: tier.uniformColor,
     },
     {
-      text: tier.showBorders ? t('exam.ruleBorders') : t('exam.ruleNoBorders'),
-      strict: !tier.showBorders,
+      text: getExamBorderRuleLabel(tier, state.pack),
+      strict: !tier.showBorders || (Boolean(state.pack?.hasSubBorders) && !tier.showSubBorders),
     },
     {
       text: tier.showCategoryBadge ? t('exam.ruleWithCat') : t('exam.ruleNoCat'),
@@ -621,7 +629,7 @@ export function computeExamConfirmMeta(draft, state, packRegistry) {
       t('exam.ruleNoHint'),
       t('exam.ruleSkipAllowed'),
       tier.uniformColor ? t('exam.ruleMonochrome') : t('exam.ruleColored'),
-      tier.showBorders ? t('exam.ruleBorders') : t('exam.ruleNoBorders'),
+      getExamBorderRuleLabel(tier, targetPack),
     ];
     if (targetPack.isCombined && effectiveCount < availableCount) {
       parts.push(t('examModal.ruleMixed'));

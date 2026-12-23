@@ -113,8 +113,32 @@ describe('10m regional basemaps (Hungary & Europe)', () => {
     expect(hasRegionalBasemap(null)).toBe(false);
 
     expect(HUNGARY_PHYSICAL_PACK.regionalBasemap).toBe('hungary-10m');
+    expect(HUNGARY_PHYSICAL_PACK.hasSubBorders).toBe(true);
     expect(EUROPE_COUNTRIES_PACK.regionalBasemap).toBe('europe-10m');
     expect(EUROPE_CAPITALS_PACK.regionalBasemap).toBe('europe-10m');
+  });
+
+  it('includes all 20 Hungarian counties (19 counties + Budapest) and internal county borders in hungary-10m', () => {
+    expect(hungary10m.subRegions?.features).toHaveLength(20);
+    const ids = new Set(hungary10m.subRegions.features.map((f) => f.id));
+    expect(ids.has('hu-budapest')).toBe(true);
+    expect(ids.has('hu-pest')).toBe(true);
+    expect(ids.has('hu-csongrad-csanad')).toBe(true);
+
+    for (const county of hungary10m.subRegions.features) {
+      assertAllCoordsFinite(county.geometry, `hungary-10m county ${county.id}`);
+      const area = d3.geoArea(county);
+      expect(area, `Invalid spherical winding/area on ${county.id}`).toBeGreaterThan(0);
+      expect(area, `Inverted spherical winding on ${county.id}`).toBeLessThan(1);
+    }
+
+    expect(hungary10m.subBorders?.features.length).toBeGreaterThan(20);
+    for (let i = 0; i < hungary10m.subBorders.features.length; i++) {
+      assertAllCoordsFinite(
+        hungary10m.subBorders.features[i].geometry,
+        `hungary-10m subBorder[${i}]`
+      );
+    }
   });
 
   it('provides high-resolution 10m Hungary border, neighbors, lakes, and rivers', () => {
@@ -251,13 +275,89 @@ describe('10m regional basemaps (Hungary & Europe)', () => {
     expect(landPolys.length).toBe(37);
     expect(lakePolys.length).toBe(4);
 
-    // Every landscape vertex strictly inside Hungary's 10m national border
+    // Every landscape vertex AND rendered centripetal Catmull-Rom spline sample stays strictly inside Hungary & outside lakes
+    const evalCatmullClosed = (pts, samplesPerSeg = 6) => {
+      const n = pts.length;
+      const out = [];
+      const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+      for (let i = 0; i < n; i++) {
+        const p0 = pts[(i - 1 + n) % n];
+        const p1 = pts[i];
+        const p2 = pts[(i + 1) % n];
+        const p3 = pts[(i + 2) % n];
+        const d1 = Math.pow(dist(p0, p1), 0.5) || 1e-6;
+        const d2 = Math.pow(dist(p1, p2), 0.5) || 1e-6;
+        const d3v = Math.pow(dist(p2, p3), 0.5) || 1e-6;
+        const t0 = 0;
+        const t1 = d1;
+        const t2 = t1 + d2;
+        const t3 = t2 + d3v;
+        for (let s = 0; s < samplesPerSeg; s++) {
+          const t = t1 + (t2 - t1) * (s / samplesPerSeg);
+          const lerp = (a, b, ta, tb) => [
+            ((tb - t) * a[0] + (t - ta) * b[0]) / (tb - ta),
+            ((tb - t) * a[1] + (t - ta) * b[1]) / (tb - ta),
+          ];
+          const A1 = lerp(p0, p1, t0, t1);
+          const A2 = lerp(p1, p2, t1, t2);
+          const A3 = lerp(p2, p3, t2, t3);
+          const B1 = lerp(A1, A2, t0, t2);
+          const B2 = lerp(A2, A3, t1, t3);
+          out.push(lerp(B1, B2, t1, t2));
+        }
+      }
+      return out;
+    };
+
+    const ccw = (a, b, c) => (c[1] - a[1]) * (b[0] - a[0]) > (b[1] - a[1]) * (c[0] - a[0]);
+    const segmentsCross = (a, b, c, d) =>
+      ccw(a, c, d) !== ccw(b, c, d) && ccw(a, b, c) !== ccw(a, b, d);
+    const hasLoop = (pts) => {
+      const n = pts.length;
+      for (let i = 0; i < n; i++) {
+        for (let j = i + 2; j < n; j++) {
+          if (i === 0 && j === n - 1) continue;
+          if (segmentsCross(pts[i], pts[(i + 1) % n], pts[j], pts[(j + 1) % n])) return true;
+        }
+      }
+      return false;
+    };
+
     for (const poly of landPolys) {
       for (let i = 0; i < poly.coords.length; i++) {
         expect(
           d3.geoContains(hungaryGeo, poly.coords[i]),
           `${poly.id} vertex[${i}] (${poly.coords[i]}) lies outside Hungary 10m border`
         ).toBe(true);
+
+        const a = poly.coords[(i - 1 + poly.coords.length) % poly.coords.length];
+        const b = poly.coords[i];
+        const c = poly.coords[(i + 1) % poly.coords.length];
+        const v1 = [a[0] - b[0], a[1] - b[1]];
+        const v2 = [c[0] - b[0], c[1] - b[1]];
+        const cos =
+          (v1[0] * v2[0] + v1[1] * v2[1]) /
+          (Math.hypot(v1[0], v1[1]) * Math.hypot(v2[0], v2[1]) || 1);
+        const angleDeg = (Math.acos(Math.max(-1, Math.min(1, cos))) * 180) / Math.PI;
+        expect(
+          angleDeg,
+          `Sharp corner hairpin (${angleDeg.toFixed(1)} deg) on ${poly.id}[${i}]`
+        ).toBeGreaterThanOrEqual(40);
+      }
+
+      const curve = evalCatmullClosed(poly.coords, 6);
+      expect(hasLoop(curve), `Catmull-Rom spline self-intersection on ${poly.id}`).toBe(false);
+      for (let k = 0; k < curve.length; k++) {
+        expect(
+          d3.geoContains(hungaryGeo, curve[k]),
+          `${poly.id} Catmull-Rom sample[${k}] bows outside Hungary 10m border`
+        ).toBe(true);
+        for (const lf of hungary10m.lakes.features) {
+          expect(
+            d3.geoContains(lf, curve[k]),
+            `${poly.id} Catmull-Rom sample[${k}] dips into ${lf.properties?.name || 'lake'}`
+          ).toBe(false);
+        }
       }
     }
 

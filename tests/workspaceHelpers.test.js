@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import * as examTracks from '../src/data/examTracks.js';
 import * as packRegistry from '../src/data/packRegistry.js';
+import { HUNGARY_PHYSICAL_PACK } from '../src/data/packs/hungary-physical.js';
 import { WORLD_ERETTSEGI_COMBINED_PACK } from '../src/data/packs/world-erettsegi-combined.js';
 import { WORLD_LANDFORMS_PACK } from '../src/data/packs/world-landforms-101.js';
 import { createState } from '../src/state/store.js';
 import {
   applyPresetToDraft,
+  buildExamRuleChips,
   buildSummaryViewModel,
   computeAccuracy,
   computeExamConfirmMeta,
@@ -191,5 +193,24 @@ describe('workspaceHelpers', () => {
       applyPresetToDraft(draft, draft.presets[1], packRegistry);
       expect(draft.activePresetId).toBe(draft.presets[1].id);
     }
+  });
+
+  it('builds contextual border rule chips for packs with and without sub-national borders', () => {
+    const hu = makeState(HUNGARY_PHYSICAL_PACK);
+    hu.mode = 'exam';
+
+    hu.examTier = 'easy';
+    expect(buildExamRuleChips(hu).map((c) => c.text)).toContain('Megyehatárokkal');
+
+    hu.examTier = 'medium';
+    expect(buildExamRuleChips(hu).map((c) => c.text)).toContain('Megyehatárok nélkül');
+
+    hu.examTier = 'hard';
+    expect(buildExamRuleChips(hu).map((c) => c.text)).toContain('Határok nélkül');
+
+    const world = makeState(WORLD_LANDFORMS_PACK);
+    world.mode = 'exam';
+    world.examTier = 'medium';
+    expect(buildExamRuleChips(world).map((c) => c.text)).toContain('Országhatárokkal');
   });
 });

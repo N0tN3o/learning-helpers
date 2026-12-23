@@ -97,6 +97,7 @@
   --land-fill: #f8f6f0;
   --coast-stroke: #64748b;
   --country-stroke: #94a3b8;
+  --sub-border-stroke: #8a9bb0;
   --graticule-stroke: rgba(100, 116, 139, 0.14);
   --island-ring-fill: rgba(194, 50, 82, 0.08);
   --island-ring-stroke: rgba(71, 85, 105, 0.55);
@@ -218,6 +219,7 @@ html[data-theme='dark'] {
   --land-fill: #1c2636;
   --coast-stroke: #7c8ea6;
   --country-stroke: #475569;
+  --sub-border-stroke: #64748b;
   --graticule-stroke: rgba(148, 163, 184, 0.16);
   --island-ring-fill: rgba(251, 113, 133, 0.12);
   --island-ring-stroke: rgba(148, 163, 184, 0.65);

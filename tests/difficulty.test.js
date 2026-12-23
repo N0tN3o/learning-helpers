@@ -24,8 +24,21 @@ describe('difficulty & grading', () => {
       ...DEFAULT_PRACTICE_RULES,
       uniformColor: true,
       showBorders: false,
+      showSubBorders: false,
       showContinentHint: false,
     });
+    // Legacy medium preset without saved showSubBorders stays medium
+    expect(
+      detectPracticeTier(
+        sanitizePracticeRules({
+          showCategoryBadge: false,
+          showContinentHint: false,
+          showBorders: true,
+          uniformColor: false,
+          autoHintOnWrong: true,
+        })
+      )
+    ).toBe('medium');
   });
 
   it('detects preset tiers and custom configurations', () => {
@@ -33,6 +46,8 @@ describe('difficulty & grading', () => {
     expect(detectPracticeTier(PRACTICE_PRESETS.medium)).toBe('medium');
     expect(detectPracticeTier(PRACTICE_PRESETS.hard)).toBe('hard');
     expect(detectPracticeTier({ ...PRACTICE_PRESETS.easy, showBorders: false })).toBe('custom');
+    expect(detectPracticeTier({ ...PRACTICE_PRESETS.easy, showSubBorders: false })).toBe('custom');
+    expect(detectPracticeTier({ ...PRACTICE_PRESETS.medium, showSubBorders: true })).toBe('custom');
   });
 
   it('resolves effective rules across study, practice, and exam modes', () => {
@@ -41,16 +56,37 @@ describe('difficulty & grading', () => {
     expect(study.allowSkip).toBe(false);
     expect(study.uniformColor).toBe(false);
     expect(study.showBorders).toBe(false);
+    expect(study.showSubBorders).toBe(false);
+
+    const studyEasy = getEffectiveRules({ mode: 'study', practiceRules: PRACTICE_PRESETS.easy });
+    expect(studyEasy.showSubBorders).toBe(true);
 
     const practiceEasy = getEffectiveRules({ mode: 'practice', practiceRules: PRACTICE_PRESETS.easy });
     expect(practiceEasy.allowHint).toBe(true);
     expect(practiceEasy.autoHintAfter).toBe(2);
     expect(practiceEasy.typeAssistMode).toBe('remaining');
+    expect(practiceEasy.showSubBorders).toBe(true);
+
+    const practiceMedium = getEffectiveRules({
+      mode: 'practice',
+      practiceRules: PRACTICE_PRESETS.medium,
+    });
+    expect(practiceMedium.showBorders).toBe(true);
+    expect(practiceMedium.showSubBorders).toBe(false);
 
     const practiceHard = getEffectiveRules({ mode: 'practice', practiceRules: PRACTICE_PRESETS.hard });
     expect(practiceHard.autoHintAfter).toBeNull();
     expect(practiceHard.uniformColor).toBe(true);
     expect(practiceHard.typeAssistMode).toBe('spellcheck');
+    expect(practiceHard.showSubBorders).toBe(false);
+
+    const examEasy = getEffectiveRules({ mode: 'exam', examTier: 'easy' });
+    expect(examEasy.showBorders).toBe(true);
+    expect(examEasy.showSubBorders).toBe(true);
+
+    const examMedium = getEffectiveRules({ mode: 'exam', examTier: 'medium' });
+    expect(examMedium.showBorders).toBe(true);
+    expect(examMedium.showSubBorders).toBe(false);
 
     const examHard = getEffectiveRules({ mode: 'exam', examTier: 'hard' });
     expect(examHard.maxAttempts).toBe(1);
@@ -59,6 +95,7 @@ describe('difficulty & grading', () => {
     expect(examHard.showSolvedTooltip).toBe(false);
     expect(examHard.typeAssistMode).toBe('spellcheck');
     expect(examHard.secPerItem).toBe(9);
+    expect(examHard.showSubBorders).toBe(false);
   });
 
   it('computes exam time limit with 30s minimum floor', () => {

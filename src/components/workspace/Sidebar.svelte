@@ -797,6 +797,19 @@
             onchange={(e) => onTogglePracticeRule?.('showBorders', e.currentTarget.checked)}
           />
         </label>
+
+        {#if vm.pack.hasSubBorders}
+          <label class="toggle-row setting-sub-borders-row">
+            <span>{t('sidebar.settingSubBorders')}</span>
+            <input
+              type="checkbox"
+              id="toggle-sub-borders"
+              class="toggle-checkbox"
+              checked={vm.practiceRules.showSubBorders}
+              onchange={(e) => onTogglePracticeRule?.('showSubBorders', e.currentTarget.checked)}
+            />
+          </label>
+        {/if}
       {/if}
 
       {#if vm.isPractice}
