@@ -643,7 +643,6 @@ export function computeExamConfirmMeta(draft, state, packRegistry) {
     itemCount: effectiveCount,
     tierId: draft.examTier,
     timerMode: draft.timerMode,
-    timerEnabled: draft.timerMode !== 'off',
     fixedTimeSec: draft.fixedTimeSec,
   });
   let timerBudgetText;

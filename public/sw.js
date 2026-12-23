@@ -1,4 +1,4 @@
-const CACHE_NAME = 'lh-static-v3';
+const CACHE_NAME = 'lh-static-v4';
 
 self.addEventListener('install', () => {
   self.skipWaiting();

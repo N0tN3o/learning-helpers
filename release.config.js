@@ -11,7 +11,7 @@ export const RELEASE_CONFIG = {
     // Opt-in ?perf=1 mobile/desktop performance profiler overlay
     perfLab: 'dev',
     // Subject Hub / Suite Landing shell & hash routing
-    suiteHub: 'dev',
+    suiteHub: 'prod',
   },
 
   // Subject visibility by subject ID

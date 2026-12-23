@@ -256,4 +256,10 @@ describe('release stage gating', () => {
     expect(isStageEnabled(RELEASE_CONFIG.features.perfLab, 'prod')).toBe(false);
     expect(isStageEnabled(RELEASE_CONFIG.features.perfLab, 'dev')).toBe(true);
   });
+
+  it('enables suiteHub in both prod and dev channels', () => {
+    expect(RELEASE_CONFIG.features.suiteHub).toBe('prod');
+    expect(isStageEnabled(RELEASE_CONFIG.features.suiteHub, 'prod')).toBe(true);
+    expect(isStageEnabled(RELEASE_CONFIG.features.suiteHub, 'dev')).toBe(true);
+  });
 });

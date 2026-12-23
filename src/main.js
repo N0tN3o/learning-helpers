@@ -1130,6 +1130,16 @@ function showHubView(route) {
 
   currentView = 'hub';
   currentHubRouteView = route?.view || 'landing';
+  if (typeof document !== 'undefined') {
+    if (currentHubRouteView === 'profile') {
+      document.title = `${t('profile.title')} | ${t('hub.suiteTitle')}`;
+    } else if (currentHubRouteView === 'subject' || currentHubRouteView === 'track') {
+      const subTitle = subjectRegistry.getSubjectById(route?.subjectId)?.title || 'Földrajz';
+      document.title = `${subTitle} | ${t('hub.suiteTitle')}`;
+    } else {
+      document.title = `${t('hub.suiteTitle')} | ${t('hub.suiteSubtitle')}`;
+    }
+  }
   document.body.classList.add('is-hub-view');
   dom.suiteHub.classList.remove('is-hidden');
   hubController.render(route);
