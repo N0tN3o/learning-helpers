@@ -1,7 +1,20 @@
 import * as topojson from 'topojson-client';
 
+function countGeometryVertices(geom) {
+  if (!geom?.coordinates) return 0;
+  const walk = (arr) => {
+    if (!Array.isArray(arr) || arr.length === 0) return 0;
+    if (typeof arr[0] === 'number') return 1;
+    let total = 0;
+    for (let i = 0; i < arr.length; i++) total += walk(arr[i]);
+    return total;
+  };
+  return walk(geom.coordinates);
+}
+
 export function extractAtlasCountryMaps(topoData) {
   const byId = new Map();
+  const byIdVerts = new Map();
   const byName = new Map();
   if (!topoData?.objects?.countries) {
     return { byId, byName };
@@ -11,7 +24,12 @@ export function extractAtlasCountryMaps(topoData) {
   const features = Array.isArray(fc?.features) ? fc.features : [];
   for (const feat of features) {
     if (feat.id !== undefined && feat.id !== null) {
-      byId.set(String(feat.id), feat);
+      const idKey = String(feat.id);
+      const verts = countGeometryVertices(feat.geometry);
+      if (!byId.has(idKey) || verts > (byIdVerts.get(idKey) || 0)) {
+        byId.set(idKey, feat);
+        byIdVerts.set(idKey, verts);
+      }
     }
     const name = feat.properties?.name;
     if (typeof name === 'string' && name.trim()) {

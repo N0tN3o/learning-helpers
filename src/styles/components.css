@@ -355,7 +355,8 @@ html[data-theme='dark'][data-palette='colorblind'] .progress-seg--deferred {
   line-height: 1.3;
 }
 
-.badge--vulkan {
+.badge--vulkan,
+.badge--del-amerika {
   background-color: var(--rose-50);
   color: var(--rose-800);
   border-color: var(--rose-200);
@@ -364,7 +365,8 @@ html[data-theme='dark'][data-palette='colorblind'] .progress-seg--deferred {
 .badge--osfold,
 .badge--kelet-eu,
 .badge--dombsag,
-.badge--alfold {
+.badge--alfold,
+.badge--afrika {
   background-color: var(--purple-50);
   color: var(--purple-800);
   border-color: var(--purple-200);
@@ -373,7 +375,8 @@ html[data-theme='dark'][data-palette='colorblind'] .progress-seg--deferred {
 .badge--rog,
 .badge--del-eu,
 .badge--hegyseg,
-.badge--eszak-mo {
+.badge--eszak-mo,
+.badge--azsia {
   background-color: var(--orange-50);
   color: var(--amber-900);
   border-color: var(--orange-200);
@@ -381,7 +384,8 @@ html[data-theme='dark'][data-palette='colorblind'] .progress-seg--deferred {
 
 .badge--lanc,
 .badge--folyo,
-.badge--eszak-eu {
+.badge--eszak-eu,
+.badge--oceania {
   background-color: var(--accent-sky-bg);
   color: var(--accent-sky-text);
   border-color: var(--accent-sky-light);
@@ -389,7 +393,8 @@ html[data-theme='dark'][data-palette='colorblind'] .progress-seg--deferred {
 
 .badge--siksag,
 .badge--kozep-eu,
-.badge--kozep-mo {
+.badge--kozep-mo,
+.badge--europa {
   background-color: var(--amber-50);
   color: var(--amber-800);
   border-color: var(--amber-200);
@@ -404,7 +409,8 @@ html[data-theme='dark'][data-palette='colorblind'] .progress-seg--deferred {
 .badge--tenger,
 .badge--nyugat-eu,
 .badge--to-hu,
-.badge--dunantul {
+.badge--dunantul,
+.badge--eszak-amerika {
   background-color: var(--accent-indigo-bg);
   color: var(--accent-indigo-text);
   border-color: var(--accent-indigo-border);
@@ -2809,7 +2815,8 @@ html[data-palette='colorblind'] .legend-swatch--missed {
 }
 
 /* Colorblind-harmonized WCAG-AA category badges (Light & Dark) */
-html[data-palette='colorblind'] .badge--vulkan {
+html[data-palette='colorblind'] .badge--vulkan,
+html[data-palette='colorblind'] .badge--del-amerika {
   background-color: #fff3eb;
   color: #8f3d00;
   border-color: #f4b183;
@@ -2818,7 +2825,8 @@ html[data-palette='colorblind'] .badge--vulkan {
 html[data-palette='colorblind'] .badge--osfold,
 html[data-palette='colorblind'] .badge--kelet-eu,
 html[data-palette='colorblind'] .badge--dombsag,
-html[data-palette='colorblind'] .badge--alfold {
+html[data-palette='colorblind'] .badge--alfold,
+html[data-palette='colorblind'] .badge--afrika {
   background-color: #fdf2f8;
   color: #7a2e5c;
   border-color: #e9b6d3;
@@ -2827,7 +2835,8 @@ html[data-palette='colorblind'] .badge--alfold {
 html[data-palette='colorblind'] .badge--rog,
 html[data-palette='colorblind'] .badge--del-eu,
 html[data-palette='colorblind'] .badge--hegyseg,
-html[data-palette='colorblind'] .badge--eszak-mo {
+html[data-palette='colorblind'] .badge--eszak-mo,
+html[data-palette='colorblind'] .badge--azsia {
   background-color: #fffbeb;
   color: #804e00;
   border-color: #f6cf71;
@@ -2840,7 +2849,9 @@ html[data-palette='colorblind'] .badge--tenger,
 html[data-palette='colorblind'] .badge--nyugat-eu,
 html[data-palette='colorblind'] .badge--eszak-eu,
 html[data-palette='colorblind'] .badge--to-hu,
-html[data-palette='colorblind'] .badge--dunantul {
+html[data-palette='colorblind'] .badge--dunantul,
+html[data-palette='colorblind'] .badge--eszak-amerika,
+html[data-palette='colorblind'] .badge--oceania {
   background-color: #eff6ff;
   color: #004b75;
   border-color: #93c5fd;
@@ -2854,13 +2865,15 @@ html[data-palette='colorblind'] .badge--szoros {
 
 html[data-palette='colorblind'] .badge--siksag,
 html[data-palette='colorblind'] .badge--kozep-eu,
-html[data-palette='colorblind'] .badge--kozep-mo {
+html[data-palette='colorblind'] .badge--kozep-mo,
+html[data-palette='colorblind'] .badge--europa {
   background-color: #fefce8;
   color: #5c5206;
   border-color: #e5dc7a;
 }
 
-html[data-theme='dark'][data-palette='colorblind'] .badge--vulkan {
+html[data-theme='dark'][data-palette='colorblind'] .badge--vulkan,
+html[data-theme='dark'][data-palette='colorblind'] .badge--del-amerika {
   background-color: rgba(213, 94, 0, 0.22);
   color: #ffd0b0;
   border-color: #d55e00;
@@ -2869,7 +2882,8 @@ html[data-theme='dark'][data-palette='colorblind'] .badge--vulkan {
 html[data-theme='dark'][data-palette='colorblind'] .badge--osfold,
 html[data-theme='dark'][data-palette='colorblind'] .badge--kelet-eu,
 html[data-theme='dark'][data-palette='colorblind'] .badge--dombsag,
-html[data-theme='dark'][data-palette='colorblind'] .badge--alfold {
+html[data-theme='dark'][data-palette='colorblind'] .badge--alfold,
+html[data-theme='dark'][data-palette='colorblind'] .badge--afrika {
   background-color: rgba(204, 121, 167, 0.22);
   color: #f9d5e9;
   border-color: #cc79a7;
@@ -2878,7 +2892,8 @@ html[data-theme='dark'][data-palette='colorblind'] .badge--alfold {
 html[data-theme='dark'][data-palette='colorblind'] .badge--rog,
 html[data-theme='dark'][data-palette='colorblind'] .badge--del-eu,
 html[data-theme='dark'][data-palette='colorblind'] .badge--hegyseg,
-html[data-theme='dark'][data-palette='colorblind'] .badge--eszak-mo {
+html[data-theme='dark'][data-palette='colorblind'] .badge--eszak-mo,
+html[data-theme='dark'][data-palette='colorblind'] .badge--azsia {
   background-color: rgba(230, 159, 0, 0.22);
   color: #fde68a;
   border-color: #d98a00;
@@ -2891,7 +2906,9 @@ html[data-theme='dark'][data-palette='colorblind'] .badge--tenger,
 html[data-theme='dark'][data-palette='colorblind'] .badge--nyugat-eu,
 html[data-theme='dark'][data-palette='colorblind'] .badge--eszak-eu,
 html[data-theme='dark'][data-palette='colorblind'] .badge--to-hu,
-html[data-theme='dark'][data-palette='colorblind'] .badge--dunantul {
+html[data-theme='dark'][data-palette='colorblind'] .badge--dunantul,
+html[data-theme='dark'][data-palette='colorblind'] .badge--eszak-amerika,
+html[data-theme='dark'][data-palette='colorblind'] .badge--oceania {
   background-color: rgba(86, 180, 233, 0.22);
   color: #d4effd;
   border-color: #56b4e9;
@@ -2905,7 +2922,8 @@ html[data-theme='dark'][data-palette='colorblind'] .badge--szoros {
 
 html[data-theme='dark'][data-palette='colorblind'] .badge--siksag,
 html[data-theme='dark'][data-palette='colorblind'] .badge--kozep-eu,
-html[data-theme='dark'][data-palette='colorblind'] .badge--kozep-mo {
+html[data-theme='dark'][data-palette='colorblind'] .badge--kozep-mo,
+html[data-theme='dark'][data-palette='colorblind'] .badge--europa {
   background-color: rgba(217, 212, 91, 0.2);
   color: #f5f3b8;
   border-color: #b5ae38;

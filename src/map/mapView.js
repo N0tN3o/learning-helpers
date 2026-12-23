@@ -103,6 +103,109 @@ export function createMapView({
   let regionalRiversPath = null;
   let regionalSubBordersPath = null;
 
+  // Offscreen static scene cache for <1ms hover redraws on stationary high-vertex packs
+  const supportsAddPath =
+    typeof Path2D !== 'undefined' && typeof Path2D.prototype?.addPath === 'function';
+  let sceneCacheCanvas = null;
+  let sceneCacheCtx = null;
+  let sceneCacheKey = '';
+  let sceneCacheValid = false;
+  let sceneVersion = 0;
+  let layerBatchKey = '';
+  let lastCameraKey = '';
+
+  function invalidateSceneCache() {
+    sceneVersion += 1;
+    sceneCacheValid = false;
+    layerBatchKey = '';
+  }
+
+  function ensureLayerBatches(vctx, dimUnmatched, hintTargetId, reverseTargetId) {
+    if (!supportsAddPath || featureLayers.length === 0) return;
+    const { rules, isQuiz } = vctx;
+    const nextBatchKey = `${sceneVersion}|${dimUnmatched ? 1 : 0}|${state.selectedLevel}|${state.selectedCat}|${state.selectedSubcat}|${state.selectedContinent}|${state.activeDeck?.id || ''}|${state.mode}|${state.selectedStudyId || ''}|${rules.uniformColor ? 1 : 0}|${hintTargetId || ''}|${reverseTargetId || ''}|${state.foundIds.size}|${state.examMissedIds?.size || 0}|${state.roundSkippedIds?.size || 0}|${wrongFlashAnim?.id || ''}`;
+    if (layerBatchKey === nextBatchKey) return;
+
+    for (let li = 0; li < featureLayers.length; li++) {
+      const layer = featureLayers[li];
+      const polys = layer.polygons;
+      if (polys.length === 0) {
+        layer.batchPath = null;
+        layer.batchLodPath = null;
+        layer.specialPolygons = [];
+        layer.defaultSampleFeature = null;
+        layer.batchCount = 0;
+        continue;
+      }
+
+      const batchPath = new Path2D();
+      const batchLodPath = new Path2D();
+      const specialPolygons = [];
+      let defaultSampleFeature = null;
+      let batchCount = 0;
+      let hasLodDiff = false;
+      let bMinX = Infinity;
+      let bMinY = Infinity;
+      let bMaxX = -Infinity;
+      let bMaxY = -Infinity;
+      let hasWideSubBbox = false;
+
+      for (let i = 0; i < polys.length; i++) {
+        const item = polys[i];
+        const f = item.feature;
+        if (dimUnmatched && !matchesFilter(state, f)) continue;
+
+        const isRev = isReverseTarget(f);
+        const isFound = isQuiz && state.foundIds.has(f.id) && !isRev;
+        const isMissed = isExamMissed(f);
+        const isSkipped = isRoundSkipped(f);
+        const isHint = hintTargetId === f.id;
+        const isStudySel = state.mode === 'study' && state.selectedStudyId === f.id;
+        const isWrong = wrongFlashAnim?.id === f.id;
+        const hasSubcatStyle = !rules.uniformColor && Boolean(f.subcat);
+
+        if (
+          isRev ||
+          isFound ||
+          isMissed ||
+          isSkipped ||
+          isHint ||
+          isStudySel ||
+          isWrong ||
+          hasSubcatStyle
+        ) {
+          specialPolygons.push(item);
+        } else {
+          batchPath.addPath(item.path);
+          batchLodPath.addPath(item.lodPath || item.path);
+          if (item.lodPath) hasLodDiff = true;
+          if (!defaultSampleFeature) defaultSampleFeature = f;
+          if (item.subBboxes) {
+            hasWideSubBbox = true;
+          } else if (!hasWideSubBbox && item.bbox) {
+            if (item.bbox[0] < bMinX) bMinX = item.bbox[0];
+            if (item.bbox[1] < bMinY) bMinY = item.bbox[1];
+            if (item.bbox[2] > bMaxX) bMaxX = item.bbox[2];
+            if (item.bbox[3] > bMaxY) bMaxY = item.bbox[3];
+          }
+          batchCount += 1;
+        }
+      }
+
+      layer.batchPath = batchCount > 0 ? batchPath : null;
+      layer.batchLodPath = batchCount > 0 && hasLodDiff ? batchLodPath : null;
+      layer.batchBbox =
+        batchCount > 0 && !hasWideSubBbox && Number.isFinite(bMinX)
+          ? [bMinX, bMinY, bMaxX, bMaxY]
+          : null;
+      layer.specialPolygons = specialPolygons;
+      layer.defaultSampleFeature = defaultSampleFeature;
+      layer.batchCount = batchCount;
+    }
+
+    layerBatchKey = nextBatchKey;
+  }
+
   function getActiveAtlasMaps() {
     if (regionalData && regionalData.id === currentPack?.regionalBasemap) {
       return regionalData.atlasMaps;
@@ -174,6 +277,7 @@ export function createMapView({
     }
 
     rebuildFocusCountryPath();
+    invalidateSceneCache();
   }
 
   function syncRegionalBasemap(p) {
@@ -283,6 +387,62 @@ export function createMapView({
 
   // Cached pack layers in paint order: [{ catId, polygons, lines, points }]
   let featureLayers = [];
+
+  function computeSubBboxes(geo, bounds) {
+    if (
+      !geo?.geometry ||
+      geo.geometry.type !== 'MultiPolygon' ||
+      !Array.isArray(geo.geometry.coordinates) ||
+      !bounds ||
+      bounds[1][0] - bounds[0][0] <= 160
+    ) {
+      return null;
+    }
+    const subs = [];
+    for (let i = 0; i < geo.geometry.coordinates.length; i++) {
+      const sb = geoPath.bounds({ type: 'Polygon', coordinates: geo.geometry.coordinates[i] });
+      if (
+        sb &&
+        Number.isFinite(sb[0][0]) &&
+        Number.isFinite(sb[0][1]) &&
+        Number.isFinite(sb[1][0]) &&
+        Number.isFinite(sb[1][1])
+      ) {
+        subs.push([sb[0][0] - 2, sb[0][1] - 2, sb[1][0] + 2, sb[1][1] + 2]);
+      }
+    }
+    return subs.length > 0 ? subs : null;
+  }
+
+  function itemIntersectsViewport(item, visMinX, visMinY, visMaxX, visMaxY) {
+    if (item.subBboxes) {
+      const subs = item.subBboxes;
+      for (let i = 0; i < subs.length; i++) {
+        const b = subs[i];
+        if (b[2] >= visMinX && b[0] <= visMaxX && b[3] >= visMinY && b[1] <= visMaxY) {
+          return true;
+        }
+      }
+      return false;
+    }
+    const [minX, minY, maxX, maxY] = item.bbox;
+    return maxX >= visMinX && minX <= visMaxX && maxY >= visMinY && minY <= visMaxY;
+  }
+
+  function pointInItemBbox(item, mx, my) {
+    if (item.subBboxes) {
+      const subs = item.subBboxes;
+      for (let i = 0; i < subs.length; i++) {
+        const b = subs[i];
+        if (mx >= b[0] && mx <= b[2] && my >= b[1] && my <= b[3]) {
+          return true;
+        }
+      }
+      return false;
+    }
+    const [minX, minY, maxX, maxY] = item.bbox;
+    return mx >= minX && mx <= maxX && my >= minY && my <= maxY;
+  }
 
   // Cached CSS theme colors & diagonal hatch CanvasPatterns
   let themeCache = null;
@@ -608,113 +768,149 @@ export function createMapView({
     return 0.5 - 0.5 * Math.cos(phase * Math.PI * 2);
   }
 
-  function drawRegionalLakes(k, isDarkTheme) {
+  function drawRegionalLakes(targetCtx, k, isDarkTheme) {
     if (!regionalLakesPath) return;
-    ctx.setLineDash([]);
-    ctx.globalAlpha = isDarkTheme ? 0.94 : 0.96;
-    ctx.fillStyle = themeCache.waterBasemapFill;
-    ctx.fill(regionalLakesPath);
-    ctx.globalAlpha = isDarkTheme ? 0.92 : 0.95;
-    ctx.strokeStyle = themeCache.waterBasemapStroke;
-    ctx.lineWidth = Math.max(0.4, (focusCountryPath ? 1.15 : 0.7) / Math.pow(k, 0.7));
-    ctx.stroke(regionalLakesPath);
+    targetCtx.setLineDash([]);
+    targetCtx.globalAlpha = isDarkTheme ? 0.94 : 0.96;
+    targetCtx.fillStyle = themeCache.waterBasemapFill;
+    targetCtx.fill(regionalLakesPath);
+    targetCtx.globalAlpha = isDarkTheme ? 0.92 : 0.95;
+    targetCtx.strokeStyle = themeCache.waterBasemapStroke;
+    targetCtx.lineWidth = Math.max(0.4, (focusCountryPath ? 1.15 : 0.7) / Math.pow(k, 0.7));
+    targetCtx.stroke(regionalLakesPath);
   }
 
-  function drawFrame(now = performance.now()) {
-    rafId = 0;
-    if (!ctx) return;
-    if (!themeCache) rebuildThemeCache();
-    if (!viewportFit.ready) {
-      const fit = computeViewportFit();
-      if (fit.ready) {
-        viewportFit = fit;
-        const targetW = Math.max(1, Math.round(fit.w * fit.dpr));
-        const targetH = Math.max(1, Math.round(fit.h * fit.dpr));
-        if (canvas.width !== targetW || canvas.height !== targetH) {
-          canvas.width = targetW;
-          canvas.height = targetH;
-        }
-      }
+  function drawMicrostateDot(
+    targetCtx,
+    px,
+    py,
+    microScale,
+    {
+      fillStyle,
+      fillAlpha,
+      strokeStyle,
+      sw,
+      dash,
+      groupAlpha,
+      extraScale,
+      allowDash,
+      showRing,
+      ringColor,
+    }
+  ) {
+    targetCtx.save();
+    targetCtx.translate(px, py);
+    targetCtx.scale(microScale, microScale);
+
+    if (showRing) {
+      targetCtx.globalAlpha = 0.85 * groupAlpha;
+      targetCtx.strokeStyle = ringColor;
+      targetCtx.lineWidth = 0.95;
+      targetCtx.beginPath();
+      targetCtx.arc(0, 0, 6.8, 0, Math.PI * 2);
+      targetCtx.setLineDash(allowDash ? [2.0, 1.6] : []);
+      targetCtx.stroke();
+      if (allowDash) targetCtx.setLineDash([]);
     }
 
-    const { w, h, dpr, fitScale, offX, offY } = viewportFit;
-    const tr = currentTransform;
-    const k = tr.k;
+    if (extraScale !== 1) targetCtx.scale(extraScale, extraScale);
+
+    targetCtx.beginPath();
+    targetCtx.arc(0, 0, 3.4, 0, Math.PI * 2);
+    targetCtx.globalAlpha = fillAlpha * groupAlpha;
+    targetCtx.fillStyle = fillStyle;
+    targetCtx.fill();
+    targetCtx.globalAlpha = groupAlpha;
+    targetCtx.strokeStyle = strokeStyle;
+    targetCtx.lineWidth = sw;
+    targetCtx.setLineDash(allowDash && dash ? dash : []);
+    targetCtx.stroke();
+    if (allowDash && dash) targetCtx.setLineDash([]);
+
+    targetCtx.beginPath();
+    targetCtx.arc(0, 0, 1.1, 0, Math.PI * 2);
+    targetCtx.fillStyle = '#ffffff';
+    targetCtx.fill();
+
+    targetCtx.restore();
+  }
+
+  function renderSceneTo(targetCtx, p) {
+    const {
+      canvasW,
+      canvasH,
+      s,
+      ox,
+      oy,
+      k,
+      visMinX,
+      visMinY,
+      visMaxX,
+      visMaxY,
+      allowDash,
+      useGestureLod,
+      use50m,
+      isDarkTheme,
+      vctx,
+      dimUnmatched,
+      hintTargetId,
+      revWave,
+      hintWave,
+      wrongWave,
+      includeHover,
+    } = p;
 
     // 1. Clear with ocean fill
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.globalAlpha = 1;
-    ctx.setLineDash([]);
-    ctx.fillStyle = themeCache.oceanBg;
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    targetCtx.setTransform(1, 0, 0, 1, 0, 0);
+    targetCtx.globalAlpha = 1;
+    targetCtx.setLineDash([]);
+    targetCtx.fillStyle = themeCache.oceanBg;
+    targetCtx.fillRect(0, 0, canvasW, canvasH);
 
     // 2. Apply exact map-data -> device-pixel transform
-    const s = k * fitScale * dpr;
-    const ox = (tr.x + k * offX) * dpr;
-    const oy = (tr.y + k * offY) * dpr;
-    ctx.setTransform(s, 0, 0, s, ox, oy);
-    ctx.lineJoin = 'round';
-    ctx.lineCap = 'round';
-
-    // Visible viewport bounds in map-data space for frustum culling
-    const pad = 28 / Math.max(1, k);
-    const visMinX = ((0 - tr.x) / k - offX) / fitScale - pad;
-    const visMaxX = ((w - tr.x) / k - offX) / fitScale + pad;
-    const visMinY = ((0 - tr.y) / k - offY) / fitScale - pad;
-    const visMaxY = ((h - tr.y) / k - offY) / fitScale + pad;
-
-    const allowDash = !perfFlags.noDashed && !isInteracting;
-    const useGestureLod =
-      isInteracting &&
-      k < 3.0 &&
-      !perfFlags.forceAtlasRes &&
-      !currentPack.requireHighResAtlas &&
-      Boolean(land110Path);
-    const use50m =
-      !useGestureLod &&
-      (activeAtlasRes === '50m' || activeAtlasRes === '10m') &&
-      Boolean(land50Path);
+    targetCtx.setTransform(s, 0, 0, s, ox, oy);
+    targetCtx.lineJoin = 'bevel';
+    targetCtx.lineCap = 'butt';
 
     // 3. Graticule
     if (!perfFlags.noBgLines) {
-      ctx.strokeStyle = themeCache.graticuleStroke;
-      ctx.lineWidth = 0.6;
-      ctx.globalAlpha = 1;
-      if (allowDash) ctx.setLineDash([2, 3]);
-      ctx.stroke(graticulePath);
-      if (allowDash) ctx.setLineDash([]);
+      targetCtx.strokeStyle = themeCache.graticuleStroke;
+      targetCtx.lineWidth = 0.6;
+      targetCtx.globalAlpha = 1;
+      if (allowDash) targetCtx.setLineDash([2, 3]);
+      targetCtx.stroke(graticulePath);
+      if (allowDash) targetCtx.setLineDash([]);
     }
 
     // 4. Land + coastline stroke
     const baseLandPath = use50m && land50Path ? land50Path : land110Path;
     const baseBordersPath = use50m && borders50Path ? borders50Path : borders110Path;
     const hasRegional10m = Boolean(regionalLandPath);
-    const isDarkTheme = state.theme === 'dark';
 
     if (focusCountryPath) {
       const activeLand = regionalLandPath || baseLandPath;
       const activeBorders = regionalBordersPath || baseBordersPath;
       if (activeLand) {
-        ctx.globalAlpha = 0.52;
-        ctx.fillStyle = themeCache.landFill;
-        ctx.fill(activeLand);
-        ctx.strokeStyle = themeCache.coastStroke;
-        ctx.lineWidth = Math.max(0.06, 0.55 / k);
-        ctx.stroke(activeLand);
+        targetCtx.globalAlpha = 0.52;
+        targetCtx.fillStyle = themeCache.landFill;
+        targetCtx.fill(activeLand);
+        targetCtx.strokeStyle = themeCache.coastStroke;
+        targetCtx.lineWidth = Math.max(0.06, 0.55 / k);
+        targetCtx.stroke(activeLand);
       }
 
       // 5a. Neighbor country borders (soft context)
       if (bordersVisible && !perfFlags.noBgLines && activeBorders) {
-        ctx.globalAlpha = 0.42;
-        ctx.strokeStyle = themeCache.countryStroke;
-        ctx.lineWidth = Math.max(0.05, 0.5 / k);
-        ctx.stroke(activeBorders);
+        targetCtx.globalAlpha = 0.42;
+        targetCtx.strokeStyle = themeCache.countryStroke;
+        targetCtx.lineWidth = Math.max(0.05, 0.5 / k);
+        targetCtx.stroke(activeBorders);
       }
 
       // 5b. Highlighted focus country silhouette, internal county borders, & crisp national border
-      ctx.globalAlpha = 1;
-      ctx.fillStyle = themeCache.landFill;
-      ctx.fill(focusCountryPath);
+      targetCtx.globalAlpha = 1;
+      targetCtx.fillStyle = themeCache.landFill;
+      targetCtx.fill(focusCountryPath);
 
       if (
         currentPack?.hasSubBorders &&
@@ -722,59 +918,59 @@ export function createMapView({
         !perfFlags.noBgLines &&
         regionalSubBordersPath
       ) {
-        ctx.globalAlpha = isDarkTheme ? 0.56 : 0.66;
-        ctx.strokeStyle = themeCache.subBorderStroke;
-        ctx.lineWidth = Math.max(0.35, 0.85 / Math.pow(k, 0.7));
+        targetCtx.globalAlpha = isDarkTheme ? 0.56 : 0.66;
+        targetCtx.strokeStyle = themeCache.subBorderStroke;
+        targetCtx.lineWidth = Math.max(0.35, 0.85 / Math.pow(k, 0.7));
         if (allowDash) {
           const dScale = 1 / Math.pow(k, 0.7);
-          ctx.setLineDash([3.2 * dScale, 2.4 * dScale]);
+          targetCtx.setLineDash([3.2 * dScale, 2.4 * dScale]);
         }
-        ctx.stroke(regionalSubBordersPath);
-        if (allowDash) ctx.setLineDash([]);
+        targetCtx.stroke(regionalSubBordersPath);
+        if (allowDash) targetCtx.setLineDash([]);
       }
 
-      ctx.globalAlpha = 1;
-      ctx.strokeStyle = themeCache.coastStroke;
-      ctx.lineWidth = Math.max(0.45, 1.35 / Math.pow(k, 0.7));
-      ctx.stroke(focusCountryPath);
+      targetCtx.globalAlpha = 1;
+      targetCtx.strokeStyle = themeCache.coastStroke;
+      targetCtx.lineWidth = Math.max(0.45, 1.35 / Math.pow(k, 0.7));
+      targetCtx.stroke(focusCountryPath);
     } else {
       if (baseLandPath) {
-        ctx.globalAlpha = 1;
-        ctx.fillStyle = themeCache.landFill;
-        ctx.fill(baseLandPath);
-        ctx.strokeStyle = themeCache.coastStroke;
-        ctx.lineWidth = Math.max(0.06, 0.65 / k);
-        ctx.stroke(baseLandPath);
+        targetCtx.globalAlpha = 1;
+        targetCtx.fillStyle = themeCache.landFill;
+        targetCtx.fill(baseLandPath);
+        targetCtx.strokeStyle = themeCache.coastStroke;
+        targetCtx.lineWidth = Math.max(0.06, 0.65 / k);
+        targetCtx.stroke(baseLandPath);
       }
 
       if (hasRegional10m) {
-        ctx.globalAlpha = 1;
-        ctx.fillStyle = themeCache.landFill;
-        ctx.fill(regionalLandPath);
-        ctx.strokeStyle = themeCache.coastStroke;
-        ctx.lineWidth = Math.max(0.05, 0.55 / k);
-        ctx.stroke(regionalLandPath);
+        targetCtx.globalAlpha = 1;
+        targetCtx.fillStyle = themeCache.landFill;
+        targetCtx.fill(regionalLandPath);
+        targetCtx.strokeStyle = themeCache.coastStroke;
+        targetCtx.lineWidth = Math.max(0.05, 0.55 / k);
+        targetCtx.stroke(regionalLandPath);
       }
 
       // 5. Country borders
       if (bordersVisible && !perfFlags.noBgLines) {
         if (baseBordersPath && !hasRegional10m) {
-          ctx.globalAlpha = 0.64;
-          ctx.strokeStyle = themeCache.countryStroke;
-          ctx.lineWidth = Math.max(0.05, 0.48 / k);
-          ctx.stroke(baseBordersPath);
+          targetCtx.globalAlpha = 0.64;
+          targetCtx.strokeStyle = themeCache.countryStroke;
+          targetCtx.lineWidth = Math.max(0.05, 0.48 / k);
+          targetCtx.stroke(baseBordersPath);
         } else if (hasRegional10m) {
           if (baseBordersPath) {
-            ctx.globalAlpha = 0.45;
-            ctx.strokeStyle = themeCache.countryStroke;
-            ctx.lineWidth = Math.max(0.05, 0.45 / k);
-            ctx.stroke(baseBordersPath);
+            targetCtx.globalAlpha = 0.45;
+            targetCtx.strokeStyle = themeCache.countryStroke;
+            targetCtx.lineWidth = Math.max(0.05, 0.45 / k);
+            targetCtx.stroke(baseBordersPath);
           }
           if (regionalBordersPath) {
-            ctx.globalAlpha = 0.72;
-            ctx.strokeStyle = themeCache.countryStroke;
-            ctx.lineWidth = Math.max(0.05, 0.48 / k);
-            ctx.stroke(regionalBordersPath);
+            targetCtx.globalAlpha = 0.72;
+            targetCtx.strokeStyle = themeCache.countryStroke;
+            targetCtx.lineWidth = Math.max(0.05, 0.48 / k);
+            targetCtx.stroke(regionalBordersPath);
           }
         }
       }
@@ -782,46 +978,27 @@ export function createMapView({
 
     // 5c. High-resolution regional basemap hydrography (rivers beneath interactive features)
     if (!perfFlags.noBgLines && regionalRiversPath) {
-      ctx.globalAlpha = isDarkTheme ? 0.54 : 0.66;
-      ctx.strokeStyle = themeCache.waterBasemapRiver;
-      ctx.lineWidth = Math.max(0.35, (focusCountryPath ? 1.05 : 0.7) / Math.pow(k, 0.65));
-      ctx.stroke(regionalRiversPath);
+      targetCtx.globalAlpha = isDarkTheme ? 0.54 : 0.66;
+      targetCtx.strokeStyle = themeCache.waterBasemapRiver;
+      targetCtx.lineWidth = Math.max(0.35, (focusCountryPath ? 1.05 : 0.7) / Math.pow(k, 0.65));
+      targetCtx.stroke(regionalRiversPath);
     }
 
     // 6. Feature layers
-    let hasRunningAnim = false;
     let lakesDrawn = false;
     if (!perfFlags.noFeatures && featureLayers.length > 0) {
-      const vctx = buildVisualCtx();
-      const { rules, isQuiz, reverseActive } = vctx;
-      const dimUnmatched = state.focusMode && isSubsetFilterActive(state);
-      const hintTargetId =
-        isQuiz && !reverseActive && rules.allowHint && state.hintActive && state.currentTarget
-          ? state.currentTarget.id
-          : null;
-
-      const revWave = !isInteracting ? getAnimWave(reverseAnim, now) : null;
-      const hintWave = !isInteracting ? getAnimWave(hintAnim, now) : null;
-      const wrongWave = !isInteracting ? getAnimWave(wrongFlashAnim, now) : null;
-
-      if (revWave !== null || hintWave !== null || wrongWave !== null) {
-        hasRunningAnim = true;
-      } else if (!isInteracting) {
-        if (reverseAnim && now - reverseAnim.startMs >= reverseAnim.durationMs * reverseAnim.iterations) {
-          reverseAnim = null;
-        }
-        if (hintAnim && now - hintAnim.startMs >= hintAnim.durationMs * hintAnim.iterations) {
-          hintAnim = null;
-        }
-        if (wrongFlashAnim && now - wrongFlashAnim.startMs >= wrongFlashAnim.durationMs * wrongFlashAnim.iterations) {
-          wrongFlashAnim = null;
-        }
-      }
-
+      const { rules, isQuiz } = vctx;
       const regionW = Math.max(0.45, 1.25 / Math.pow(k, 0.65));
       const lineW = Math.max(0.75, 2.6 / Math.pow(k, 0.68));
       const invScale = 1 / Math.pow(k, 0.72);
+      const microScale = 1 / Math.pow(k, 0.78);
       const allowHoverScale = !isCoarsePointer();
+      const useLodPolys = (useGestureLod || !use50m) && !currentPack.regionalBasemap;
+      const useBatchedPolys = supportsAddPath;
+
+      if (useBatchedPolys) {
+        ensureLayerBatches(vctx, dimUnmatched, hintTargetId, p.reverseTargetId);
+      }
 
       for (let li = 0; li < featureLayers.length; li++) {
         const layer = featureLayers[li];
@@ -835,16 +1012,57 @@ export function createMapView({
             layer.catId === 'folyo' ||
             (layer.polygons.length === 0 && (layer.lines.length > 0 || layer.points.length > 0)))
         ) {
-          drawRegionalLakes(k, isDarkTheme);
+          drawRegionalLakes(targetCtx, k, isDarkTheme);
           lakesDrawn = true;
         }
 
         // --- Polygons ---
-        const polys = layer.polygons;
+        let polys = layer.polygons;
+        if (useBatchedPolys && layer.polygons.length > 0) {
+          const bb = layer.batchBbox;
+          const batchVisible =
+            !bb || (bb[2] >= visMinX && bb[0] <= visMaxX && bb[3] >= visMinY && bb[1] <= visMaxY);
+          if (batchVisible && layer.batchPath && layer.defaultSampleFeature) {
+            const sample = layer.defaultSampleFeature;
+            const bp = useLodPolys && layer.batchLodPath ? layer.batchLodPath : layer.batchPath;
+            targetCtx.globalAlpha = getFeatureFillOpacity(sample, false, vctx);
+            targetCtx.fillStyle = getFeatureFillStyle(sample, vctx);
+            targetCtx.fill(bp);
+
+            targetCtx.globalAlpha = getFeatureStrokeOpacity(sample, false, vctx);
+            targetCtx.strokeStyle = getFeatureStrokeStyle(sample, false, vctx);
+            targetCtx.lineWidth = regionW;
+            targetCtx.setLineDash([]);
+            targetCtx.stroke(bp);
+          }
+
+          if (includeHover && state.hoveredId !== null) {
+            const hoveredDefault = layer.polygons.find(
+              (item) =>
+                item.feature.id === state.hoveredId &&
+                (!dimUnmatched || matchesFilter(state, item.feature)) &&
+                !layer.specialPolygons.includes(item)
+            );
+            if (hoveredDefault) {
+              const hp =
+                useLodPolys && hoveredDefault.lodPath ? hoveredDefault.lodPath : hoveredDefault.path;
+              targetCtx.globalAlpha = 0.22;
+              targetCtx.fillStyle = getFeatureFillStyle(hoveredDefault.feature, vctx);
+              targetCtx.fill(hp);
+              targetCtx.globalAlpha = 0.96;
+              targetCtx.strokeStyle = isDarkTheme ? '#f8fafc' : '#1e293b';
+              targetCtx.lineWidth = regionW * 1.15;
+              targetCtx.setLineDash([]);
+              targetCtx.stroke(hp);
+            }
+          }
+
+          polys = layer.specialPolygons || [];
+        }
+
         for (let i = 0; i < polys.length; i++) {
           const item = polys[i];
-          const [minX, minY, maxX, maxY] = item.bbox;
-          if (maxX < visMinX || minX > visMaxX || maxY < visMinY || minY > visMaxY) continue;
+          if (!itemIntersectsViewport(item, visMinX, visMinY, visMaxX, visMaxY)) continue;
 
           const f = item.feature;
           if (dimUnmatched && !matchesFilter(state, f)) continue;
@@ -854,7 +1072,7 @@ export function createMapView({
           const isSkipped = isRoundSkipped(f);
           const isHint = hintTargetId === f.id;
           const isStudySel = state.mode === 'study' && state.selectedStudyId === f.id;
-          const isHovered = state.hoveredId === f.id;
+          const isHovered = includeHover && state.hoveredId === f.id;
           const isWrong = wrongWave !== null && wrongFlashAnim?.id === f.id;
 
           let groupAlpha = 1;
@@ -869,7 +1087,10 @@ export function createMapView({
           let strokeStyle = getFeatureStrokeStyle(f, isHovered, vctx);
           let strokeAlpha = getFeatureStrokeOpacity(f, isHovered, vctx);
           let sw = regionW;
-          let dash = !rules.uniformColor && f.subcat && currentPack.subcategories?.[f.subcat]?.dashed ? [3.5, 2] : null;
+          let dash =
+            !rules.uniformColor && f.subcat && currentPack.subcategories?.[f.subcat]?.dashed
+              ? [3.5, 2]
+              : null;
 
           if (isSkipped) {
             fillStyle = themeCache.skippedFill;
@@ -919,20 +1140,25 @@ export function createMapView({
             }
           }
 
-          ctx.globalAlpha = fillAlpha * groupAlpha;
-          ctx.fillStyle = fillStyle;
-          ctx.fill(item.path);
+          const polyPath = useLodPolys && item.lodPath ? item.lodPath : item.path;
+          targetCtx.globalAlpha = fillAlpha * groupAlpha;
+          targetCtx.fillStyle = fillStyle;
+          targetCtx.fill(polyPath);
 
-          ctx.globalAlpha = strokeAlpha * groupAlpha;
-          ctx.strokeStyle = strokeStyle;
-          ctx.lineWidth = sw;
-          ctx.setLineDash(allowDash && dash ? dash : []);
-          ctx.stroke(item.path);
-          if (allowDash && dash) ctx.setLineDash([]);
+          targetCtx.globalAlpha = strokeAlpha * groupAlpha;
+          targetCtx.strokeStyle = strokeStyle;
+          targetCtx.lineWidth = sw;
+          targetCtx.setLineDash(allowDash && dash ? dash : []);
+          targetCtx.stroke(polyPath);
+          if (allowDash && dash) targetCtx.setLineDash([]);
         }
 
         // --- Lines (Rivers / Straits) ---
         const lines = layer.lines;
+        if (lines.length > 0) {
+          targetCtx.lineJoin = 'round';
+          targetCtx.lineCap = 'round';
+        }
         for (let i = 0; i < lines.length; i++) {
           const item = lines[i];
           const [minX, minY, maxX, maxY] = item.bbox;
@@ -946,7 +1172,7 @@ export function createMapView({
           const isSkipped = isRoundSkipped(f);
           const isHint = hintTargetId === f.id;
           const isStudySel = state.mode === 'study' && state.selectedStudyId === f.id;
-          const isHovered = state.hoveredId === f.id;
+          const isHovered = includeHover && state.hoveredId === f.id;
           const isWrong = wrongWave !== null && wrongFlashAnim?.id === f.id;
 
           let groupAlpha = 1;
@@ -998,12 +1224,16 @@ export function createMapView({
             sw = lineW * 1.4;
           }
 
-          ctx.globalAlpha = strokeAlpha * groupAlpha;
-          ctx.strokeStyle = strokeStyle;
-          ctx.lineWidth = sw;
-          ctx.setLineDash(allowDash && dash ? dash : []);
-          ctx.stroke(item.path);
-          if (allowDash && dash) ctx.setLineDash([]);
+          targetCtx.globalAlpha = strokeAlpha * groupAlpha;
+          targetCtx.strokeStyle = strokeStyle;
+          targetCtx.lineWidth = sw;
+          targetCtx.setLineDash(allowDash && dash ? dash : []);
+          targetCtx.stroke(item.path);
+          if (allowDash && dash) targetCtx.setLineDash([]);
+        }
+        if (lines.length > 0) {
+          targetCtx.lineJoin = 'bevel';
+          targetCtx.lineCap = 'butt';
         }
 
         // --- Point Markers (Volcanoes / Circles) ---
@@ -1028,7 +1258,7 @@ export function createMapView({
           const isSkipped = isRoundSkipped(f);
           const isHint = hintTargetId === f.id;
           const isStudySel = state.mode === 'study' && state.selectedStudyId === f.id;
-          const isHovered = state.hoveredId === f.id;
+          const isHovered = includeHover && state.hoveredId === f.id;
           const isWrong = wrongWave !== null && wrongFlashAnim?.id === f.id;
 
           let groupAlpha = 1;
@@ -1085,75 +1315,75 @@ export function createMapView({
           }
 
           const ms = invScale;
-          ctx.save();
-          ctx.translate(item.px, item.py);
-          ctx.scale(ms, ms);
+          targetCtx.save();
+          targetCtx.translate(item.px, item.py);
+          targetCtx.scale(ms, ms);
 
           if (item.islandRing) {
-            ctx.globalAlpha = groupAlpha;
-            ctx.fillStyle = themeCache.islandRingFill;
-            ctx.strokeStyle = themeCache.islandRingStroke;
-            ctx.lineWidth = 0.9;
-            ctx.beginPath();
-            ctx.arc(0, 0, 10.5, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.setLineDash(allowDash ? [2.2, 1.8] : []);
-            ctx.stroke();
-            if (allowDash) ctx.setLineDash([]);
+            targetCtx.globalAlpha = groupAlpha;
+            targetCtx.fillStyle = themeCache.islandRingFill;
+            targetCtx.strokeStyle = themeCache.islandRingStroke;
+            targetCtx.lineWidth = 0.9;
+            targetCtx.beginPath();
+            targetCtx.arc(0, 0, 10.5, 0, Math.PI * 2);
+            targetCtx.fill();
+            targetCtx.setLineDash(allowDash ? [2.2, 1.8] : []);
+            targetCtx.stroke();
+            if (allowDash) targetCtx.setLineDash([]);
           }
 
-          if (extraScale !== 1) ctx.scale(extraScale, extraScale);
+          if (extraScale !== 1) targetCtx.scale(extraScale, extraScale);
 
           if (item.markerShape === 'circle') {
-            ctx.beginPath();
-            ctx.arc(0, 0, 6.2, 0, Math.PI * 2);
-            ctx.globalAlpha = fillAlpha * groupAlpha;
-            ctx.fillStyle = fillStyle;
-            ctx.fill();
-            ctx.globalAlpha = groupAlpha;
-            ctx.strokeStyle = strokeStyle;
-            ctx.lineWidth = sw;
-            ctx.setLineDash(allowDash && dash ? dash : []);
-            ctx.stroke();
-            if (allowDash && dash) ctx.setLineDash([]);
+            targetCtx.beginPath();
+            targetCtx.arc(0, 0, 6.2, 0, Math.PI * 2);
+            targetCtx.globalAlpha = fillAlpha * groupAlpha;
+            targetCtx.fillStyle = fillStyle;
+            targetCtx.fill();
+            targetCtx.globalAlpha = groupAlpha;
+            targetCtx.strokeStyle = strokeStyle;
+            targetCtx.lineWidth = sw;
+            targetCtx.setLineDash(allowDash && dash ? dash : []);
+            targetCtx.stroke();
+            if (allowDash && dash) targetCtx.setLineDash([]);
 
-            ctx.beginPath();
-            ctx.arc(0, 0, 2.0, 0, Math.PI * 2);
-            ctx.fillStyle = '#ffffff';
-            ctx.fill();
+            targetCtx.beginPath();
+            targetCtx.arc(0, 0, 2.0, 0, Math.PI * 2);
+            targetCtx.fillStyle = '#ffffff';
+            targetCtx.fill();
           } else {
-            ctx.beginPath();
-            ctx.moveTo(0, -8);
-            ctx.lineTo(7.5, 5.6);
-            ctx.lineTo(-7.5, 5.6);
-            ctx.closePath();
-            ctx.globalAlpha = fillAlpha * groupAlpha;
-            ctx.fillStyle = fillStyle;
-            ctx.fill();
-            ctx.globalAlpha = groupAlpha;
-            ctx.strokeStyle = strokeStyle;
-            ctx.lineWidth = sw;
-            ctx.setLineDash(allowDash && dash ? dash : []);
-            ctx.stroke();
-            if (allowDash && dash) ctx.setLineDash([]);
+            targetCtx.beginPath();
+            targetCtx.moveTo(0, -8);
+            targetCtx.lineTo(7.5, 5.6);
+            targetCtx.lineTo(-7.5, 5.6);
+            targetCtx.closePath();
+            targetCtx.globalAlpha = fillAlpha * groupAlpha;
+            targetCtx.fillStyle = fillStyle;
+            targetCtx.fill();
+            targetCtx.globalAlpha = groupAlpha;
+            targetCtx.strokeStyle = strokeStyle;
+            targetCtx.lineWidth = sw;
+            targetCtx.setLineDash(allowDash && dash ? dash : []);
+            targetCtx.stroke();
+            if (allowDash && dash) targetCtx.setLineDash([]);
 
-            ctx.beginPath();
-            ctx.arc(0, 1.6, 1.5, 0, Math.PI * 2);
-            ctx.fillStyle = '#0f172a';
-            ctx.fill();
+            targetCtx.beginPath();
+            targetCtx.arc(0, 1.6, 1.5, 0, Math.PI * 2);
+            targetCtx.fillStyle = '#0f172a';
+            targetCtx.fill();
           }
 
-          ctx.restore();
+          targetCtx.restore();
         }
       }
 
       if (!lakesDrawn && !perfFlags.noBgLines && regionalLakesPath) {
-        drawRegionalLakes(k, isDarkTheme);
+        drawRegionalLakes(targetCtx, k, isDarkTheme);
         lakesDrawn = true;
       }
 
       // --- Microstate Markers (always painted on top of all country polygons) ---
-      const microMargin = 14 * invScale;
+      const microMargin = 12 * microScale;
       for (let li = 0; li < featureLayers.length; li++) {
         const polys = featureLayers[li].polygons;
         for (let i = 0; i < polys.length; i++) {
@@ -1177,7 +1407,7 @@ export function createMapView({
           const isSkipped = isRoundSkipped(f);
           const isHint = hintTargetId === f.id;
           const isStudySel = state.mode === 'study' && state.selectedStudyId === f.id;
-          const isHovered = state.hoveredId === f.id;
+          const isHovered = includeHover && state.hoveredId === f.id;
           const isWrong = wrongWave !== null && wrongFlashAnim?.id === f.id;
 
           let groupAlpha = 1;
@@ -1190,9 +1420,13 @@ export function createMapView({
           }
 
           let fillStyle = getFeatureFillStyle(f, vctx);
-          let fillAlpha = isRev ? 1 : isFound ? 0.95 : Math.min(0.95, getFeatureFillOpacity(f, isHovered, vctx) + 0.28);
+          let fillAlpha = isRev
+            ? 1
+            : isFound
+              ? 0.95
+              : Math.min(0.95, getFeatureFillOpacity(f, isHovered, vctx) + 0.28);
           let strokeStyle = isHint ? themeCache.fuchsia800 : '#ffffff';
-          let sw = 1.6;
+          let sw = 1.35;
           let dash = null;
 
           if (isSkipped) {
@@ -1213,75 +1447,375 @@ export function createMapView({
           }
           if (isStudySel) {
             strokeStyle = themeCache.textStrong;
-            sw = 2.2;
+            sw = 2.0;
           }
           if (isHint) {
             fillStyle = themeCache.fuchsia600;
             strokeStyle = themeCache.fuchsia800;
             fillAlpha = 0.96;
-            sw = 2.1;
+            sw = 1.9;
           }
           if (isRev) {
             fillStyle = themeCache.reverseFill;
             strokeStyle = themeCache.reverseStroke;
             fillAlpha = 1;
-            sw = 2.3;
+            sw = 2.1;
           }
           if (isWrong) {
             strokeStyle = wrongWave > 0.5 ? themeCache.errorRedBright : themeCache.errorRed;
             fillStyle = wrongWave > 0.35 ? themeCache.errorRedBright : fillStyle;
-            sw = 2.2;
+            sw = 2.0;
           }
 
-          ctx.save();
-          ctx.translate(px, py);
-          ctx.scale(invScale, invScale);
-
-          if (isHovered || isHint || isRev || isStudySel) {
-            ctx.globalAlpha = 0.85 * groupAlpha;
-            ctx.strokeStyle = isRev
+          drawMicrostateDot(targetCtx, px, py, microScale, {
+            fillStyle,
+            fillAlpha,
+            strokeStyle,
+            sw,
+            dash,
+            groupAlpha,
+            extraScale,
+            allowDash,
+            showRing: isHovered || isHint || isRev || isStudySel,
+            ringColor: isRev
               ? themeCache.reverseStroke
               : isHint
                 ? themeCache.fuchsia600
-                : themeCache.islandRingStroke;
-            ctx.lineWidth = 1;
-            ctx.beginPath();
-            ctx.arc(0, 0, 8.5, 0, Math.PI * 2);
-            ctx.setLineDash(allowDash ? [2.2, 1.8] : []);
-            ctx.stroke();
-            if (allowDash) ctx.setLineDash([]);
-          }
-
-          if (extraScale !== 1) ctx.scale(extraScale, extraScale);
-
-          ctx.beginPath();
-          ctx.arc(0, 0, 4.6, 0, Math.PI * 2);
-          ctx.globalAlpha = fillAlpha * groupAlpha;
-          ctx.fillStyle = fillStyle;
-          ctx.fill();
-          ctx.globalAlpha = groupAlpha;
-          ctx.strokeStyle = strokeStyle;
-          ctx.lineWidth = sw;
-          ctx.setLineDash(allowDash && dash ? dash : []);
-          ctx.stroke();
-          if (allowDash && dash) ctx.setLineDash([]);
-
-          ctx.beginPath();
-          ctx.arc(0, 0, 1.5, 0, Math.PI * 2);
-          ctx.fillStyle = '#ffffff';
-          ctx.fill();
-
-          ctx.restore();
+                : themeCache.islandRingStroke,
+          });
         }
       }
     }
 
     if (!lakesDrawn && !perfFlags.noBgLines && regionalLakesPath) {
-      drawRegionalLakes(k, isDarkTheme);
+      drawRegionalLakes(targetCtx, k, isDarkTheme);
     }
 
-    ctx.globalAlpha = 1;
-    ctx.setLineDash([]);
+    targetCtx.globalAlpha = 1;
+    targetCtx.setLineDash([]);
+  }
+
+  function drawHoveredOverlay(targetCtx, p) {
+    const hoveredId = state.hoveredId;
+    if (!hoveredId || perfFlags.noFeatures || featureLayers.length === 0) return;
+
+    const { s, ox, oy, k, allowDash, isDarkTheme, vctx, dimUnmatched, hintTargetId } = p;
+    const { isQuiz } = vctx;
+    const regionW = Math.max(0.45, 1.25 / Math.pow(k, 0.65));
+    const lineW = Math.max(0.75, 2.6 / Math.pow(k, 0.68));
+    const invScale = 1 / Math.pow(k, 0.72);
+    const microScale = 1 / Math.pow(k, 0.78);
+    const allowHoverScale = !isCoarsePointer();
+
+    targetCtx.setTransform(s, 0, 0, s, ox, oy);
+    targetCtx.lineJoin = 'round';
+    targetCtx.lineCap = 'round';
+
+    for (let li = 0; li < featureLayers.length; li++) {
+      const layer = featureLayers[li];
+
+      for (let i = 0; i < layer.polygons.length; i++) {
+        const item = layer.polygons[i];
+        const f = item.feature;
+        if (f.id !== hoveredId) continue;
+        if (dimUnmatched && !matchesFilter(state, f)) return;
+
+        const isRev = isReverseTarget(f);
+        const isFound = isQuiz && state.foundIds.has(f.id) && !isRev;
+        const isMissed = isExamMissed(f);
+        const isSkipped = isRoundSkipped(f);
+        const isHint = hintTargetId === f.id;
+        const isStudySel = state.mode === 'study' && state.selectedStudyId === f.id;
+
+        let fillStyle = getFeatureFillStyle(f, vctx);
+        let strokeStyle = isDarkTheme ? '#f8fafc' : '#1e293b';
+        let sw = isStudySel ? regionW * 1.75 : regionW * 1.15;
+
+        if (isSkipped) fillStyle = themeCache.skippedFill;
+        if (isMissed) fillStyle = themeCache.missedFill;
+        if (isFound) fillStyle = themeCache.solvedFill;
+        if (isHint) {
+          fillStyle = themeCache.fuchsia600;
+          strokeStyle = themeCache.fuchsia800;
+          sw = regionW * 1.75;
+        }
+        if (isRev) {
+          fillStyle = themeCache.reverseFill;
+          strokeStyle = themeCache.reverseStroke;
+          sw = regionW * 1.85;
+        }
+
+        targetCtx.globalAlpha = 0.22;
+        targetCtx.fillStyle = fillStyle;
+        targetCtx.fill(item.path);
+
+        targetCtx.globalAlpha = 0.96;
+        targetCtx.strokeStyle = strokeStyle;
+        targetCtx.lineWidth = sw;
+        targetCtx.setLineDash([]);
+        targetCtx.stroke(item.path);
+
+        if (
+          !perfFlags.noBgLines &&
+          regionalLakesPath &&
+          f.cat !== 'to-hu' &&
+          f.cat !== 'to'
+        ) {
+          drawRegionalLakes(targetCtx, k, isDarkTheme);
+        }
+
+        if (item.microstateCenter) {
+          const [px, py] = item.microstateCenter;
+          drawMicrostateDot(targetCtx, px, py, microScale, {
+            fillStyle,
+            fillAlpha: isRev ? 1 : 0.96,
+            strokeStyle: isStudySel ? themeCache.textStrong : isHint ? themeCache.fuchsia800 : '#ffffff',
+            sw: isStudySel ? 2.0 : 1.5,
+            dash: null,
+            groupAlpha: 1,
+            extraScale: allowHoverScale ? 1.2 : 1,
+            allowDash,
+            showRing: true,
+            ringColor: isRev
+              ? themeCache.reverseStroke
+              : isHint
+                ? themeCache.fuchsia600
+                : themeCache.islandRingStroke,
+          });
+        }
+        targetCtx.globalAlpha = 1;
+        return;
+      }
+
+      for (let i = 0; i < layer.lines.length; i++) {
+        const item = layer.lines[i];
+        const f = item.feature;
+        if (f.id !== hoveredId) continue;
+        if (dimUnmatched && !matchesFilter(state, f)) return;
+
+        targetCtx.globalAlpha = 0.98;
+        targetCtx.strokeStyle = getFeatureStrokeStyle(f, true, vctx);
+        targetCtx.lineWidth = lineW * 1.25;
+        targetCtx.setLineDash([]);
+        targetCtx.stroke(item.path);
+        targetCtx.globalAlpha = 1;
+        return;
+      }
+
+      for (let i = 0; i < layer.points.length; i++) {
+        const item = layer.points[i];
+        const f = item.feature;
+        if (f.id !== hoveredId) continue;
+        if (dimUnmatched && !matchesFilter(state, f)) return;
+
+        const isRev = isReverseTarget(f);
+        const isFound = isQuiz && state.foundIds.has(f.id) && !isRev;
+        const isMissed = isExamMissed(f);
+        const isSkipped = isRoundSkipped(f);
+        const isHint = hintTargetId === f.id;
+        const isStudySel = state.mode === 'study' && state.selectedStudyId === f.id;
+
+        let fillStyle = getFeatureFillStyle(f, vctx);
+        let strokeStyle = isHint ? themeCache.fuchsia800 : '#ffffff';
+        let sw = item.markerShape === 'circle' ? 1.8 : 1.7;
+        if (isSkipped) fillStyle = themeCache.skippedFill;
+        if (isMissed) fillStyle = themeCache.missedFill;
+        if (isFound) fillStyle = themeCache.solvedFill;
+        if (isStudySel) {
+          strokeStyle = themeCache.textStrong;
+          sw = 2.4;
+        }
+        if (isHint) {
+          fillStyle = themeCache.fuchsia600;
+          strokeStyle = themeCache.fuchsia800;
+          sw = 2.2;
+        }
+        if (isRev) {
+          fillStyle = themeCache.reverseFill;
+          strokeStyle = themeCache.reverseStroke;
+          sw = 2.4;
+        }
+
+        targetCtx.save();
+        targetCtx.translate(item.px, item.py);
+        targetCtx.scale(invScale * (allowHoverScale ? 1.18 : 1), invScale * (allowHoverScale ? 1.18 : 1));
+        if (item.markerShape === 'circle') {
+          targetCtx.beginPath();
+          targetCtx.arc(0, 0, 6.2, 0, Math.PI * 2);
+          targetCtx.globalAlpha = 1;
+          targetCtx.fillStyle = fillStyle;
+          targetCtx.fill();
+          targetCtx.strokeStyle = strokeStyle;
+          targetCtx.lineWidth = sw;
+          targetCtx.stroke();
+          targetCtx.beginPath();
+          targetCtx.arc(0, 0, 2.0, 0, Math.PI * 2);
+          targetCtx.fillStyle = '#ffffff';
+          targetCtx.fill();
+        } else {
+          targetCtx.beginPath();
+          targetCtx.moveTo(0, -8);
+          targetCtx.lineTo(7.5, 5.6);
+          targetCtx.lineTo(-7.5, 5.6);
+          targetCtx.closePath();
+          targetCtx.globalAlpha = 1;
+          targetCtx.fillStyle = fillStyle;
+          targetCtx.fill();
+          targetCtx.strokeStyle = strokeStyle;
+          targetCtx.lineWidth = sw;
+          targetCtx.stroke();
+          targetCtx.beginPath();
+          targetCtx.arc(0, 1.6, 1.5, 0, Math.PI * 2);
+          targetCtx.fillStyle = '#0f172a';
+          targetCtx.fill();
+        }
+        targetCtx.restore();
+        targetCtx.globalAlpha = 1;
+        return;
+      }
+    }
+  }
+
+  function drawFrame(now = performance.now()) {
+    rafId = 0;
+    if (!ctx) return;
+    if (!themeCache) rebuildThemeCache();
+    if (!viewportFit.ready) {
+      const fit = computeViewportFit();
+      if (fit.ready) {
+        viewportFit = fit;
+        const targetW = Math.max(1, Math.round(fit.w * fit.dpr));
+        const targetH = Math.max(1, Math.round(fit.h * fit.dpr));
+        if (canvas.width !== targetW || canvas.height !== targetH) {
+          canvas.width = targetW;
+          canvas.height = targetH;
+          sceneCacheValid = false;
+        }
+      }
+    }
+
+    const { w, h, dpr, fitScale, offX, offY } = viewportFit;
+    const tr = currentTransform;
+    const k = tr.k;
+    const s = k * fitScale * dpr;
+    const ox = (tr.x + k * offX) * dpr;
+    const oy = (tr.y + k * offY) * dpr;
+
+    const pad = 28 / Math.max(1, k);
+    const visMinX = ((0 - tr.x) / k - offX) / fitScale - pad;
+    const visMaxX = ((w - tr.x) / k - offX) / fitScale + pad;
+    const visMinY = ((0 - tr.y) / k - offY) / fitScale - pad;
+    const visMaxY = ((h - tr.y) / k - offY) / fitScale + pad;
+
+    const allowDash = !perfFlags.noDashed && !isInteracting;
+    const useGestureLod =
+      isInteracting &&
+      k < 8.0 &&
+      !perfFlags.forceAtlasRes &&
+      !currentPack.regionalBasemap &&
+      Boolean(land110Path);
+    const use50m =
+      !useGestureLod &&
+      (activeAtlasRes === '50m' || activeAtlasRes === '10m') &&
+      Boolean(land50Path);
+    const isDarkTheme = state.theme === 'dark';
+
+    const vctx = buildVisualCtx();
+    const { rules, isQuiz, reverseActive } = vctx;
+    const dimUnmatched = state.focusMode && isSubsetFilterActive(state);
+    const hintTargetId =
+      isQuiz && !reverseActive && rules.allowHint && state.hintActive && state.currentTarget
+        ? state.currentTarget.id
+        : null;
+    const reverseTargetId =
+      isQuiz && reverseActive && state.currentTarget ? state.currentTarget.id : null;
+
+    const revWave = !isInteracting ? getAnimWave(reverseAnim, now) : null;
+    const hintWave = !isInteracting ? getAnimWave(hintAnim, now) : null;
+    const wrongWave = !isInteracting ? getAnimWave(wrongFlashAnim, now) : null;
+    const hasRunningAnim = revWave !== null || hintWave !== null || wrongWave !== null;
+
+    if (!hasRunningAnim && !isInteracting) {
+      if (reverseAnim && now - reverseAnim.startMs >= reverseAnim.durationMs * reverseAnim.iterations) {
+        reverseAnim = null;
+      }
+      if (hintAnim && now - hintAnim.startMs >= hintAnim.durationMs * hintAnim.iterations) {
+        hintAnim = null;
+      }
+      if (wrongFlashAnim && now - wrongFlashAnim.startMs >= wrongFlashAnim.durationMs * wrongFlashAnim.iterations) {
+        wrongFlashAnim = null;
+      }
+    }
+
+    const params = {
+      canvasW: canvas.width,
+      canvasH: canvas.height,
+      s,
+      ox,
+      oy,
+      k,
+      visMinX,
+      visMinY,
+      visMaxX,
+      visMaxY,
+      allowDash,
+      useGestureLod,
+      use50m,
+      isDarkTheme,
+      vctx,
+      dimUnmatched,
+      hintTargetId,
+      reverseTargetId,
+      revWave,
+      hintWave,
+      wrongWave,
+      includeHover: !isInteracting,
+    };
+
+    const currentCameraKey = `${canvas.width}x${canvas.height}|${tr.k.toFixed(4)},${tr.x.toFixed(2)},${tr.y.toFixed(2)}`;
+    const cameraStationary = lastCameraKey === currentCameraKey;
+    lastCameraKey = currentCameraKey;
+
+    if (!cameraStationary) {
+      sceneCacheValid = false;
+    }
+
+    if (!isInteracting && !hasRunningAnim && cameraStationary && typeof document !== 'undefined') {
+      const nextKey = `${currentCameraKey}|${activeAtlasRes}|${use50m ? 1 : 0}|${bordersVisible ? 1 : 0}|${subBordersVisible ? 1 : 0}|${state.theme}|${state.colorblindMode ? 1 : 0}|${state.baseOpacity}|${state.mode}|${state.questionType}|${state.selectedLevel}|${state.selectedCat}|${state.selectedSubcat}|${state.selectedContinent}|${state.focusMode ? 1 : 0}|${state.activeDeck?.id || ''}|${state.selectedStudyId || ''}|${rules.uniformColor ? 1 : 0}|${hintTargetId || ''}|${reverseTargetId || ''}|${state.foundIds.size}|${state.examMissedIds?.size || 0}|${state.roundSkippedIds?.size || 0}|${sceneVersion}`;
+
+      if (!sceneCacheCanvas) {
+        sceneCacheCanvas = document.createElement('canvas');
+        sceneCacheCtx = sceneCacheCanvas.getContext('2d', { alpha: false });
+      }
+      if (
+        sceneCacheCtx &&
+        (sceneCacheCanvas.width !== canvas.width || sceneCacheCanvas.height !== canvas.height)
+      ) {
+        sceneCacheCanvas.width = canvas.width;
+        sceneCacheCanvas.height = canvas.height;
+        sceneCacheValid = false;
+      }
+
+      if (sceneCacheCtx) {
+        if (!sceneCacheValid || sceneCacheKey !== nextKey) {
+          renderSceneTo(sceneCacheCtx, { ...params, includeHover: false });
+          sceneCacheKey = nextKey;
+          sceneCacheValid = true;
+        }
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.globalAlpha = 1;
+        ctx.setLineDash([]);
+        ctx.drawImage(sceneCacheCanvas, 0, 0);
+        if (state.hoveredId !== null) {
+          drawHoveredOverlay(ctx, params);
+        }
+        ctx.globalAlpha = 1;
+        ctx.setLineDash([]);
+        return;
+      }
+    }
+
+    renderSceneTo(ctx, params);
 
     if (hasRunningAnim && !isInteracting) {
       requestRender();
@@ -1377,8 +1911,7 @@ export function createMapView({
         for (let i = polys.length - 1; i >= 0; i--) {
           const item = polys[i];
           if (dimUnmatched && !matchesFilter(state, item.feature)) continue;
-          const [minX, minY, maxX, maxY] = item.bbox;
-          if (mx < minX || mx > maxX || my < minY || my > maxY) continue;
+          if (!pointInItemBbox(item, mx, my)) continue;
           if (ctx.isPointInPath(item.path, mx, my)) {
             return item.feature;
           }
@@ -1811,10 +2344,20 @@ export function createMapView({
               Number.isFinite(bounds[0][0]) &&
               Number.isFinite(bounds[1][0])
             ) {
+              let lodPath = null;
+              if (!currentPack.regionalBasemap && !f.atlasSubRegionId && atlas110Maps) {
+                const geo110 = resolveAtlasCountryGeoJson(f, atlas110Maps);
+                if (geo110) {
+                  const d110 = geoPath(geo110) || '';
+                  if (d110) lodPath = new Path2D(d110);
+                }
+              }
               return {
                 feature: f,
                 path: new Path2D(d),
+                lodPath,
                 bbox: [bounds[0][0] - 2, bounds[0][1] - 2, bounds[1][0] + 2, bounds[1][1] + 2],
+                subBboxes: computeSubBboxes(geo, bounds),
                 microstateCenter,
               };
             }
@@ -1886,10 +2429,12 @@ export function createMapView({
     });
 
     featureLayers = built;
+    invalidateSceneCache();
     updateFeatureVisuals();
   }
 
   function updateFeatureVisuals() {
+    invalidateSceneCache();
     const vctx = buildVisualCtx();
     const { rules, isQuiz, reverseActive } = vctx;
 
@@ -1954,6 +2499,7 @@ export function createMapView({
     const next = Boolean(visible);
     if (bordersVisible !== next) {
       bordersVisible = next;
+      invalidateSceneCache();
       requestRender();
     }
   }
@@ -1962,6 +2508,7 @@ export function createMapView({
     const next = Boolean(visible);
     if (subBordersVisible !== next) {
       subBordersVisible = next;
+      invalidateSceneCache();
       requestRender();
     }
   }
@@ -2072,6 +2619,7 @@ export function createMapView({
       upgradeToHighResAtlas,
       setPerfFlags(next = {}) {
         Object.assign(perfFlags, next);
+        invalidateSceneCache();
         requestRender();
       },
       setInteracting(flag) {

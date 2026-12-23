@@ -24,6 +24,12 @@ const LIGHT_STD_CATS = {
   dunantul: { color: '#2563eb', stroke: '#1d4ed8' },
   'eszak-mo': { color: '#b86535', stroke: '#7c3e18' },
   alfold: { color: '#7e5ea6', stroke: '#573b7d' },
+  europa: { color: '#d4ab35', stroke: '#8c6910' },
+  azsia: { color: '#b86535', stroke: '#7c3e18' },
+  afrika: { color: '#7e5ea6', stroke: '#573b7d' },
+  'eszak-amerika': { color: '#2563eb', stroke: '#1d4ed8' },
+  'del-amerika': { color: '#c23252', stroke: '#881337' },
+  oceania: { color: '#0284c7', stroke: '#075985' },
 };
 
 const LIGHT_STD_SUBCATS = {
@@ -55,6 +61,12 @@ const LIGHT_CB_CATS = {
   dunantul: { color: '#005b96', stroke: '#00385e' },
   'eszak-mo': { color: '#d98a00', stroke: '#804e00' },
   alfold: { color: '#b55d90', stroke: '#7a2e5c' },
+  europa: { color: '#a6961e', stroke: '#6b6008' },
+  azsia: { color: '#d98a00', stroke: '#804e00' },
+  afrika: { color: '#b55d90', stroke: '#7a2e5c' },
+  'eszak-amerika': { color: '#005b96', stroke: '#00385e' },
+  'del-amerika': { color: '#d55e00', stroke: '#8f3d00' },
+  oceania: { color: '#0072b2', stroke: '#004b75' },
 };
 
 const LIGHT_CB_SUBCATS = {
@@ -86,6 +98,12 @@ const DARK_STD_CATS = {
   dunantul: { color: '#60a5fa', stroke: '#93c5fd' },
   'eszak-mo': { color: '#fb923c', stroke: '#fdba74' },
   alfold: { color: '#c084fc', stroke: '#d8b4fe' },
+  europa: { color: '#facc15', stroke: '#fde047' },
+  azsia: { color: '#fb923c', stroke: '#fdba74' },
+  afrika: { color: '#c084fc', stroke: '#d8b4fe' },
+  'eszak-amerika': { color: '#60a5fa', stroke: '#93c5fd' },
+  'del-amerika': { color: '#fb7185', stroke: '#fda4af' },
+  oceania: { color: '#38bdf8', stroke: '#7dd3fc' },
 };
 
 const DARK_STD_SUBCATS = {
@@ -117,6 +135,12 @@ const DARK_CB_CATS = {
   dunantul: { color: '#38bdf8', stroke: '#7dd3fc' },
   'eszak-mo': { color: '#ffb733', stroke: '#ffd680' },
   alfold: { color: '#f0a3cf', stroke: '#f5c2e0' },
+  europa: { color: '#d9d45b', stroke: '#ece88a' },
+  azsia: { color: '#ffb733', stroke: '#ffd680' },
+  afrika: { color: '#f0a3cf', stroke: '#f5c2e0' },
+  'eszak-amerika': { color: '#38bdf8', stroke: '#7dd3fc' },
+  'del-amerika': { color: '#ff7a33', stroke: '#ffb085' },
+  oceania: { color: '#56b4e9', stroke: '#93d5fa' },
 };
 
 const DARK_CB_SUBCATS = {

@@ -88,6 +88,34 @@ describe('hashRouter allow-listing & Option B entry', () => {
       invalid: false,
     });
 
+    expect(parseHashRoute('#/geography/world-countries', deps)).toEqual({
+      view: 'workspace',
+      subjectId: 'geography',
+      packId: 'world-countries',
+      invalid: false,
+    });
+
+    expect(parseHashRoute('#/geography/world-capitals', deps)).toEqual({
+      view: 'workspace',
+      subjectId: 'geography',
+      packId: 'world-capitals',
+      invalid: false,
+    });
+
+    expect(parseHashRoute('#/geography/world-countries?perf=1', deps)).toEqual({
+      view: 'workspace',
+      subjectId: 'geography',
+      packId: 'world-countries',
+      invalid: false,
+    });
+
+    expect(parseHashRoute('#/geography/world-countries?perf', deps)).toEqual({
+      view: 'workspace',
+      subjectId: 'geography',
+      packId: 'world-countries',
+      invalid: false,
+    });
+
     expect(parseHashRoute('#/track/hu-erettsegi-geo', deps)).toEqual({
       view: 'track',
       trackId: 'hu-erettsegi-geo',
@@ -113,6 +141,7 @@ describe('hashRouter allow-listing & Option B entry', () => {
       '#/track/nonexistent-track',
       '#raw-no-slash',
       '#/Geography/world-landforms-101',
+      '#/geography/world-countries?foo=<script>',
     ];
 
     for (const hash of maliciousInputs) {
@@ -178,6 +207,11 @@ describe('registries & contextual pack grouping', () => {
       'hungary-counties',
       'hungary-county-seats',
     ]);
+
+    const worldPoliticalGroup = packRegistry.getPacksInGroup(
+      packRegistry.getPackById('world-countries')
+    );
+    expect(worldPoliticalGroup.map((p) => p.id)).toEqual(['world-countries', 'world-capitals']);
   });
 
   it('keeps subjects, exam tracks, and release.config.js in sync', () => {

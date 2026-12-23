@@ -1024,6 +1024,25 @@ function resetSavedProgress() {
   sidebar.closeMobileSidebar();
 }
 
+function isPerfLabRequested() {
+  const searchParams = new URLSearchParams(window.location.search);
+  if (searchParams.has('perf') && searchParams.get('perf') !== '0') return true;
+  const hash = window.location.hash || '';
+  const qIdx = hash.indexOf('?');
+  if (qIdx !== -1) {
+    const hashParams = new URLSearchParams(hash.slice(qIdx + 1));
+    if (hashParams.has('perf') && hashParams.get('perf') !== '0') return true;
+  }
+  return false;
+}
+
+function maybeMountPerfLab() {
+  if (!__FEATURE_PERF_LAB__ || !mapInitialized || !isPerfLabRequested()) return;
+  import('./utils/perfLab.js').then(({ mountPerfLab }) => {
+    mountPerfLab({ dom, state, mapView });
+  });
+}
+
 async function ensureMapInitialized() {
   if (mapInitialized) return true;
   if (mapInitPromise) return mapInitPromise;
@@ -1031,11 +1050,7 @@ async function ensureMapInitialized() {
     const ok = await mapView.init();
     if (ok) {
       mapInitialized = true;
-      if (__FEATURE_PERF_LAB__ && new URLSearchParams(window.location.search).has('perf')) {
-        import('./utils/perfLab.js').then(({ mountPerfLab }) => {
-          mountPerfLab({ dom, state, mapView });
-        });
-      }
+      maybeMountPerfLab();
     } else {
       mapInitPromise = null;
     }
@@ -1375,6 +1390,7 @@ async function confirmAndStartExam(draft) {
 }
 
 function handleHashChange() {
+  maybeMountPerfLab();
   if (__FEATURE_SUITE_HUB__) {
     const route = parseHashRoute(window.location.hash, {
       subjectRegistry,

@@ -6,6 +6,8 @@ import { EUROPE_COUNTRIES_PACK } from '../src/data/packs/europe-countries.js';
 import { HUNGARY_COUNTIES_PACK } from '../src/data/packs/hungary-counties.js';
 import { HUNGARY_COUNTY_SEATS_PACK } from '../src/data/packs/hungary-county-seats.js';
 import { HUNGARY_PHYSICAL_PACK } from '../src/data/packs/hungary-physical.js';
+import { WORLD_CAPITALS_PACK } from '../src/data/packs/world-capitals.js';
+import { WORLD_COUNTRIES_PACK } from '../src/data/packs/world-countries.js';
 import { WORLD_ERETTSEGI_COMBINED_PACK } from '../src/data/packs/world-erettsegi-combined.js';
 import { WORLD_HYDROGRAPHY_PACK } from '../src/data/packs/world-hydrography-20.js';
 import { WORLD_LANDFORMS_PACK } from '../src/data/packs/world-landforms-101.js';
@@ -23,6 +25,8 @@ const ALL_PACKS = [
   HUNGARY_PHYSICAL_PACK,
   HUNGARY_COUNTIES_PACK,
   HUNGARY_COUNTY_SEATS_PACK,
+  WORLD_COUNTRIES_PACK,
+  WORLD_CAPITALS_PACK,
 ];
 const VALID_STAGES = new Set(['prod', 'dev', 'off']);
 
@@ -50,6 +54,19 @@ describe('pack data integrity', () => {
     expect(HUNGARY_PHYSICAL_PACK.features).toHaveLength(66);
     expect(HUNGARY_COUNTIES_PACK.features).toHaveLength(20);
     expect(HUNGARY_COUNTY_SEATS_PACK.features).toHaveLength(19);
+    expect(WORLD_COUNTRIES_PACK.features).toHaveLength(197);
+    expect(WORLD_CAPITALS_PACK.features).toHaveLength(197);
+    for (const lvl of ['altalanos', 'kozep', 'emelt']) {
+      const cCount = WORLD_COUNTRIES_PACK.features.filter((f) =>
+        featureMatchesLevel(f, lvl)
+      ).length;
+      const capCount = WORLD_CAPITALS_PACK.features.filter((f) =>
+        featureMatchesLevel(f, lvl)
+      ).length;
+      expect(cCount, `Mismatched world-countries vs world-capitals count for ${lvl}`).toBe(
+        capCount
+      );
+    }
     expect(
       EUROPE_COUNTRIES_PACK.features.filter((f) => featureMatchesLevel(f, 'altalanos'))
     ).toHaveLength(28);

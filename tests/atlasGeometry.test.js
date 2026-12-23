@@ -8,11 +8,13 @@ import { EUROPE_COUNTRIES_PACK } from '../src/data/packs/europe-countries.js';
 import { HUNGARY_COUNTIES_PACK } from '../src/data/packs/hungary-counties.js';
 import { HUNGARY_COUNTY_SEATS_PACK } from '../src/data/packs/hungary-county-seats.js';
 import { HUNGARY_PHYSICAL_PACK } from '../src/data/packs/hungary-physical.js';
+import { WORLD_COUNTRIES_PACK } from '../src/data/packs/world-countries.js';
 import { hasRegionalBasemap } from '../src/map/basemapLoader.js';
 import {
   clipGeoJsonByLonLatBox,
   extractAtlasCountryMaps,
   extractSubRegionMaps,
+  hasAtlasReference,
   resolveAtlasCountryGeoJson,
   resolveAtlasSubRegionGeoJson,
 } from '../src/utils/atlasGeometry.js';
@@ -103,6 +105,55 @@ describe('atlasGeometry helpers & Europe 50m resolution', () => {
       expect(Number.isFinite(bounds[1][0]), `Non-finite maxX for ${f.id}`).toBe(true);
       expect(Number.isFinite(bounds[1][1]), `Non-finite maxY for ${f.id}`).toBe(true);
     }
+  });
+
+  it('resolves ISO 036 to Australia (not Ashmore and Cartier Is.), merges Somaliland, and resolves all 197 world-countries cleanly', () => {
+    const aus = atlas50.byId.get('036');
+    expect(aus?.properties?.name).toBe('Australia');
+    expect(geoPath.area(aus)).toBeGreaterThan(100);
+
+    const somalia = WORLD_COUNTRIES_PACK.features.find((f) => f.id === 'w-c-szomalia');
+    const somaliaGeo = resolveAtlasCountryGeoJson(somalia, atlas50);
+    expect(somaliaGeo).not.toBeNull();
+    expect(geoPath.area(somaliaGeo)).toBeGreaterThan(geoPath.area(atlas50.byId.get('706')));
+
+    const morocco = WORLD_COUNTRIES_PACK.features.find((f) => f.id === 'w-c-marokko');
+    const moroccoGeo = resolveAtlasCountryGeoJson(morocco, atlas50);
+    expect(geoPath.area(moroccoGeo)).toBeGreaterThan(geoPath.area(atlas50.byId.get('504')));
+
+    const denmark = WORLD_COUNTRIES_PACK.features.find((f) => f.id === 'w-c-dania');
+    const denmarkGeo = resolveAtlasCountryGeoJson(denmark, atlas50);
+    expect(geoPath.area(denmarkGeo)).toBeGreaterThan(geoPath.area(atlas50.byId.get('208')));
+
+    const usa = WORLD_COUNTRIES_PACK.features.find((f) => f.id === 'w-c-usa');
+    expect(usa?.atlasIds).toContain('630');
+
+    const worldFrance = WORLD_COUNTRIES_PACK.features.find((f) => f.id === 'w-c-franciaorszag');
+    const euFrance = EUROPE_COUNTRIES_PACK.features.find((f) => f.id === 'eu-c-franciaorszag');
+    expect(worldFrance?.atlasClipBox).toBeUndefined();
+    expect(geoPath.area(resolveAtlasCountryGeoJson(worldFrance, atlas50))).toBeGreaterThan(
+      geoPath.area(resolveAtlasCountryGeoJson(euFrance, atlas50))
+    );
+
+    const tuvalu = WORLD_COUNTRIES_PACK.features.find((f) => f.id === 'w-c-tuvalu');
+    expect(tuvalu?.microstate).toBe(true);
+    expect(hasAtlasReference(tuvalu)).toBe(false);
+
+    let atlasBacked = 0;
+    for (const f of WORLD_COUNTRIES_PACK.features) {
+      if (!hasAtlasReference(f)) continue;
+      atlasBacked += 1;
+      const geo = resolveAtlasCountryGeoJson(f, atlas50);
+      expect(geo, `Failed to resolve 50m geometry for ${f.id}`).not.toBeNull();
+      const pathStr = geoPath(geo);
+      expect(pathStr && pathStr.length > 0, `Empty SVG path for ${f.id}`).toBe(true);
+      const bounds = geoPath.bounds(geo);
+      expect(Number.isFinite(bounds[0][0]), `Non-finite minX for ${f.id}`).toBe(true);
+      expect(Number.isFinite(bounds[0][1]), `Non-finite minY for ${f.id}`).toBe(true);
+      expect(Number.isFinite(bounds[1][0]), `Non-finite maxX for ${f.id}`).toBe(true);
+      expect(Number.isFinite(bounds[1][1]), `Non-finite maxY for ${f.id}`).toBe(true);
+    }
+    expect(atlasBacked).toBe(196);
   });
 });
 

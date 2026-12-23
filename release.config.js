@@ -35,6 +35,8 @@ export const RELEASE_CONFIG = {
     'hungary-physical': 'prod',
     'hungary-counties': 'prod',
     'hungary-county-seats': 'prod',
+    'world-countries': 'prod',
+    'world-capitals': 'prod',
   },
 };
 

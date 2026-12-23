@@ -24,7 +24,8 @@ export function parseHashRoute(rawHash, { subjectRegistry, packRegistry, examTra
   const home = getHomeRoute(subjectRegistry);
   const subjects = subjectRegistry?.getEnabledSubjects?.() || [];
   const raw = typeof rawHash === 'string' ? rawHash.trim() : '';
-  const body = raw.startsWith('#') ? raw.slice(1) : raw;
+  const bodyRaw = raw.startsWith('#') ? raw.slice(1) : raw;
+  const body = bodyRaw.replace(/\?perf(?:=[01])?$/, '');
 
   if (!body || body === '/') {
     return { ...home, invalid: false };
