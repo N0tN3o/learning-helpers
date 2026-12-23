@@ -201,9 +201,10 @@ describe('deckService & storage', () => {
     expect(reloaded.examTimerMode).toBe('fixed');
     expect(reloaded.examFixedTimeSec).toBe(1200);
 
-    const untimed = createState(TEST_PACK, { examTimerMode: 'off' });
+    const untimed = createState(TEST_PACK, { examTimerMode: 'off', analyticsEnabled: false });
     saveSettings(untimed);
     expect(loadSettings(TEST_PACK).examTimerMode).toBe('off');
+    expect(loadSettings(TEST_PACK).analyticsEnabled).toBe(false);
 
     state.lifetime.completedRounds = 2;
     saveProgress(TEST_PACK.id, state);

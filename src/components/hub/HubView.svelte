@@ -30,6 +30,7 @@
     onSelectLevel,
     onToggleTheme,
     onToggleColorblind,
+    onToggleAnalytics,
     onResetPackProgress,
     onResetSubjectProgress,
     onClearProgress,
@@ -190,6 +191,7 @@
       {onSelectLevel}
       {onToggleTheme}
       {onToggleColorblind}
+      {onToggleAnalytics}
       {onOpenPack}
       {onResetPackProgress}
       {onResetSubjectProgress}

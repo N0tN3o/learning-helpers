@@ -40,6 +40,7 @@ export const DEFAULT_SETTINGS = {
   soundEnabled: true,
   theme: 'light',
   colorblindMode: false,
+  analyticsEnabled: true,
   baseOpacity: 0.45,
 };
 

@@ -12,6 +12,7 @@ import * as examTracks from './data/examTracks.js';
 import { isValidEducationLevel } from './data/educationLevels.js';
 import { buildRouteHash, parseHashRoute } from './router/hashRouter.js';
 import { t } from './i18n/index.js';
+import { analytics } from './utils/analytics.js';
 import {
   buildDeckShareUrl,
   extractDeckTokenFromHash,
@@ -91,6 +92,7 @@ let mapView = null;
 let mapInitialized = false;
 let mapInitPromise = null;
 let currentView = 'workspace';
+let currentHubRouteView = 'landing';
 let hubController = null;
 let pendingHubLaunch = null;
 
@@ -114,6 +116,9 @@ function confirmLeaveRunningExam() {
 }
 
 async function copyShareUrl(deck, targetPack = state.pack) {
+  const itemCount = Array.isArray(deck?.featureIds)
+    ? deck.featureIds.length
+    : deck?.featureIds?.size || 0;
   try {
     const url = buildDeckShareUrl(deck, targetPack, window.location.href);
     if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
@@ -122,10 +127,18 @@ async function copyShareUrl(deck, targetPack = state.pack) {
     } else {
       window.prompt(t('toast.linkCopyFallbackTitle'), url);
     }
+    analytics.trackEvent('custom_deck_shared', {
+      pack_id: targetPack.id,
+      item_count: itemCount,
+    });
   } catch (_) {
     try {
       const url = buildDeckShareUrl(deck, targetPack, window.location.href);
       window.prompt(t('toast.linkCopyFallbackTitle'), url);
+      analytics.trackEvent('custom_deck_shared', {
+        pack_id: targetPack.id,
+        item_count: itemCount,
+      });
     } catch (_err) {
       hud.showToast('wrong', t('deck.needOneItem'), '', 2000);
     }
@@ -229,11 +242,19 @@ const workspace = mountWorkspaceView({
       state.colorblindMode = !state.colorblindMode;
       applyAppearance();
       persistSettings();
+      analytics.trackEvent('appearance_changed', {
+        setting: 'colorblind',
+        value: state.colorblindMode,
+      });
     },
     onToggleTheme: () => {
       state.theme = state.theme === 'dark' ? 'light' : 'dark';
       applyAppearance();
       persistSettings();
+      analytics.trackEvent('appearance_changed', {
+        setting: 'theme',
+        value: state.theme,
+      });
     },
     onStartExam: () => quizEngine.startExam(),
     onFocusTarget: () => quizEngine.focusCurrentTarget(),
@@ -278,8 +299,23 @@ const workspace = mountWorkspaceView({
       workspace.syncAll();
     },
     onSwitchPack: (packId) => {
+      const prevPackId = state.pack.id;
       switchPack(packId);
       sidebar.closeMobileSidebar();
+      if (state.pack.id !== prevPackId) {
+        analytics.trackPageview({
+          view: 'workspace',
+          subjectId: state.pack.subject,
+          packId: state.pack.id,
+        });
+        analytics.trackEvent('pack_opened', {
+          pack_id: state.pack.id,
+          subject_id: state.pack.subject,
+          mode: state.mode,
+          level: state.selectedLevel,
+          source: 'switcher',
+        });
+      }
     },
     onActivateDeck: (deck, reason) => activateDeck(deck, reason),
     onRenameActiveDeck: (deck) => renameActiveDeck(deck),
@@ -295,6 +331,10 @@ const workspace = mountWorkspaceView({
       state.selectedLevel = nextLevel;
       handleFilterChange();
       sidebar.closeMobileSidebar();
+      analytics.trackEvent('education_level_changed', {
+        level: nextLevel,
+        surface: 'workspace',
+      });
     },
     onSelectCategory: (nextCat) => {
       if (isExamRunning(state)) return;
@@ -347,6 +387,10 @@ const workspace = mountWorkspaceView({
       state.theme = checked ? 'dark' : 'light';
       applyAppearance();
       persistSettings();
+      analytics.trackEvent('appearance_changed', {
+        setting: 'theme',
+        value: state.theme,
+      });
     },
     onPracticeWeak: () => practiceWeakSpots(),
     onResetStorage: () => resetSavedProgress(),
@@ -471,6 +515,7 @@ quizEngine = createQuizEngine({
   hud,
   sidebar,
   onStateChange: persistProgress,
+  onAnalyticsEvent: (name, props) => analytics.trackEvent(name, props),
 });
 
 function applyAppearance({ redrawMap = true } = {}) {
@@ -594,6 +639,10 @@ function activateDeck(deck, reason = 'loaded') {
 
   const count = state.activeDeck ? state.activeDeck.featureIds.size : state.features.length;
   if (reason === 'saved') {
+    analytics.trackEvent('custom_deck_saved', {
+      pack_id: state.pack.id,
+      item_count: count,
+    });
     hud.showToast(
       'correct',
       t('toast.deckSavedTitle', { name: deck.name }),
@@ -1080,10 +1129,16 @@ function showHubView(route) {
   }
 
   currentView = 'hub';
+  currentHubRouteView = route?.view || 'landing';
   document.body.classList.add('is-hub-view');
   dom.suiteHub.classList.remove('is-hidden');
   hubController.render(route);
   window.scrollTo(0, 0);
+  analytics.trackPageview({
+    view: currentHubRouteView,
+    subjectId: route?.subjectId || null,
+    trackId: route?.trackId || null,
+  });
 }
 
 function bootInitialWorkspaceRound() {
@@ -1191,6 +1246,28 @@ async function enterWorkspace({
   }
 
   const targetPackId = packId || state.pack.id;
+  const targetPack = packRegistry.getPackById(targetPackId);
+  analytics.trackPageview({
+    view: 'workspace',
+    subjectId: targetPack.subject,
+    packId: targetPack.id,
+  });
+  analytics.trackEvent('pack_opened', {
+    pack_id: targetPack.id,
+    subject_id: targetPack.subject,
+    mode: mode || state.mode,
+    level: state.selectedLevel,
+    source: isInitialBoot
+      ? 'boot'
+      : resumeActiveRound
+        ? 'continue'
+        : autoStartExam
+          ? 'exam'
+          : deck
+            ? 'deck'
+            : 'hub',
+  });
+
   if (resumeActiveRound) {
     if (targetPackId !== state.pack.id) {
       switchPack(targetPackId, {
@@ -1659,6 +1736,7 @@ function bindGlobalEvents() {
 }
 
 async function init() {
+  analytics.init({ enabled: state.analyticsEnabled !== false });
   applyAppearance({ redrawMap: false });
   refreshPackUI();
   sidebar.syncResponsiveState();
@@ -1783,16 +1861,34 @@ async function init() {
         persistSettings();
         refreshPackUI();
         if (hubController) hubController.syncAppearance();
+        analytics.trackEvent('education_level_changed', {
+          level,
+          surface: currentHubRouteView === 'profile' ? 'profile' : 'hub',
+        });
       },
       onToggleTheme: () => {
         state.theme = state.theme === 'dark' ? 'light' : 'dark';
         applyAppearance();
         persistSettings();
+        analytics.trackEvent('appearance_changed', {
+          setting: 'theme',
+          value: state.theme,
+        });
       },
       onToggleColorblind: () => {
         state.colorblindMode = !state.colorblindMode;
         applyAppearance();
         persistSettings();
+        analytics.trackEvent('appearance_changed', {
+          setting: 'colorblind',
+          value: state.colorblindMode,
+        });
+      },
+      onToggleAnalytics: () => {
+        state.analyticsEnabled = !(state.analyticsEnabled !== false);
+        analytics.setEnabled(state.analyticsEnabled);
+        persistSettings();
+        if (hubController) hubController.syncAppearance();
       },
       onResetPackProgress: (packId) => {
         if (!packRegistry.hasPack(packId)) return;
@@ -1877,6 +1973,8 @@ async function init() {
         state.selectedContinent = DEFAULT_SETTINGS.selectedContinent;
         state.theme = DEFAULT_SETTINGS.theme;
         state.colorblindMode = DEFAULT_SETTINGS.colorblindMode;
+        state.analyticsEnabled = DEFAULT_SETTINGS.analyticsEnabled;
+        analytics.setEnabled(state.analyticsEnabled);
         state.baseOpacity = DEFAULT_SETTINGS.baseOpacity;
         state.practiceTier = DEFAULT_SETTINGS.practiceTier;
         state.practiceRules = { ...DEFAULT_SETTINGS.practiceRules };
@@ -1923,6 +2021,18 @@ async function init() {
 
   const ok = await ensureMapInitialized();
   if (!ok) return;
+  analytics.trackPageview({
+    view: 'workspace',
+    subjectId: state.pack.subject,
+    packId: state.pack.id,
+  });
+  analytics.trackEvent('pack_opened', {
+    pack_id: state.pack.id,
+    subject_id: state.pack.subject,
+    mode: state.mode,
+    level: state.selectedLevel,
+    source: 'boot',
+  });
   bootInitialWorkspaceRound();
 }
 

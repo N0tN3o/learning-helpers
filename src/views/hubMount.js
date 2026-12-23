@@ -21,6 +21,7 @@ export function mountHubView({
   onSelectLevel,
   onToggleTheme,
   onToggleColorblind,
+  onToggleAnalytics,
   onResetPackProgress,
   onResetSubjectProgress,
   onClearProgress,
@@ -39,6 +40,7 @@ export function mountHubView({
     selectedLevel: state.selectedLevel || 'all',
     theme: state.theme || 'light',
     colorblindMode: Boolean(state.colorblindMode),
+    analyticsEnabled: state.analyticsEnabled !== false,
   });
 
   root.innerHTML = '';
@@ -62,6 +64,7 @@ export function mountHubView({
       onSelectLevel,
       onToggleTheme,
       onToggleColorblind,
+      onToggleAnalytics,
       onResetPackProgress,
       onResetSubjectProgress,
       onClearProgress,
@@ -73,6 +76,7 @@ export function mountHubView({
     hubState.selectedLevel = state.selectedLevel || 'all';
     hubState.theme = state.theme || 'light';
     hubState.colorblindMode = Boolean(state.colorblindMode);
+    hubState.analyticsEnabled = state.analyticsEnabled !== false;
     hubState.bump();
   }
 

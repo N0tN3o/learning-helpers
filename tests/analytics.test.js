@@ -1,0 +1,210 @@
+import { describe, expect, it, vi } from 'vitest';
+import {
+  DEFAULT_POSTHOG_HOST,
+  createAnalyticsClient,
+  sanitizeVirtualUrl,
+} from '../src/utils/analytics.js';
+
+function createFakePosthog() {
+  return {
+    init: vi.fn(),
+    capture: vi.fn(),
+    opt_out_capturing: vi.fn(),
+  };
+}
+
+describe('analytics (cookieless PostHog wrapper)', () => {
+  it('stays completely idle when apiKey is blank or missing', async () => {
+    const loader = vi.fn(async () => createFakePosthog());
+    const scheduleInit = vi.fn((fn) => fn());
+    const client = createAnalyticsClient({
+      apiKey: '   ',
+      releaseChannel: 'prod',
+      loader,
+      scheduleInit,
+    });
+
+    expect(client.isConfigured()).toBe(false);
+    expect(client.isEnabled()).toBe(false);
+
+    client.init({ enabled: true });
+    client.trackPageview({ view: 'subject', subjectId: 'geography' });
+    client.trackEvent('pack_opened', { pack_id: 'world-countries' });
+    await Promise.resolve();
+
+    expect(scheduleInit).not.toHaveBeenCalled();
+    expect(loader).not.toHaveBeenCalled();
+  });
+
+  it('never loads SDK when initialized with enabled=false', async () => {
+    const loader = vi.fn(async () => createFakePosthog());
+    const scheduleInit = vi.fn((fn) => fn());
+    const client = createAnalyticsClient({
+      apiKey: 'phc_test_key',
+      releaseChannel: 'prod',
+      loader,
+      scheduleInit,
+    });
+
+    client.init({ enabled: false });
+    client.trackEvent('pack_opened', { pack_id: 'world-countries' });
+    await Promise.resolve();
+
+    expect(client.isConfigured()).toBe(true);
+    expect(client.isEnabled()).toBe(false);
+    expect(scheduleInit).not.toHaveBeenCalled();
+    expect(loader).not.toHaveBeenCalled();
+  });
+
+  it('buffers events pre-load, initializes in strict EU cookieless mode, and flushes in order', async () => {
+    const fakePh = createFakePosthog();
+    let triggerScheduled = null;
+    const loader = vi.fn(async () => fakePh);
+    const scheduleInit = vi.fn((fn) => {
+      triggerScheduled = fn;
+    });
+
+    const client = createAnalyticsClient({
+      apiKey: ' phc_live_token ',
+      apiHost: '',
+      releaseChannel: 'prod',
+      loader,
+      scheduleInit,
+      getLocation: () => ({
+        origin: 'https://example.github.io',
+        pathname: '/learning-helpers/',
+      }),
+    });
+
+    client.init({ enabled: true });
+    expect(loader).not.toHaveBeenCalled();
+
+    client.trackPageview({ view: 'workspace', subjectId: 'geography', packId: 'world-countries' });
+    client.trackEvent('pack_opened', { pack_id: 'world-countries', unused: undefined });
+
+    triggerScheduled();
+    await vi.waitFor(() => {
+      expect(fakePh.init).toHaveBeenCalledTimes(1);
+    });
+
+    expect(fakePh.init).toHaveBeenCalledWith('phc_live_token', {
+      api_host: DEFAULT_POSTHOG_HOST,
+      cookieless_mode: 'always',
+      person_profiles: 'never',
+      autocapture: false,
+      capture_pageview: false,
+      capture_pageleave: true,
+      disable_session_recording: true,
+      enable_heatmaps: false,
+      capture_performance: { web_vitals: true },
+    });
+
+    expect(fakePh.capture).toHaveBeenCalledTimes(2);
+    expect(fakePh.capture.mock.calls[0]).toEqual([
+      '$pageview',
+      {
+        release_channel: 'prod',
+        $current_url: 'https://example.github.io/learning-helpers/#/geography/world-countries',
+        view: 'workspace',
+        subject_id: 'geography',
+        pack_id: 'world-countries',
+        track_id: null,
+      },
+    ]);
+    expect(fakePh.capture.mock.calls[1]).toEqual([
+      'pack_opened',
+      {
+        release_channel: 'prod',
+        pack_id: 'world-countries',
+      },
+    ]);
+  });
+
+  it('stops capturing immediately on setEnabled(false) without calling PostHog storage opt-out, and resumes cleanly', async () => {
+    const fakePh = createFakePosthog();
+    const loader = vi.fn(async () => fakePh);
+    const client = createAnalyticsClient({
+      apiKey: 'phc_live_token',
+      releaseChannel: 'dev',
+      loader,
+      scheduleInit: (fn) => fn(),
+    });
+
+    client.init({ enabled: true });
+    await vi.waitFor(() => expect(fakePh.init).toHaveBeenCalledTimes(1));
+
+    client.setEnabled(false);
+    expect(fakePh.opt_out_capturing).not.toHaveBeenCalled();
+    client.trackEvent('exam_started', { pack_id: 'hungary-counties' });
+    expect(fakePh.capture).not.toHaveBeenCalled();
+
+    client.setEnabled(true);
+    client.trackEvent('exam_started', { pack_id: 'hungary-counties' });
+    expect(fakePh.capture).toHaveBeenCalledTimes(1);
+  });
+
+  it('deduplicates consecutive identical pageviews and strips raw hashes or share tokens', async () => {
+    const fakePh = createFakePosthog();
+    const client = createAnalyticsClient({
+      apiKey: 'phc_live_token',
+      loader: async () => fakePh,
+      scheduleInit: (fn) => fn(),
+      getLocation: () => ({
+        origin: 'https://example.com',
+        pathname: '/app/',
+        hash: '#deck=secret-user-payload',
+        search: '?foo=bar',
+      }),
+    });
+
+    client.init({ enabled: true });
+    await vi.waitFor(() => expect(fakePh.init).toHaveBeenCalledTimes(1));
+
+    client.trackPageview({ view: 'profile' });
+    client.trackPageview({ view: 'profile' });
+    client.trackPageview({ view: 'subject', subjectId: 'geography' });
+
+    expect(fakePh.capture).toHaveBeenCalledTimes(2);
+    expect(fakePh.capture.mock.calls[0][1].$current_url).toBe('https://example.com/app/#/profile');
+    expect(fakePh.capture.mock.calls[1][1].$current_url).toBe(
+      'https://example.com/app/#/geography'
+    );
+    expect(
+      sanitizeVirtualUrl(
+        { view: 'workspace', subjectId: 'geography', packId: 'europe-capitals' },
+        { origin: 'https://example.com', pathname: '/', hash: '#deck=abc', search: '?x=1' }
+      )
+    ).toBe('https://example.com/#/geography/europe-capitals');
+  });
+
+  it('swallows loader and capture errors silently', async () => {
+    const failingLoader = vi.fn(async () => {
+      throw new Error('Blocked by adblocker');
+    });
+    const client = createAnalyticsClient({
+      apiKey: 'phc_live_token',
+      loader: failingLoader,
+      scheduleInit: (fn) => fn(),
+    });
+
+    expect(() => {
+      client.init({ enabled: true });
+      client.trackEvent('pack_opened', { pack_id: 'world-countries' });
+    }).not.toThrow();
+
+    await vi.waitFor(() => expect(failingLoader).toHaveBeenCalledTimes(1));
+
+    const throwingPh = createFakePosthog();
+    throwingPh.capture.mockImplementation(() => {
+      throw new Error('Network offline');
+    });
+    const client2 = createAnalyticsClient({
+      apiKey: 'phc_live_token',
+      loader: async () => throwingPh,
+      scheduleInit: (fn) => fn(),
+    });
+    client2.init({ enabled: true });
+    await vi.waitFor(() => expect(throwingPh.init).toHaveBeenCalledTimes(1));
+    expect(() => client2.trackEvent('exam_completed', { grade: 5 })).not.toThrow();
+  });
+});

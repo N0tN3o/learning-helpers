@@ -444,4 +444,73 @@ describe('quizEngine', () => {
     expect(state.lifetime.completedRounds).toBe(1);
     expect(state.lifetime.bestAccuracy).toBe(50);
   });
+
+  it('emits structured analytics events on practice completion, exam start, and exam completion', () => {
+    const events = [];
+    const practiceState = createState(FIXTURE_PACK, {
+      mode: 'practice',
+      questionType: 'find',
+      practiceRules: PRACTICE_PRESETS.easy,
+      soundEnabled: false,
+    });
+    const practiceEngine = createQuizEngine({
+      state: practiceState,
+      ...createMocks(),
+      onAnalyticsEvent: (name, props) => events.push({ name, props }),
+    });
+
+    practiceEngine.startNewRound([practiceState.features[0]]);
+    practiceEngine.handleFeatureClick(practiceState.currentTarget);
+    vi.advanceTimersByTime(600);
+
+    expect(events).toHaveLength(1);
+    expect(events[0].name).toBe('practice_round_completed');
+    expect(events[0].props).toMatchObject({
+      pack_id: FIXTURE_PACK.id,
+      question_type: 'find',
+      item_count: 1,
+      accuracy: 100,
+      is_subset_drill: false,
+    });
+
+    const examState = createState(FIXTURE_PACK, {
+      mode: 'exam',
+      questionType: 'find',
+      examTier: 'medium',
+      examQuestionCount: 2,
+      examTimerMode: 'off',
+      soundEnabled: false,
+    });
+    const examEngine = createQuizEngine({
+      state: examState,
+      ...createMocks(),
+      onAnalyticsEvent: (name, props) => events.push({ name, props }),
+    });
+
+    expect(examEngine.startExam({ presetLabel: 'Teszt sablon' })).toBe(true);
+    expect(events[1].name).toBe('exam_started');
+    expect(events[1].props).toMatchObject({
+      pack_id: FIXTURE_PACK.id,
+      exam_tier: 'medium',
+      timer_mode: 'off',
+      item_count: 2,
+      preset_label: 'Teszt sablon',
+    });
+
+    examEngine.handleFeatureClick(examState.currentTarget);
+    vi.advanceTimersByTime(700);
+    examEngine.handleFeatureClick(examState.currentTarget);
+    vi.advanceTimersByTime(700);
+
+    expect(events[2].name).toBe('exam_completed');
+    expect(events[2].props).toMatchObject({
+      pack_id: FIXTURE_PACK.id,
+      item_count: 2,
+      correct_count: 2,
+      accuracy: 100,
+      grade: 5,
+      timed_out: false,
+      preset_label: 'Teszt sablon',
+    });
+  });
 });

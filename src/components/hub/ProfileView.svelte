@@ -10,6 +10,7 @@
     onSelectLevel,
     onToggleTheme,
     onToggleColorblind,
+    onToggleAnalytics,
     onOpenPack,
     onResetPackProgress,
     onResetSubjectProgress,
@@ -185,6 +186,19 @@
         />
       </label>
     </div>
+
+    <label class="privacy-row">
+      <div class="privacy-copy">
+        <span class="appearance-label">{t('profile.analyticsLabel')}</span>
+        <span class="privacy-desc">{t('profile.analyticsDesc')}</span>
+      </div>
+      <input
+        type="checkbox"
+        class="toggle-checkbox"
+        checked={hubState.analyticsEnabled}
+        onchange={() => onToggleAnalytics?.()}
+      />
+    </label>
   </section>
 
   <!-- 2. Progress per subject / discipline -->
@@ -675,6 +689,31 @@
     align-items: center;
     gap: 0.65rem;
     cursor: pointer;
+  }
+
+  .privacy-row {
+    background-color: var(--panel-bg);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-lg);
+    padding: 0.8rem 1rem;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    cursor: pointer;
+  }
+
+  .privacy-copy {
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+    min-width: 0;
+  }
+
+  .privacy-desc {
+    font-size: 0.75rem;
+    color: var(--text-secondary);
+    line-height: 1.4;
   }
 
   /* Subject Progress Card */

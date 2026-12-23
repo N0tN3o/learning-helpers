@@ -40,6 +40,7 @@ export function createQuizEngine({
   hud,
   sidebar,
   onStateChange = () => {},
+  onAnalyticsEvent = () => {},
 }) {
   let advanceTimer = null;
   let examTimerInterval = null;
@@ -265,6 +266,23 @@ export function createQuizEngine({
   }
 
   function finalizePracticeRound() {
+    const total = state.roundPool.length;
+    const denom = state.totalClicks + state.skippedIds.size;
+    const acc = denom > 0 ? Math.round((state.correctClicks / denom) * 100) : 0;
+
+    onAnalyticsEvent('practice_round_completed', {
+      pack_id: state.pack?.id || null,
+      subject_id: state.pack?.subject || 'geography',
+      question_type: state.questionType,
+      practice_tier: state.practiceTier,
+      level: state.selectedLevel,
+      item_count: total,
+      accuracy: acc,
+      max_streak: state.maxStreak,
+      is_subset_drill: Boolean(state.practiceSubsetIds),
+      is_custom_deck: Boolean(state.activeDeck),
+    });
+
     // Remedial subset drills (weak spots, missed, skipped) clear mastery stats
     // without inflating completed round counts or full-round best accuracy.
     if (state.practiceSubsetIds) {
@@ -274,12 +292,8 @@ export function createQuizEngine({
     if (state.maxStreak > state.lifetime.bestStreak) {
       state.lifetime.bestStreak = state.maxStreak;
     }
-    const denom = state.totalClicks + state.skippedIds.size;
-    if (denom > 0) {
-      const acc = Math.round((state.correctClicks / denom) * 100);
-      if (acc > state.lifetime.bestAccuracy) {
-        state.lifetime.bestAccuracy = acc;
-      }
+    if (denom > 0 && acc > state.lifetime.bestAccuracy) {
+      state.lifetime.bestAccuracy = acc;
     }
   }
 
@@ -602,6 +616,23 @@ export function createQuizEngine({
     const pct = total > 0 ? Math.round((state.foundIds.size / total) * 100) : 0;
     const gradeInfo = computeHungarianGrade(pct);
 
+    onAnalyticsEvent('exam_completed', {
+      pack_id: state.pack?.id || null,
+      subject_id: state.pack?.subject || 'geography',
+      question_type: state.questionType,
+      exam_tier: state.examTier,
+      timer_mode: state.examTimerMode,
+      item_count: total,
+      correct_count: state.foundIds.size,
+      accuracy: pct,
+      grade: gradeInfo.grade,
+      timed_out: Boolean(timedOut),
+      elapsed_sec: state.examElapsedSec || 0,
+      level: state.selectedLevel,
+      preset_label: state.examActivePresetLabel,
+      is_custom_deck: Boolean(state.activeDeck),
+    });
+
     state.lifetime.completedExams += 1;
     if (gradeInfo.grade > state.lifetime.bestExamGrade) {
       state.lifetime.bestExamGrade = gradeInfo.grade;
@@ -737,6 +768,17 @@ export function createQuizEngine({
     hud.updateHUD();
     hud.updateTimerDisplay();
     mapView.updateFeatureVisuals();
+    onAnalyticsEvent('exam_started', {
+      pack_id: state.pack?.id || null,
+      subject_id: state.pack?.subject || 'geography',
+      question_type: state.questionType,
+      exam_tier: state.examTier,
+      timer_mode: state.examTimerMode,
+      item_count: sampledPool.length,
+      level: state.selectedLevel,
+      preset_label: state.examActivePresetLabel,
+      is_custom_deck: Boolean(state.activeDeck),
+    });
     return true;
   }
 

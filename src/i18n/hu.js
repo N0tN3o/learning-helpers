@@ -381,6 +381,9 @@ export const hu = {
   'profile.themeLight': 'Világos',
   'profile.themeDark': 'Sötét',
   'profile.colorblindLabel': 'Színvakbarát paletta (Okabe-Ito)',
+  'profile.analyticsLabel': 'Anonim használati statisztika (sütik nélkül)',
+  'profile.analyticsDesc':
+    'Segít látni, mely térképcsomagok a legnépszerűbbek és hol akadnak el a tanulók. Nem használ sütiket és nem gyűjt személyes adatot.',
   'profile.progressHeading': 'Haladás tantárgyanként',
   'profile.statPracticed': 'Gyakorolt elem',
   'profile.statRounds': 'Teljesített kör',

@@ -129,7 +129,13 @@ export function loadSettings(pack) {
     out.examFixedTimeSec = sanitizeExamFixedTimeSec(raw.examFixedTimeSec);
   }
 
-  for (const boolKey of ['focusMode', 'soundEnabled', 'smartOrder', 'colorblindMode']) {
+  for (const boolKey of [
+    'focusMode',
+    'soundEnabled',
+    'smartOrder',
+    'colorblindMode',
+    'analyticsEnabled',
+  ]) {
     if (typeof raw[boolKey] === 'boolean') {
       out[boolKey] = raw[boolKey];
     }
@@ -162,6 +168,7 @@ export function saveSettings(state) {
     soundEnabled: state.soundEnabled,
     theme: state.theme,
     colorblindMode: state.colorblindMode,
+    analyticsEnabled: state.analyticsEnabled !== false,
     baseOpacity: state.baseOpacity,
   };
 
