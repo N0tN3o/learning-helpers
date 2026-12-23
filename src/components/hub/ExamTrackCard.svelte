@@ -27,7 +27,12 @@
         ? packRegistry.getPackById(track.combinedPackId)
         : null;
     const combinedSummary = combinedPack ? summarizePackProgress(combinedPack, lvl) : null;
-    const bestGrade = combinedSummary?.progress?.lifetime?.bestExamGrade || 0;
+
+    let bestGrade = combinedSummary?.progress?.lifetime?.bestExamGrade || 0;
+    for (const item of trackPacks) {
+      const g = item.summary?.progress?.lifetime?.bestExamGrade || 0;
+      if (g > bestGrade) bestGrade = g;
+    }
 
     const totalItems = trackPacks.reduce((s, item) => s + item.summary.total, 0);
     const practicedItems = trackPacks.reduce((s, item) => s + item.summary.practiced, 0);
@@ -39,101 +44,37 @@
       combinedSummary,
       bestGrade,
       totalItems,
+      practicedItems,
       pct,
     };
   });
 </script>
 
 <article class={['track-card', isHighlighted && 'is-highlighted']}>
-  <div class="card-header">
-    <div class="card-top">
-      <h3 class="card-title">{track.title}</h3>
+  <div class="track-hero">
+    <div class="track-hero-copy">
       <div class="card-top-badges">
+        <span class="pill pill--indigo">
+          {track.badge || track.title} • {t(EDUCATION_LEVELS[trackLevel].shortKey)}
+        </span>
         {#if computed.bestGrade > 0}
           <span class="pill pill--good">
             {t('hub.packBestGrade', { grade: computed.bestGrade })}
           </span>
         {/if}
-        <span class="pill pill--indigo">
-          {t(EDUCATION_LEVELS[trackLevel].shortKey)}
-        </span>
       </div>
-    </div>
-
-    {#if track.subtitle}
-      <p class="card-sub">{track.subtitle}</p>
-    {/if}
-
-    {#if track.summary}
-      <p class="card-summary">{track.summary}</p>
-    {/if}
-
-    {#if track.description}
-      <p class="card-desc">{track.description}</p>
-    {/if}
-  </div>
-
-  <div class="track-practice-block">
-    <div class="track-list-label">{t('hub.trackPracticeHeading')}</div>
-    <div class="track-list" role="list">
-      {#if computed.combinedPack && computed.combinedSummary}
-        <button
-          type="button"
-          class="track-row track-row--combined"
-          onclick={() => onOpenPack?.({ packId: computed.combinedPack.id, level: trackLevel })}
-        >
-          <span class="track-row-main">
-            <span class="track-row-title">{t('hub.trackCombinedTitle')}</span>
-            <span class="track-row-meta">
-              {t('hub.trackCombinedSub')} •
-              {t('hub.packProgressLabel', {
-                practiced: computed.combinedSummary.practiced,
-                total: computed.combinedSummary.total,
-              })} ({computed.combinedSummary.pct}%)
-            </span>
-          </span>
-          <span class="track-row-cta">{t('hub.trackRowPracticeCta')} &rarr;</span>
-        </button>
+      <h3 class="card-title">
+        {track.title}
+        {#if track.subtitle}
+          <span class="card-sub-inline">• {track.subtitle}</span>
+        {/if}
+      </h3>
+      {#if track.description}
+        <p class="card-desc">{track.description}</p>
       {/if}
-
-      {#each computed.trackPacks as { pack, summary } (pack.id)}
-        <button
-          type="button"
-          class="track-row"
-          onclick={() => onOpenPack?.({ packId: pack.id, level: trackLevel })}
-        >
-          <span class="track-row-main">
-            <span class="track-row-title">{pack.hubTitle || pack.title}</span>
-            <span class="track-row-meta">
-              {t('hub.packProgressLabel', {
-                practiced: summary.practiced,
-                total: summary.total,
-              })} ({summary.pct}%)
-            </span>
-          </span>
-          <span class="track-row-cta">{t('hub.trackRowPracticeCta')} &rarr;</span>
-        </button>
-      {/each}
-    </div>
-  </div>
-
-  <div class="card-bottom">
-    <div class="progress-wrap">
-      <div class="progress-meta">
-        <span>
-          {t('hub.examTrackMeta', {
-            packs: computed.trackPacks.length,
-            items: computed.totalItems,
-          })}
-        </span>
-        <span>{computed.pct}%</span>
-      </div>
-      <div class="progress-bar">
-        <div class="progress-fill" style:width={`${computed.pct}%`}></div>
-      </div>
     </div>
 
-    <div class="track-footer">
+    <div class="track-hero-cta">
       <button
         type="button"
         class="btn btn--exam track-exam-btn"
@@ -146,18 +87,84 @@
       </button>
     </div>
   </div>
+
+  <div class="progress-wrap">
+    <div class="progress-meta">
+      <span>
+        {t('hub.examTrackMeta', {
+          packs: computed.trackPacks.length,
+          items: computed.totalItems,
+        })} •
+        {t('hub.packProgressLabel', {
+          practiced: computed.practicedItems,
+          total: computed.totalItems,
+        })}
+      </span>
+      <span class="progress-pct">{computed.pct}%</span>
+    </div>
+    <div class="progress-bar">
+      <div class="progress-fill" style:width={`${computed.pct}%`}></div>
+    </div>
+  </div>
+
+  {#if computed.combinedPack && computed.combinedSummary}
+    <button
+      type="button"
+      class="combined-banner"
+      onclick={() => onOpenPack?.({ packId: computed.combinedPack.id, level: trackLevel })}
+    >
+      <div class="combined-main">
+        <span class="combined-kicker">{t('hub.trackCombinedTag')}</span>
+        <span class="combined-title">{t('hub.trackCombinedTitleFull')}</span>
+        <span class="combined-meta">
+          {t('hub.packProgressLabel', {
+            practiced: computed.combinedSummary.practiced,
+            total: computed.combinedSummary.total,
+          })} ({computed.combinedSummary.pct}%)
+        </span>
+      </div>
+      <span class="combined-cta">{t('hub.trackRowPracticeCta')} &rarr;</span>
+    </button>
+  {/if}
+
+  <div class="track-practice-block">
+    <div class="track-list-label">{t('hub.trackSyllabusHeading')}</div>
+    <div class="syllabus-grid" role="list">
+      {#each computed.trackPacks as { pack, summary } (pack.id)}
+        <button
+          type="button"
+          class="syllabus-tile"
+          onclick={() => onOpenPack?.({ packId: pack.id, level: trackLevel })}
+        >
+          <div class="syllabus-top">
+            <span class="syllabus-title">{pack.hubTitle || pack.title}</span>
+            <span class="syllabus-pct">{summary.pct}%</span>
+          </div>
+          <div class="syllabus-bar">
+            <div class="syllabus-bar-fill" style:width={`${summary.pct}%`}></div>
+          </div>
+          <div class="syllabus-foot">
+            <span class="syllabus-meta">
+              {summary.practiced} / {summary.total} elem
+            </span>
+            <span class="syllabus-cta">{t('hub.trackRowPracticeCta')} &rarr;</span>
+          </div>
+        </button>
+      {/each}
+    </div>
+  </div>
 </article>
 
 <style>
   .track-card {
     background-color: var(--panel-bg);
     border: 1px solid var(--border-subtle);
-    border-left: 3px solid var(--accent-indigo);
+    border-left: 4px solid var(--accent-indigo);
     border-radius: var(--radius-lg);
-    padding: 1.1rem 1.25rem;
+    padding: 1.2rem 1.35rem;
     display: flex;
     flex-direction: column;
-    gap: 0.75rem;
+    gap: 1rem;
     box-shadow: var(--shadow-xs);
     transition: border-color 0.15s ease, box-shadow 0.15s ease;
   }
@@ -167,58 +174,54 @@
     box-shadow: 0 0 0 1px var(--accent-indigo), var(--shadow-sm);
   }
 
-  .card-header {
+  .track-hero {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 0.85rem 1.25rem;
+  }
+
+  .track-hero-copy {
+    flex: 1;
+    min-width: 16rem;
     display: flex;
     flex-direction: column;
-    gap: 0.18rem;
+    gap: 0.3rem;
   }
 
-  .card-top {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.75rem;
-  }
-
-  .card-title {
-    font-size: 0.98rem;
-    font-weight: 700;
-    color: var(--text-strong);
-    line-height: 1.25;
+  .track-hero-cta {
+    flex-shrink: 0;
   }
 
   .card-top-badges {
     display: flex;
     flex-wrap: wrap;
-    justify-content: flex-end;
     gap: 0.35rem;
-    flex-shrink: 0;
   }
 
-  .card-sub {
-    font-size: 0.8rem;
+  .card-title {
+    font-size: 1.06rem;
+    font-weight: 700;
+    color: var(--text-strong);
+    line-height: 1.25;
+  }
+
+  .card-sub-inline {
     font-weight: 600;
     color: var(--accent-indigo-text);
-    line-height: 1.3;
-  }
-
-  .card-summary {
-    font-size: 0.71rem;
-    color: var(--text-muted);
-    line-height: 1.35;
   }
 
   .card-desc {
-    font-size: 0.78rem;
-    color: var(--text-body);
-    line-height: 1.42;
-    margin-top: 0.25rem;
+    font-size: 0.8rem;
+    color: var(--text-secondary);
+    line-height: 1.45;
   }
 
   .pill {
     display: inline-flex;
     align-items: center;
-    padding: 0.18rem 0.5rem;
+    padding: 0.16rem 0.52rem;
     border-radius: var(--radius-md);
     font-size: 0.72rem;
     font-weight: 600;
@@ -236,111 +239,16 @@
     color: var(--emerald-800);
   }
 
-  .track-practice-block {
-    display: flex;
-    flex-direction: column;
-    gap: 0.35rem;
-  }
-
-  .track-list-label {
-    font-size: 0.69rem;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-    color: var(--text-muted);
-  }
-
-  .track-list {
-    display: flex;
-    flex-direction: column;
-    border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-md);
-    overflow: hidden;
-    background-color: var(--surface-subtle);
-  }
-
-  .track-row {
-    width: 100%;
-    border: none;
-    border-bottom: 1px solid var(--border-subtle);
-    background-color: transparent;
-    padding: 0.6rem 0.85rem;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.75rem;
-    text-align: left;
-    cursor: pointer;
-    transition: background-color 0.14s ease;
-  }
-
-  .track-row:last-child {
-    border-bottom: none;
-  }
-
-  .track-row:hover {
-    background-color: var(--accent-sky-bg);
-  }
-
-  .track-row--combined {
-    background-color: var(--accent-indigo-bg);
-    border-bottom: 1px solid var(--accent-indigo-border);
-  }
-
-  .track-row--combined:hover {
-    background-color: var(--accent-indigo-light);
-  }
-
-  .track-row-main {
-    min-width: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 0.08rem;
-  }
-
-  .track-row-title {
-    font-size: 0.84rem;
-    font-weight: 700;
-    color: var(--text-strong);
-    line-height: 1.3;
-  }
-
-  .track-row-meta {
-    font-size: 0.73rem;
-    color: var(--text-secondary);
-    line-height: 1.35;
-  }
-
-  .track-row-cta {
-    font-size: 0.74rem;
-    font-weight: 700;
-    color: var(--accent-sky);
-    white-space: nowrap;
-    flex-shrink: 0;
-  }
-
-  .track-row--combined .track-row-cta {
-    color: var(--accent-indigo);
-  }
-
   .track-exam-btn {
     display: inline-flex;
     align-items: center;
-    gap: 0.4rem;
-  }
-
-  .card-bottom {
-    margin-top: auto;
-    display: flex;
-    flex-direction: column;
-    gap: 0.65rem;
-    padding-top: 0.15rem;
+    gap: 0.45rem;
   }
 
   .progress-wrap {
     display: flex;
     flex-direction: column;
-    gap: 0.3rem;
+    gap: 0.32rem;
   }
 
   .progress-meta {
@@ -348,13 +256,18 @@
     align-items: center;
     justify-content: space-between;
     gap: 0.5rem;
-    font-size: 0.74rem;
+    font-size: 0.76rem;
     color: var(--text-secondary);
     font-weight: 500;
   }
 
+  .progress-pct {
+    font-weight: 700;
+    color: var(--text-strong);
+  }
+
   .progress-bar {
-    height: 0.35rem;
+    height: 0.42rem;
     border-radius: var(--radius-full);
     background-color: var(--surface-muted);
     overflow: hidden;
@@ -367,11 +280,152 @@
     transition: width 0.25s ease;
   }
 
-  .track-footer {
+  /* Featured Combined Row */
+  .combined-banner {
+    width: 100%;
+    border: 1px solid var(--accent-indigo-border);
+    border-radius: var(--radius-md);
+    background-color: var(--accent-indigo-bg);
+    padding: 0.72rem 0.95rem;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem 1rem;
+    text-align: left;
+    cursor: pointer;
+    font: inherit;
+    color: inherit;
+    transition: background-color 0.14s ease, border-color 0.14s ease;
+  }
+
+  .combined-banner:hover {
+    background-color: var(--accent-indigo-light);
+  }
+
+  .combined-main {
+    display: flex;
+    flex-direction: column;
+    gap: 0.1rem;
+    min-width: 0;
+  }
+
+  .combined-kicker {
+    font-size: 0.67rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--accent-indigo-text);
+  }
+
+  .combined-title {
+    font-size: 0.88rem;
+    font-weight: 700;
+    color: var(--text-strong);
+  }
+
+  .combined-meta {
+    font-size: 0.74rem;
+    color: var(--text-secondary);
+  }
+
+  .combined-cta {
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: var(--accent-indigo);
+    white-space: nowrap;
+  }
+
+  /* Syllabus Pack Grid */
+  .track-practice-block {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+
+  .track-list-label {
+    font-size: 0.7rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--text-muted);
+  }
+
+  .syllabus-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 14.5rem), 1fr));
+    gap: 0.6rem;
+  }
+
+  .syllabus-tile {
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md);
+    background-color: var(--surface-subtle);
+    padding: 0.65rem 0.8rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.42rem;
+    text-align: left;
+    cursor: pointer;
+    font: inherit;
+    color: inherit;
+    transition: background-color 0.14s ease, border-color 0.14s ease;
+  }
+
+  .syllabus-tile:hover {
+    background-color: var(--accent-sky-bg);
+    border-color: var(--accent-sky-border);
+  }
+
+  .syllabus-top {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+
+  .syllabus-title {
+    font-size: 0.82rem;
+    font-weight: 700;
+    color: var(--text-strong);
+    line-height: 1.25;
+  }
+
+  .syllabus-pct {
+    font-size: 0.72rem;
+    font-weight: 700;
+    color: var(--text-secondary);
+    flex-shrink: 0;
+  }
+
+  .syllabus-bar {
+    height: 0.28rem;
+    border-radius: var(--radius-full);
+    background-color: var(--surface-muted);
+    overflow: hidden;
+  }
+
+  .syllabus-bar-fill {
+    height: 100%;
+    border-radius: var(--radius-full);
+    background-color: var(--solved-fill);
+  }
+
+  .syllabus-foot {
     display: flex;
     align-items: center;
-    justify-content: flex-end;
-    padding-top: 0.65rem;
-    border-top: 1px solid var(--border-subtle);
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+
+  .syllabus-meta {
+    font-size: 0.71rem;
+    color: var(--text-secondary);
+  }
+
+  .syllabus-cta {
+    font-size: 0.71rem;
+    font-weight: 700;
+    color: var(--accent-sky);
   }
 </style>

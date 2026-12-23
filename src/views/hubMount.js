@@ -10,6 +10,8 @@ export function mountHubView({
   examTracks,
   onSelectSubject,
   onBackToSubjects,
+  onOpenProfile,
+  onBackFromProfile,
   onOpenPack,
   onContinueRound,
   onDismissRound,
@@ -19,6 +21,10 @@ export function mountHubView({
   onSelectLevel,
   onToggleTheme,
   onToggleColorblind,
+  onResetPackProgress,
+  onResetSubjectProgress,
+  onClearProgress,
+  onClearAllData,
 }) {
   if (!root) {
     return {
@@ -45,6 +51,8 @@ export function mountHubView({
       examTracks,
       onSelectSubject,
       onBackToSubjects,
+      onOpenProfile,
+      onBackFromProfile,
       onOpenPack,
       onContinueRound,
       onDismissRound,
@@ -54,6 +62,10 @@ export function mountHubView({
       onSelectLevel,
       onToggleTheme,
       onToggleColorblind,
+      onResetPackProgress,
+      onResetSubjectProgress,
+      onClearProgress,
+      onClearAllData,
     },
   });
 

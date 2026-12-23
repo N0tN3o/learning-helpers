@@ -28,6 +28,8 @@ import {
 } from './quiz/difficulty.js';
 import { getWeakFeatures } from './quiz/spacedRepetition.js';
 import {
+  DEFAULT_LIFETIME,
+  DEFAULT_SETTINGS,
   createState,
   getPackScopedFeatures,
   isExamRunning,
@@ -38,7 +40,10 @@ import {
 } from './state/store.js';
 import {
   buildRoundSessionKey,
+  clearAllStorage,
+  clearPackProgress,
   clearProgressStorage,
+  clearSubjectProgress,
   loadActivePackId,
   loadProgress,
   loadSettings,
@@ -266,7 +271,6 @@ const workspace = mountWorkspaceView({
           ? 'auto'
           : state.examTimerMode
         : 'off';
-      state.examTimerEnabled = state.examTimerMode !== 'off';
       if (state.mode === 'exam' && state.examStatus === 'finished') {
         quizEngine.prepareExamIdle();
       }
@@ -1323,7 +1327,6 @@ async function confirmAndStartExam(draft) {
     state.examQuestionCount = nextQuestionCount;
     state.examTimerMode = nextTimerMode;
     state.examFixedTimeSec = nextFixedTimeSec;
-    state.examTimerEnabled = nextTimerMode !== 'off';
     refreshPackUI();
     persistSettings();
 
@@ -1365,7 +1368,6 @@ async function confirmAndStartExam(draft) {
   state.examQuestionCount = nextQuestionCount;
   state.examTimerMode = nextTimerMode;
   state.examFixedTimeSec = nextFixedTimeSec;
-  state.examTimerEnabled = nextTimerMode !== 'off';
 
   if (switchingPack) {
     state.mode = 'exam';
@@ -1678,6 +1680,17 @@ async function init() {
       onBackToSubjects: () => {
         window.location.hash = buildRouteHash({ view: 'landing' });
       },
+      onOpenProfile: () => {
+        window.location.hash = buildRouteHash({ view: 'profile' });
+      },
+      onBackFromProfile: () => {
+        const subjects = subjectRegistry.getEnabledSubjects();
+        const target =
+          subjects.length > 1
+            ? buildRouteHash({ view: 'landing' })
+            : buildRouteHash({ view: 'subject', subjectId: subjects[0]?.id || 'geography' });
+        window.location.hash = target;
+      },
       onOpenPack: ({ packId, level = null }) => {
         if (!packRegistry.hasPack(packId)) return;
         const pack = packRegistry.getPackById(packId);
@@ -1780,6 +1793,117 @@ async function init() {
         state.colorblindMode = !state.colorblindMode;
         applyAppearance();
         persistSettings();
+      },
+      onResetPackProgress: (packId) => {
+        if (!packRegistry.hasPack(packId)) return;
+        const pack = packRegistry.getPackById(packId);
+        clearPackProgress(packId);
+        if (state.pack.id === packId) {
+          state.itemStats = {};
+          state.lifetime = { ...DEFAULT_LIFETIME };
+          state.roundScope = null;
+          state.roundPool = [];
+          state.queue = [];
+          state.skippedQueue = [];
+          state.currentTarget = null;
+          state.foundIds.clear();
+          state.missedIds.clear();
+          state.skippedIds.clear();
+          state.everSkippedIds.clear();
+          state.firstTryIds.clear();
+          state.quizFiltersDirty = true;
+        }
+        if (hubController) hubController.syncAppearance();
+        hud.showToast(
+          'info',
+          t('profile.packResetToastTitle'),
+          t('profile.packResetToastSub', { name: pack.hubTitle || pack.title }),
+          2600
+        );
+      },
+      onResetSubjectProgress: (subjectId) => {
+        if (!subjectRegistry.hasSubject(subjectId)) return;
+        const sub = subjectRegistry.getSubjectById(subjectId);
+        clearSubjectProgress(subjectId, packRegistry);
+        if (state.pack.subject === subjectId) {
+          state.itemStats = {};
+          state.lifetime = { ...DEFAULT_LIFETIME };
+          state.roundScope = null;
+          state.roundPool = [];
+          state.queue = [];
+          state.skippedQueue = [];
+          state.currentTarget = null;
+          state.foundIds.clear();
+          state.missedIds.clear();
+          state.skippedIds.clear();
+          state.everSkippedIds.clear();
+          state.firstTryIds.clear();
+          state.quizFiltersDirty = true;
+        }
+        if (hubController) hubController.syncAppearance();
+        hud.showToast(
+          'info',
+          t('profile.subjectResetToastTitle'),
+          t('profile.subjectResetToastSub', { name: sub.title }),
+          2800
+        );
+      },
+      onClearProgress: () => {
+        clearProgressStorage();
+        state.itemStats = {};
+        state.lifetime = { ...DEFAULT_LIFETIME };
+        state.roundScope = null;
+        state.roundPool = [];
+        state.queue = [];
+        state.skippedQueue = [];
+        state.currentTarget = null;
+        state.foundIds.clear();
+        state.missedIds.clear();
+        state.skippedIds.clear();
+        state.everSkippedIds.clear();
+        state.firstTryIds.clear();
+        state.quizFiltersDirty = true;
+        if (hubController) hubController.syncAppearance();
+        hud.showToast('info', t('toast.storageResetTitle'), t('toast.storageResetSub'), 2800);
+      },
+      onClearAllData: () => {
+        clearAllStorage();
+        state.itemStats = {};
+        state.lifetime = { ...DEFAULT_LIFETIME };
+        state.activeDeck = null;
+        state.selectedLevel = DEFAULT_SETTINGS.selectedLevel;
+        state.selectedCat = DEFAULT_SETTINGS.selectedCat;
+        state.selectedSubcat = DEFAULT_SETTINGS.selectedSubcat;
+        state.selectedContinent = DEFAULT_SETTINGS.selectedContinent;
+        state.theme = DEFAULT_SETTINGS.theme;
+        state.colorblindMode = DEFAULT_SETTINGS.colorblindMode;
+        state.baseOpacity = DEFAULT_SETTINGS.baseOpacity;
+        state.practiceTier = DEFAULT_SETTINGS.practiceTier;
+        state.practiceRules = { ...DEFAULT_SETTINGS.practiceRules };
+        state.examTier = DEFAULT_SETTINGS.examTier;
+        state.examTimerMode = DEFAULT_SETTINGS.examTimerMode;
+        state.examQuestionCount = DEFAULT_SETTINGS.examQuestionCount;
+        state.examFixedTimeSec = DEFAULT_SETTINGS.examFixedTimeSec;
+        state.roundScope = null;
+        state.roundPool = [];
+        state.queue = [];
+        state.skippedQueue = [];
+        state.currentTarget = null;
+        state.foundIds.clear();
+        state.missedIds.clear();
+        state.skippedIds.clear();
+        state.everSkippedIds.clear();
+        state.firstTryIds.clear();
+        state.quizFiltersDirty = true;
+        applyAppearance();
+        refreshPackUI();
+        if (hubController) hubController.syncAppearance();
+        hud.showToast(
+          'info',
+          t('profile.allClearedToastTitle'),
+          t('profile.allClearedToastSub'),
+          3000
+        );
       },
     });
 

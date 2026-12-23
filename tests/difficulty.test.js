@@ -16,10 +16,15 @@ import {
 } from '../src/quiz/difficulty.js';
 
 describe('difficulty & grading', () => {
-  it('sanitizes practice rules with defaults and legacy fallback', () => {
+  it('sanitizes practice rules cleanly with defaults', () => {
     expect(sanitizePracticeRules(null)).toEqual(DEFAULT_PRACTICE_RULES);
     expect(
-      sanitizePracticeRules({ uniformColor: true }, { showBorders: false, showContinentHint: false })
+      sanitizePracticeRules({
+        uniformColor: true,
+        showBorders: false,
+        showSubBorders: false,
+        showContinentHint: false,
+      })
     ).toEqual({
       ...DEFAULT_PRACTICE_RULES,
       uniformColor: true,
@@ -27,18 +32,6 @@ describe('difficulty & grading', () => {
       showSubBorders: false,
       showContinentHint: false,
     });
-    // Legacy medium preset without saved showSubBorders stays medium
-    expect(
-      detectPracticeTier(
-        sanitizePracticeRules({
-          showCategoryBadge: false,
-          showContinentHint: false,
-          showBorders: true,
-          uniformColor: false,
-          autoHintOnWrong: true,
-        })
-      )
-    ).toBe('medium');
   });
 
   it('detects preset tiers and custom configurations', () => {
@@ -139,8 +132,8 @@ describe('difficulty & grading', () => {
     expect(sanitizeExamTimerMode('fixed')).toBe('fixed');
     expect(sanitizeExamTimerMode('auto')).toBe('auto');
     expect(sanitizeExamTimerMode('off')).toBe('off');
-    expect(sanitizeExamTimerMode(undefined, false)).toBe('off');
-    expect(sanitizeExamTimerMode(undefined, true)).toBe('auto');
+    expect(sanitizeExamTimerMode(undefined)).toBe('auto');
+    expect(sanitizeExamTimerMode('invalid')).toBe('auto');
 
     expect(sanitizeExamFixedTimeSec(1200)).toBe(1200);
     expect(sanitizeExamFixedTimeSec(10)).toBe(60);
@@ -171,8 +164,7 @@ describe('difficulty & grading', () => {
         itemCount: 20,
         tierId: 'medium',
         timerMode: undefined,
-        timerEnabled: false,
       })
-    ).toBe(0);
+    ).toBe(280);
   });
 });

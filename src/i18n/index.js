@@ -47,27 +47,3 @@ export function t(key, params = {}) {
     params[name] !== undefined && params[name] !== null ? String(params[name]) : `{${name}}`
   );
 }
-
-export function applyI18nToDom(root = document) {
-  if (!root || typeof root.querySelectorAll !== 'function') return;
-
-  root.querySelectorAll('[data-i18n]').forEach((el) => {
-    const key = el.getAttribute('data-i18n');
-    if (key) el.textContent = t(key);
-  });
-
-  root.querySelectorAll('[data-i18n-placeholder]').forEach((el) => {
-    const key = el.getAttribute('data-i18n-placeholder');
-    if (key) el.setAttribute('placeholder', t(key));
-  });
-
-  root.querySelectorAll('[data-i18n-title]').forEach((el) => {
-    const key = el.getAttribute('data-i18n-title');
-    if (key) el.setAttribute('title', t(key));
-  });
-
-  root.querySelectorAll('[data-i18n-aria-label]').forEach((el) => {
-    const key = el.getAttribute('data-i18n-aria-label');
-    if (key) el.setAttribute('aria-label', t(key));
-  });
-}

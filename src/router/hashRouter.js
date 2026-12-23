@@ -50,6 +50,9 @@ export function parseHashRoute(rawHash, { subjectRegistry, packRegistry, examTra
 
   if (segments.length === 1) {
     const [first] = segments;
+    if (first === 'profile') {
+      return { view: 'profile', invalid: false };
+    }
     if (first === 'subjects' && subjects.length > 1) {
       return { view: 'landing', invalid: false };
     }
@@ -87,6 +90,7 @@ export function parseHashRoute(rawHash, { subjectRegistry, packRegistry, examTra
 
 export function buildRouteHash(route) {
   if (!route || route.view === 'landing') return '#/';
+  if (route.view === 'profile') return '#/profile';
   if (route.view === 'subject' && route.subjectId) {
     return `#/${route.subjectId}`;
   }

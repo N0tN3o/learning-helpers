@@ -32,7 +32,6 @@ export const DEFAULT_SETTINGS = {
   practiceTier: 'easy',
   practiceRules: { ...DEFAULT_PRACTICE_RULES },
   examTier: 'medium',
-  examTimerEnabled: true,
   examQuestionCount: 'all',
   examTimerMode: 'auto',
   examFixedTimeSec: 1200,
@@ -107,15 +106,11 @@ function resolveQuestionType(raw) {
 
 function resolveMode(rawMode) {
   if (rawMode === 'study' || rawMode === 'practice' || rawMode === 'exam') return rawMode;
-  if (rawMode === 'quiz') return 'practice';
   return DEFAULT_SETTINGS.mode;
 }
 
 export function createState(pack, savedSettings = {}, savedProgress = null, initialDeck = null) {
   const {
-    activeDeckId: _ignoredDeckId,
-    showContinentHint: legacyContHint,
-    showBorders: legacyBorders,
     practiceRules: savedPracticeRules,
     ...cleanSettings
   } = savedSettings || {};
@@ -125,19 +120,12 @@ export function createState(pack, savedSettings = {}, savedProgress = null, init
     ? { selectedLevel: 'all', selectedCat: 'all', selectedSubcat: 'all', selectedContinent: 'all' }
     : {};
 
-  const practiceRules = sanitizePracticeRules(savedPracticeRules, {
-    showContinentHint: legacyContHint,
-    showBorders: legacyBorders,
-  });
+  const practiceRules = sanitizePracticeRules(savedPracticeRules);
   const practiceTier = detectPracticeTier(practiceRules);
   const examTier = EXAM_TIERS[cleanSettings.examTier] ? cleanSettings.examTier : DEFAULT_SETTINGS.examTier;
   const examQuestionCount = sanitizeExamQuestionCount(cleanSettings.examQuestionCount);
-  const examTimerMode = sanitizeExamTimerMode(
-    cleanSettings.examTimerMode,
-    cleanSettings.examTimerEnabled
-  );
+  const examTimerMode = sanitizeExamTimerMode(cleanSettings.examTimerMode);
   const examFixedTimeSec = sanitizeExamFixedTimeSec(cleanSettings.examFixedTimeSec);
-  const examTimerEnabled = examTimerMode !== 'off';
   const mode = resolveMode(cleanSettings.mode);
   const questionType = resolveQuestionType(cleanSettings.questionType);
   const selectedLevel = activeDeck?.isShared
@@ -170,7 +158,6 @@ export function createState(pack, savedSettings = {}, savedProgress = null, init
     examQuestionCount,
     examTimerMode,
     examFixedTimeSec,
-    examTimerEnabled,
 
     roundPool: [],
     roundScope: null,

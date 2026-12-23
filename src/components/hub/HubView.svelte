@@ -2,9 +2,14 @@
   import { EDUCATION_LEVEL_ORDER, EDUCATION_LEVELS } from '../../data/educationLevels.js';
   import { loadSavedDecks } from '../../deck/deckService.js';
   import { t } from '../../i18n/index.js';
-  import { findAllContinuableRounds, groupPacks } from '../../views/hubProgress.js';
+  import {
+    findAllContinuableRounds,
+    groupPacks,
+    summarizeSubjectProgress,
+  } from '../../views/hubProgress.js';
   import ExamTrackCard from './ExamTrackCard.svelte';
   import HubTopBar from './HubTopBar.svelte';
+  import ProfileView from './ProfileView.svelte';
   import TopicPackCard from './TopicPackCard.svelte';
 
   let {
@@ -14,6 +19,8 @@
     examTracks,
     onSelectSubject,
     onBackToSubjects,
+    onOpenProfile,
+    onBackFromProfile,
     onOpenPack,
     onContinueRound,
     onDismissRound,
@@ -23,14 +30,21 @@
     onSelectLevel,
     onToggleTheme,
     onToggleColorblind,
+    onResetPackProgress,
+    onResetSubjectProgress,
+    onClearProgress,
+    onClearAllData,
   } = $props();
 
+  let activeGroupFilter = $state('all');
+
+  let isProfile = $derived(hubState.route?.view === 'profile');
   let isLanding = $derived(hubState.route?.view === 'landing');
   let subjects = $derived(subjectRegistry.getEnabledSubjects());
   let subjectCards = $derived(
     subjects.map((sub) => {
       const subPacks = packRegistry.getPacksBySubject(sub.id);
-      const totalItems = subPacks.reduce((s, p) => s + p.features.length, 0);
+      const totalItems = subPacks.reduce((s, p) => s + (p.isCombined ? 0 : p.features.length), 0);
       return { sub, packCount: subPacks.length, totalItems };
     })
   );
@@ -52,12 +66,24 @@
     isLanding ? packRegistry.getAllPacks() : packRegistry.getPacksBySubject(activeSubject.id)
   );
   let subjectTracks = $derived(
-    isLanding ? [] : examTracks.getExamTracksBySubject(activeSubject.id)
+    isLanding || isProfile ? [] : examTracks.getExamTracksBySubject(activeSubject.id)
   );
   let groupedPacks = $derived(groupPacks(subjectPacks));
+  let visibleGroups = $derived.by(() => {
+    if (activeGroupFilter === 'all') return groupedPacks;
+    const matched = groupedPacks.filter((g) => g.key === activeGroupFilter);
+    return matched.length > 0 ? matched : groupedPacks;
+  });
+
+  let subjectOverview = $derived.by(() => {
+    void hubState.revision;
+    if (isLanding || isProfile) return null;
+    return summarizeSubjectProgress(activeSubject.id, packRegistry, hubState.selectedLevel);
+  });
 
   let continuableRounds = $derived.by(() => {
     void hubState.revision;
+    if (isProfile) return [];
     const all = findAllContinuableRounds(subjectPacks, packRegistry);
     const packCounts = new Map();
     for (const item of all) {
@@ -114,7 +140,7 @@
 
   let savedDecks = $derived.by(() => {
     void hubState.revision;
-    if (isLanding) return [];
+    if (isLanding || isProfile) return [];
     const list = [];
     for (const pack of subjectPacks) {
       const saved = loadSavedDecks(pack.id, pack);
@@ -125,202 +151,312 @@
     list.sort((a, b) => (b.deck.updatedAt || 0) - (a.deck.updatedAt || 0));
     return list;
   });
+
+  let topBarTitle = $derived(
+    isProfile ? t('profile.title') : isLanding ? t('hub.suiteTitle') : activeSubject.title
+  );
+  let topBarSubtitle = $derived(
+    isProfile
+      ? t('profile.subtitle')
+      : isLanding
+        ? t('hub.suiteSubtitle')
+        : activeSubject.subtitle
+  );
+  let topBarIcon = $derived(isProfile ? 'user' : isLanding ? 'globe' : activeSubject.icon || 'globe');
 </script>
 
 <HubTopBar
-  title={isLanding ? t('hub.suiteTitle') : activeSubject.title}
-  subtitle={isLanding ? t('hub.suiteSubtitle') : activeSubject.subtitle}
-  showBackToSubjects={!isLanding && subjects.length > 1}
-  icon={isLanding ? 'globe' : activeSubject.icon || 'globe'}
+  title={topBarTitle}
+  subtitle={topBarSubtitle}
+  showBackToSubjects={!isLanding && !isProfile && subjects.length > 1}
+  isProfileView={isProfile}
+  icon={topBarIcon}
+  selectedLevel={hubState.selectedLevel}
   theme={hubState.theme}
   colorblindMode={hubState.colorblindMode}
   {onBackToSubjects}
+  {onOpenProfile}
+  {onBackFromProfile}
   {onToggleTheme}
   {onToggleColorblind}
 />
 
 <main class="hub-content">
-  {#if !isLanding}
-    <div class="level-bar" role="region" aria-label={t('hub.levelFilterLabel')}>
-      <span class="level-label">{t('hub.levelFilterLabel')}</span>
-      <div class="level-pills" role="group" aria-label={t('hub.levelFilterLabel')}>
-        {#each levelItems as item (item.id)}
-          <button
-            type="button"
-            class={['level-pill', item.active && 'is-active']}
-            aria-pressed={String(item.active)}
-            onclick={() => onSelectLevel?.(item.id)}
-          >
-            {t(item.meta.shortKey)}
-          </button>
-        {/each}
-      </div>
-    </div>
-  {/if}
-
-  {#if continuableRounds.length > 0}
-    <div class="continue-card">
-      <div class="continue-head">
-        <span class="continue-kicker">{t('hub.continueTitle')}</span>
-        {#if continuableRounds.length > 1}
-          <span class="continue-count">
-            {t('hub.continueActiveCount', { count: continuableRounds.length })}
-          </span>
-        {/if}
-      </div>
-      <div class="continue-list">
-        {#each continuableRounds as item (`${item.pack.id}:${item.sessionKey}`)}
-          <div class="continue-row">
-            <div class="continue-row-info">
-              <div class="continue-name">
-                {item.pack.hubTitle || item.pack.title}
-              </div>
-              <div class="continue-meta">{item.metaText}</div>
-            </div>
-            <div class="continue-row-actions">
-              <button
-                type="button"
-                class="btn btn--primary btn--xs"
-                onclick={() =>
-                  onContinueRound?.({
-                    packId: item.pack.id,
-                    sessionKey: item.sessionKey,
-                  })}
-              >
-                {t('hub.continueBtn')} &rarr;
-              </button>
-              <button
-                type="button"
-                class="continue-dismiss-btn"
-                title={t('hub.continueDismissTitle')}
-                aria-label={t('hub.continueDismissTitle')}
-                onclick={() =>
-                  onDismissRound?.({
-                    packId: item.pack.id,
-                    sessionKey: item.sessionKey,
-                  })}
-              >
-                <svg class="ui-icon" aria-hidden="true" focusable="false">
-                  <use href="#icon-x"></use>
-                </svg>
-              </button>
-            </div>
-          </div>
-        {/each}
-      </div>
-    </div>
-  {/if}
-
-  {#if isLanding}
-    <section class="hub-section">
-      <div class="section-head">
-        <h2 class="section-title">{t('hub.subjectsHeading')}</h2>
-      </div>
-      <div class="hub-grid hub-grid--packs">
-        {#each subjectCards as { sub, packCount, totalItems } (sub.id)}
-          <button
-            type="button"
-            class="subject-card"
-            onclick={() => onSelectSubject?.(sub.id)}
-          >
-            <div class="subject-top">
-              <div class="brand-icon" aria-hidden="true">
-                <svg class="ui-icon" aria-hidden="true" focusable="false">
-                  <use href={`#icon-${sub.icon || 'globe'}`}></use>
-                </svg>
-              </div>
-              <span class="subject-pill">
-                {t('hub.subjectPacksCount', { packs: packCount, items: totalItems })}
+  {#if isProfile}
+    <ProfileView
+      {hubState}
+      {subjectRegistry}
+      {packRegistry}
+      {onSelectLevel}
+      {onToggleTheme}
+      {onToggleColorblind}
+      {onOpenPack}
+      {onResetPackProgress}
+      {onResetSubjectProgress}
+      {onClearProgress}
+      {onClearAllData}
+    />
+  {:else}
+    {#if !isLanding && subjectOverview}
+      <section class="overview-card" aria-label={t('hub.overviewKicker')}>
+        <div class="overview-top">
+          <div class="overview-left">
+            <span class="overview-kicker">{t('hub.overviewKicker')}</span>
+            <div class="overview-headline">
+              <span class="overview-pct">{subjectOverview.pct}%</span>
+              <span class="overview-sub">
+                {t('hub.overviewMastery', {
+                  practiced: subjectOverview.practicedItems,
+                  total: subjectOverview.totalItems,
+                })}
               </span>
             </div>
-            <div class="subject-body">
-              <h3 class="subject-title">{sub.title}</h3>
-              <p class="subject-sub">{sub.subtitle}</p>
+          </div>
+
+          <div class="overview-metrics">
+            <div class="overview-metric">
+              <span class="overview-metric-val">{subjectOverview.completedRounds}</span>
+              <span class="overview-metric-lbl">{t('hub.overviewRounds')}</span>
             </div>
-            <div class="subject-footer">
-              <span class="subject-cta">{t('hub.openPackBtn')} &rarr;</span>
+            <div class="overview-metric">
+              <span class="overview-metric-val">{subjectOverview.completedExams}</span>
+              <span class="overview-metric-lbl">{t('hub.overviewExams')}</span>
             </div>
-          </button>
-        {/each}
-      </div>
-    </section>
-  {:else}
-    {#if subjectTracks.length > 0}
-      <section class="hub-section">
-        <div class="section-head">
-          <h2 class="section-title">{t('hub.examTracksHeading')}</h2>
+            <div class="overview-metric">
+              <span class="overview-metric-val">{subjectOverview.weakCount}</span>
+              <span class="overview-metric-lbl">{t('hub.overviewWeak')}</span>
+            </div>
+          </div>
         </div>
-        <div class="hub-grid hub-grid--tracks">
-          {#each subjectTracks as track (track.id)}
-            <ExamTrackCard
-              {track}
-              {hubState}
-              {packRegistry}
-              isHighlighted={highlightTrackId === track.id}
-              {onOpenPack}
-              {onOpenExamConfirm}
-            />
-          {/each}
+
+        <div class="overview-bar">
+          <div class="overview-bar-fill" style:width={`${subjectOverview.pct}%`}></div>
+        </div>
+
+        <div class="overview-foot">
+          <div class="level-inline" role="group" aria-label={t('hub.levelFilterLabel')}>
+            <span class="level-label">{t('hub.levelFilterLabel')}</span>
+            <div class="level-pills">
+              {#each levelItems as item (item.id)}
+                <button
+                  type="button"
+                  class={['level-pill', item.active && 'is-active']}
+                  aria-pressed={String(item.active)}
+                  onclick={() => onSelectLevel?.(item.id)}
+                >
+                  {t(item.meta.shortKey)}
+                </button>
+              {/each}
+            </div>
+          </div>
+
+          <button
+            type="button"
+            class="overview-profile-link"
+            onclick={() => onOpenProfile?.()}
+          >
+            <svg class="ui-icon" aria-hidden="true" focusable="false">
+              <use href="#icon-bar-chart"></use>
+            </svg>
+            <span>{t('hub.overviewProfileLink')} &rarr;</span>
+          </button>
         </div>
       </section>
     {/if}
 
-    <section class="hub-section">
-      <div class="section-head">
-        <h2 class="section-title">{t('hub.topicsHeading')}</h2>
-      </div>
-      {#each groupedPacks as grp (grp.key)}
-        <div class="group-block">
-          {#if groupedPacks.length > 1}
-            <h3 class="group-label">{grp.label}</h3>
+    {#if continuableRounds.length > 0}
+      <div class="continue-card">
+        <div class="continue-head">
+          <span class="continue-kicker">{t('hub.continueTitle')}</span>
+          {#if continuableRounds.length > 1}
+            <span class="continue-count">
+              {t('hub.continueActiveCount', { count: continuableRounds.length })}
+            </span>
           {/if}
-          <div class="hub-grid hub-grid--packs">
-            {#each grp.packs as pack (pack.id)}
-              <TopicPackCard {pack} {hubState} {onOpenPack} />
-            {/each}
-          </div>
         </div>
-      {/each}
-    </section>
-
-    {#if savedDecks.length > 0}
-      <section class="hub-section">
-        <div class="section-head">
-          <h2 class="section-title">{t('hub.customDecksHeading')}</h2>
-        </div>
-        <div class="decks-list">
-          {#each savedDecks as { deck, pack } (`${pack.id}:${deck.id}`)}
-            <div class="deck-row">
-              <div class="deck-info">
-                <div class="deck-name truncate">{deck.name}</div>
-                <div class="deck-sub truncate">
-                  {pack.hubTitle || pack.title} • {deck.featureIds.length} elem
+        <div class="continue-list">
+          {#each continuableRounds as item (`${item.pack.id}:${item.sessionKey}`)}
+            <div class="continue-row">
+              <div class="continue-row-info">
+                <div class="continue-name">
+                  {item.pack.hubTitle || item.pack.title}
                 </div>
+                <div class="continue-meta">{item.metaText}</div>
               </div>
-              <div class="deck-actions">
+              <div class="continue-row-actions">
                 <button
                   type="button"
                   class="btn btn--primary btn--xs"
-                  onclick={() => onOpenDeck?.({ packId: pack.id, deckId: deck.id })}
+                  onclick={() =>
+                    onContinueRound?.({
+                      packId: item.pack.id,
+                      sessionKey: item.sessionKey,
+                    })}
                 >
-                  {t('hub.customDeckOpenBtn')}
+                  {t('hub.continueBtn')} &rarr;
                 </button>
                 <button
                   type="button"
-                  class="btn btn--secondary btn--xs"
-                  title={t('hub.customDeckShareBtn')}
-                  aria-label={t('hub.customDeckShareBtn')}
-                  onclick={() => onShareDeck?.({ packId: pack.id, deckId: deck.id })}
+                  class="continue-dismiss-btn"
+                  title={t('hub.continueDismissTitle')}
+                  aria-label={t('hub.continueDismissTitle')}
+                  onclick={() =>
+                    onDismissRound?.({
+                      packId: item.pack.id,
+                      sessionKey: item.sessionKey,
+                    })}
                 >
                   <svg class="ui-icon" aria-hidden="true" focusable="false">
-                    <use href="#icon-share"></use>
+                    <use href="#icon-x"></use>
                   </svg>
                 </button>
               </div>
             </div>
           {/each}
         </div>
+      </div>
+    {/if}
+
+    {#if isLanding}
+      <section class="hub-section">
+        <div class="section-head">
+          <h2 class="section-title">{t('hub.subjectsHeading')}</h2>
+        </div>
+        <div class="hub-grid hub-grid--packs">
+          {#each subjectCards as { sub, packCount, totalItems } (sub.id)}
+            <button
+              type="button"
+              class="subject-card"
+              onclick={() => onSelectSubject?.(sub.id)}
+            >
+              <div class="subject-top">
+                <div class="brand-icon" aria-hidden="true">
+                  <svg class="ui-icon" aria-hidden="true" focusable="false">
+                    <use href={`#icon-${sub.icon || 'globe'}`}></use>
+                  </svg>
+                </div>
+                <span class="subject-pill">
+                  {t('hub.subjectPacksCount', { packs: packCount, items: totalItems })}
+                </span>
+              </div>
+              <div class="subject-body">
+                <h3 class="subject-title">{sub.title}</h3>
+                <p class="subject-sub">{sub.subtitle}</p>
+              </div>
+              <div class="subject-footer">
+                <span class="subject-cta">{t('hub.openPackBtn')} &rarr;</span>
+              </div>
+            </button>
+          {/each}
+        </div>
       </section>
+    {:else}
+      {#if subjectTracks.length > 0}
+        <section class="hub-section">
+          <div class="section-head">
+            <h2 class="section-title">{t('hub.examTracksHeading')}</h2>
+          </div>
+          <div class="hub-grid hub-grid--tracks">
+            {#each subjectTracks as track (track.id)}
+              <ExamTrackCard
+                {track}
+                {hubState}
+                {packRegistry}
+                isHighlighted={highlightTrackId === track.id}
+                {onOpenPack}
+                {onOpenExamConfirm}
+              />
+            {/each}
+          </div>
+        </section>
+      {/if}
+
+      <section class="hub-section">
+        <div class="section-head section-head--wrap">
+          <h2 class="section-title">{t('hub.topicsHeading')}</h2>
+          {#if groupedPacks.length > 1}
+            <div class="group-tabs" role="tablist" aria-label={t('hub.topicsHeading')}>
+              <button
+                type="button"
+                role="tab"
+                class={['group-tab', activeGroupFilter === 'all' && 'is-active']}
+                aria-selected={String(activeGroupFilter === 'all')}
+                onclick={() => {
+                  activeGroupFilter = 'all';
+                }}
+              >
+                {t('hub.filterAllGroups', { count: subjectPacks.length })}
+              </button>
+              {#each groupedPacks as grp (grp.key)}
+                <button
+                  type="button"
+                  role="tab"
+                  class={['group-tab', activeGroupFilter === grp.key && 'is-active']}
+                  aria-selected={String(activeGroupFilter === grp.key)}
+                  onclick={() => {
+                    activeGroupFilter = grp.key;
+                  }}
+                >
+                  {grp.label} ({grp.packs.length})
+                </button>
+              {/each}
+            </div>
+          {/if}
+        </div>
+
+        {#each visibleGroups as grp (grp.key)}
+          <div class="group-block">
+            {#if groupedPacks.length > 1 && activeGroupFilter === 'all'}
+              <h3 class="group-label">{grp.label}</h3>
+            {/if}
+            <div class="hub-grid hub-grid--packs">
+              {#each grp.packs as pack (pack.id)}
+                <TopicPackCard {pack} {hubState} {onOpenPack} />
+              {/each}
+            </div>
+          </div>
+        {/each}
+      </section>
+
+      {#if savedDecks.length > 0}
+        <section class="hub-section">
+          <div class="section-head">
+            <h2 class="section-title">{t('hub.customDecksHeading')}</h2>
+          </div>
+          <div class="decks-list">
+            {#each savedDecks as { deck, pack } (`${pack.id}:${deck.id}`)}
+              <div class="deck-row">
+                <div class="deck-info">
+                  <div class="deck-name truncate">{deck.name}</div>
+                  <div class="deck-sub truncate">
+                    {pack.hubTitle || pack.title} • {deck.featureIds.length} elem
+                  </div>
+                </div>
+                <div class="deck-actions">
+                  <button
+                    type="button"
+                    class="btn btn--primary btn--xs"
+                    onclick={() => onOpenDeck?.({ packId: pack.id, deckId: deck.id })}
+                  >
+                    {t('hub.customDeckOpenBtn')}
+                  </button>
+                  <button
+                    type="button"
+                    class="btn btn--secondary btn--xs"
+                    title={t('hub.customDeckShareBtn')}
+                    aria-label={t('hub.customDeckShareBtn')}
+                    onclick={() => onShareDeck?.({ packId: pack.id, deckId: deck.id })}
+                  >
+                    <svg class="ui-icon" aria-hidden="true" focusable="false">
+                      <use href="#icon-share"></use>
+                    </svg>
+                  </button>
+                </div>
+              </div>
+            {/each}
+          </div>
+        </section>
+      {/if}
     {/if}
   {/if}
 </main>
@@ -328,7 +464,7 @@
 <style>
   .hub-content {
     width: 100%;
-    max-width: 68rem;
+    max-width: 72rem;
     margin: 0 auto;
     padding: 1.4rem 1.25rem 3rem;
     display: flex;
@@ -339,14 +475,19 @@
   .hub-section {
     display: flex;
     flex-direction: column;
-    gap: 0.75rem;
+    gap: 0.8rem;
   }
 
   .section-head {
     display: flex;
     align-items: baseline;
     justify-content: space-between;
-    gap: 0.5rem;
+    gap: 0.65rem;
+  }
+
+  .section-head--wrap {
+    flex-wrap: wrap;
+    align-items: center;
   }
 
   .section-title {
@@ -360,7 +501,7 @@
   .group-block {
     display: flex;
     flex-direction: column;
-    gap: 0.75rem;
+    gap: 0.65rem;
   }
 
   .group-label {
@@ -369,34 +510,164 @@
     color: var(--text-primary);
   }
 
+  .group-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.3rem;
+  }
+
+  .group-tab {
+    border: 1px solid var(--border-subtle);
+    background-color: var(--panel-bg);
+    color: var(--text-secondary);
+    border-radius: var(--radius-full);
+    padding: 0.25rem 0.68rem;
+    font-size: 0.74rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+  }
+
+  .group-tab:hover {
+    color: var(--text-strong);
+    border-color: var(--accent-sky-border);
+  }
+
+  .group-tab.is-active {
+    background-color: var(--accent-sky-bg);
+    border-color: var(--accent-sky-border);
+    color: var(--accent-sky-text);
+  }
+
   .hub-grid {
     display: grid;
-    gap: 1rem;
+    gap: 0.95rem;
   }
 
   .hub-grid--tracks {
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 36rem));
+    grid-template-columns: 1fr;
   }
 
   .hub-grid--packs {
-    grid-template-columns: repeat(auto-fill, minmax(min(100%, 25rem), 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 21.5rem), 1fr));
   }
 
-  /* Education Level Filter Bar */
-  .level-bar {
+  /* Subject Overview Hero Card */
+  .overview-card {
+    background-color: var(--panel-bg);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-lg);
+    padding: 1.05rem 1.25rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    box-shadow: var(--shadow-xs);
+  }
+
+  .overview-top {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: 0.65rem;
-    background-color: var(--panel-bg);
+    gap: 0.75rem 1.25rem;
+  }
+
+  .overview-left {
+    display: flex;
+    flex-direction: column;
+    gap: 0.16rem;
+  }
+
+  .overview-kicker {
+    font-size: 0.69rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--text-muted);
+  }
+
+  .overview-headline {
+    display: flex;
+    align-items: baseline;
+    gap: 0.55rem;
+    flex-wrap: wrap;
+  }
+
+  .overview-pct {
+    font-size: 1.35rem;
+    font-weight: 800;
+    color: var(--text-strong);
+    line-height: 1.1;
+  }
+
+  .overview-sub {
+    font-size: 0.82rem;
+    color: var(--text-secondary);
+    font-weight: 500;
+  }
+
+  .overview-metrics {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    flex-wrap: wrap;
+  }
+
+  .overview-metric {
+    background-color: var(--surface-subtle);
     border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-lg);
-    padding: 0.6rem 0.9rem;
+    border-radius: var(--radius-md);
+    padding: 0.35rem 0.65rem;
+    display: flex;
+    align-items: baseline;
+    gap: 0.35rem;
+  }
+
+  .overview-metric-val {
+    font-size: 0.88rem;
+    font-weight: 700;
+    color: var(--text-strong);
+  }
+
+  .overview-metric-lbl {
+    font-size: 0.7rem;
+    color: var(--text-secondary);
+    font-weight: 500;
+  }
+
+  .overview-bar {
+    height: 0.42rem;
+    border-radius: var(--radius-full);
+    background-color: var(--surface-muted);
+    overflow: hidden;
+  }
+
+  .overview-bar-fill {
+    height: 100%;
+    border-radius: var(--radius-full);
+    background-color: var(--solved-fill);
+    transition: width 0.25s ease;
+  }
+
+  .overview-foot {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.65rem 1rem;
+    padding-top: 0.45rem;
+    border-top: 1px solid var(--border-subtle);
+  }
+
+  .level-inline {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.55rem;
   }
 
   .level-label {
-    font-size: 0.78rem;
+    font-size: 0.76rem;
     font-weight: 700;
     color: var(--text-secondary);
   }
@@ -405,9 +676,9 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 0.25rem;
+    gap: 0.2rem;
     background-color: var(--surface-muted);
-    padding: 0.2rem;
+    padding: 0.18rem;
     border-radius: var(--radius-md);
     border: 1px solid var(--border-subtle);
   }
@@ -417,8 +688,8 @@
     background: transparent;
     color: var(--text-secondary);
     border-radius: var(--radius-sm);
-    padding: 0.28rem 0.65rem;
-    font-size: 0.75rem;
+    padding: 0.24rem 0.6rem;
+    font-size: 0.74rem;
     font-weight: 600;
     cursor: pointer;
     transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease;
@@ -433,6 +704,28 @@
     color: var(--accent-sky-text);
     border-color: var(--border-subtle);
     box-shadow: var(--shadow-xs);
+  }
+
+  .overview-profile-link {
+    border: none;
+    background: transparent;
+    color: var(--accent-sky);
+    font-size: 0.78rem;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    cursor: pointer;
+    padding: 0.2rem 0;
+  }
+
+  .overview-profile-link:hover {
+    color: var(--accent-sky-hover);
+  }
+
+  .overview-profile-link .ui-icon {
+    width: 0.92rem;
+    height: 0.92rem;
   }
 
   /* Continue Banner */

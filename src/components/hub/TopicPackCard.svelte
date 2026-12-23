@@ -47,16 +47,8 @@
       </div>
     </div>
 
-    {#if pack.hubSubtitle || pack.subtitle}
-      <p class="card-sub">{pack.hubSubtitle || pack.subtitle}</p>
-    {/if}
-
-    {#if pack.summary}
-      <p class="card-summary">{pack.summary}</p>
-    {/if}
-
-    {#if pack.description}
-      <p class="card-desc">{pack.description}</p>
+    {#if pack.summary || pack.hubSubtitle || pack.subtitle}
+      <p class="card-summary">{pack.summary || pack.hubSubtitle || pack.subtitle}</p>
     {/if}
   </div>
 
@@ -78,7 +70,7 @@
             total: sum.total,
           })}
         </span>
-        <span>{sum.pct}%</span>
+        <span class="progress-pct">{sum.pct}%</span>
       </div>
       <div class="progress-bar">
         <div class="progress-fill" style:width={`${sum.pct}%`}></div>
@@ -112,22 +104,23 @@
     background-color: var(--panel-bg);
     border: 1px solid var(--border-subtle);
     border-radius: var(--radius-lg);
-    padding: 1.05rem 1.2rem;
+    padding: 1rem 1.15rem;
     display: flex;
     flex-direction: column;
-    gap: 0.7rem;
+    gap: 0.72rem;
     box-shadow: var(--shadow-xs);
     cursor: pointer;
     text-align: left;
     width: 100%;
     font: inherit;
     color: inherit;
-    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease;
   }
 
   .pack-card:hover {
     border-color: var(--accent-sky-border);
     box-shadow: var(--shadow-md);
+    transform: translateY(-1px);
   }
 
   .pack-card:hover .card-cta {
@@ -137,21 +130,21 @@
   .card-header {
     display: flex;
     flex-direction: column;
-    gap: 0.16rem;
+    gap: 0.24rem;
   }
 
   .card-top {
     display: flex;
-    align-items: center;
+    align-items: flex-start;
     justify-content: space-between;
-    gap: 0.7rem;
+    gap: 0.6rem;
   }
 
   .card-title {
-    font-size: 0.98rem;
+    font-size: 0.96rem;
     font-weight: 700;
     color: var(--text-strong);
-    line-height: 1.25;
+    line-height: 1.28;
   }
 
   .card-top-badges {
@@ -162,32 +155,18 @@
     flex-shrink: 0;
   }
 
-  .card-sub {
-    font-size: 0.78rem;
-    font-weight: 600;
-    color: var(--text-secondary);
-    line-height: 1.3;
-  }
-
   .card-summary {
-    font-size: 0.71rem;
-    color: var(--text-muted);
-    line-height: 1.35;
-  }
-
-  .card-desc {
-    font-size: 0.78rem;
-    color: var(--text-body);
-    line-height: 1.42;
-    margin-top: 0.22rem;
+    font-size: 0.77rem;
+    color: var(--text-secondary);
+    line-height: 1.4;
   }
 
   .pill {
     display: inline-flex;
     align-items: center;
-    padding: 0.18rem 0.5rem;
+    padding: 0.16rem 0.48rem;
     border-radius: var(--radius-md);
-    font-size: 0.72rem;
+    font-size: 0.71rem;
     font-weight: 600;
     white-space: nowrap;
     background-color: var(--surface-muted);
@@ -213,7 +192,7 @@
   .cat-list {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.3rem 0.7rem;
+    gap: 0.28rem 0.65rem;
   }
 
   .cat-item {
@@ -236,14 +215,14 @@
     margin-top: auto;
     display: flex;
     flex-direction: column;
-    gap: 0.65rem;
-    padding-top: 0.15rem;
+    gap: 0.62rem;
+    padding-top: 0.1rem;
   }
 
   .progress-wrap {
     display: flex;
     flex-direction: column;
-    gap: 0.3rem;
+    gap: 0.28rem;
   }
 
   .progress-meta {
@@ -251,13 +230,18 @@
     align-items: center;
     justify-content: space-between;
     gap: 0.5rem;
-    font-size: 0.74rem;
+    font-size: 0.73rem;
     color: var(--text-secondary);
     font-weight: 500;
   }
 
+  .progress-pct {
+    font-weight: 700;
+    color: var(--text-strong);
+  }
+
   .progress-bar {
-    height: 0.35rem;
+    height: 0.34rem;
     border-radius: var(--radius-full);
     background-color: var(--surface-muted);
     overflow: hidden;
@@ -275,18 +259,18 @@
     align-items: center;
     justify-content: space-between;
     gap: 0.5rem;
-    padding-top: 0.6rem;
+    padding-top: 0.55rem;
     border-top: 1px solid var(--border-subtle);
   }
 
   .card-badges {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.35rem;
+    gap: 0.32rem;
   }
 
   .card-cta {
-    font-size: 0.8rem;
+    font-size: 0.78rem;
     font-weight: 700;
     color: var(--accent-sky);
     white-space: nowrap;

@@ -709,7 +709,6 @@ export function createQuizEngine({
       itemCount: sampledPool.length,
       tierId: state.examTier,
       timerMode: state.examTimerMode,
-      timerEnabled: state.examTimerEnabled,
       fixedTimeSec: state.examFixedTimeSec,
     });
     state.examRemainingSec = state.examTimeLimitSec;

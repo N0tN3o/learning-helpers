@@ -83,20 +83,14 @@ const PRACTICE_RULE_KEYS = [
   'autoHintOnWrong',
 ];
 
-export function sanitizePracticeRules(rawRules, legacyFallback = null) {
+export function sanitizePracticeRules(rawRules) {
   const src = rawRules && typeof rawRules === 'object' ? rawRules : {};
-  const legacy = legacyFallback && typeof legacyFallback === 'object' ? legacyFallback : {};
   const out = { ...DEFAULT_PRACTICE_RULES };
 
   for (const key of PRACTICE_RULE_KEYS) {
     if (typeof src[key] === 'boolean') {
       out[key] = src[key];
-    } else if (typeof legacy[key] === 'boolean') {
-      out[key] = legacy[key];
     }
-  }
-  if (typeof src.showSubBorders !== 'boolean' && typeof legacy.showSubBorders !== 'boolean') {
-    out.showSubBorders = out.showBorders && out.showCategoryBadge;
   }
   return out;
 }
@@ -195,9 +189,9 @@ export function sanitizeExamQuestionCount(raw) {
   return Math.min(500, Math.max(1, Math.floor(n)));
 }
 
-export function sanitizeExamTimerMode(raw, legacyEnabled = true) {
+export function sanitizeExamTimerMode(raw) {
   if (raw === 'auto' || raw === 'fixed' || raw === 'off') return raw;
-  return legacyEnabled === false ? 'off' : 'auto';
+  return 'auto';
 }
 
 export function sanitizeExamFixedTimeSec(raw) {
@@ -219,12 +213,11 @@ export function resolveExamTimeLimitSec({
   itemCount,
   tierId,
   timerMode,
-  timerEnabled = true,
   fixedTimeSec = 1200,
 }) {
   const count = Number(itemCount);
   if (!Number.isFinite(count) || count <= 0) return 0;
-  const resolvedMode = sanitizeExamTimerMode(timerMode, timerEnabled);
+  const resolvedMode = sanitizeExamTimerMode(timerMode);
   if (resolvedMode === 'off') return 0;
   if (resolvedMode === 'fixed') return sanitizeExamFixedTimeSec(fixedTimeSec);
   return computeExamTimeLimit(count, tierId);

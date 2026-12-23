@@ -585,17 +585,7 @@ export function createMapView({
   function setActiveZoomPill(key) {
     if (typeof onActiveZoomChange === 'function') {
       onActiveZoomChange(key);
-      return;
     }
-    if (!dom?.zoomPillsBar) return;
-    dom.zoomPillsBar.querySelectorAll('.zoom-pill').forEach((btn) => {
-      const active = btn.dataset.region === key;
-      btn.classList.toggle('is-active', active);
-      btn.setAttribute('aria-pressed', String(active));
-      if (active && typeof btn.scrollIntoView === 'function') {
-        btn.scrollIntoView({ inline: 'nearest', block: 'nearest' });
-      }
-    });
   }
 
   function scheduleHighResUpgrade() {
@@ -2577,8 +2567,6 @@ export function createMapView({
       drawFrame();
       if (typeof onLoadStateChange === 'function') {
         onLoadStateChange({ loading: false, errorText: null });
-      } else {
-        dom?.loadingOverlay?.classList.add('is-hidden');
       }
 
       if (currentPack.regionalBasemap) {
@@ -2604,8 +2592,6 @@ export function createMapView({
       console.error('World atlas load failed:', err);
       if (typeof onLoadStateChange === 'function') {
         onLoadStateChange({ loading: true, errorText: t('map.loadError') });
-      } else if (dom?.loadingText) {
-        dom.loadingText.textContent = t('map.loadError');
       }
       return false;
     }

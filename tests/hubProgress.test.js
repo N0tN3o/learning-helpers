@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createQuizEngine } from '../src/quiz/quizEngine.js';
 import {
   buildRoundSessionKey,
+  clearPackProgress,
+  clearSubjectProgress,
   loadProgress,
   removeSavedActiveRound,
   saveProgress,
@@ -12,6 +14,7 @@ import {
   findAllContinuableRounds,
   findContinuableRound,
   hasStartedActiveRound,
+  summarizeSubjectProgress,
 } from '../src/views/hubProgress.js';
 
 function createMemoryStorage() {
@@ -155,22 +158,26 @@ describe('hubProgress continue detection', () => {
     localStorage.setItem(
       'lh:v1:progress:pack-a',
       JSON.stringify({
-        activeRound: {
-          roundPoolIds: ['a1', 'a2'],
-          foundIds: ['a1'],
-          totalClicks: 1,
-          updatedAt: 1000,
+        activeRounds: {
+          'normal||all|all|all|all|find': {
+            roundPoolIds: ['a1', 'a2'],
+            foundIds: ['a1'],
+            totalClicks: 1,
+            updatedAt: 1000,
+          },
         },
       })
     );
     localStorage.setItem(
       'lh:v1:progress:pack-b',
       JSON.stringify({
-        activeRound: {
-          roundPoolIds: ['b1', 'b2'],
-          foundIds: ['b1'],
-          totalClicks: 1,
-          updatedAt: 2000,
+        activeRounds: {
+          'normal||all|all|all|all|find': {
+            roundPoolIds: ['b1', 'b2'],
+            foundIds: ['b1'],
+            totalClicks: 1,
+            updatedAt: 2000,
+          },
         },
       })
     );
@@ -302,5 +309,43 @@ describe('hubProgress continue detection', () => {
     const afterDismiss = loadProgress(MULTI_LVL_PACK.id, MULTI_LVL_PACK);
     expect(afterDismiss.activeRounds[altKey]).toBeUndefined();
     expect(afterDismiss.activeRounds[allKey]?.roundPoolIds).toHaveLength(3);
+  });
+
+  it('summarizes subject-level progress across packs and clears pack/subject progress cleanly', () => {
+    const subRegistry = {
+      getPacksBySubject: (sid) => (sid === 'geography' ? [PACK_A, PACK_B] : []),
+    };
+    const stateA = createState(PACK_A, { mode: 'practice' });
+    stateA.itemStats.a1 = { attempts: 1, correct: 1, firstTry: 1, missed: 0, lastSeen: 10 };
+    stateA.lifetime.completedRounds = 2;
+    stateA.lifetime.completedExams = 1;
+    stateA.lifetime.bestExamGrade = 5;
+    saveProgress(PACK_A.id, stateA);
+
+    const stateB = createState(PACK_B, { mode: 'practice' });
+    stateB.itemStats.b1 = { attempts: 2, correct: 1, firstTry: 0, missed: 2, lastSeen: 20 };
+    stateB.lifetime.completedRounds = 1;
+    saveProgress(PACK_B.id, stateB);
+
+    const report = summarizeSubjectProgress('geography', subRegistry, 'all');
+    expect(report.packCount).toBe(2);
+    expect(report.packsWithProgress).toBe(2);
+    expect(report.totalItems).toBe(4);
+    expect(report.practicedItems).toBe(2);
+    expect(report.pct).toBe(50);
+    expect(report.completedRounds).toBe(3);
+    expect(report.completedExams).toBe(1);
+    expect(report.bestExamGrade).toBe(5);
+    expect(report.weakCount).toBe(1);
+
+    clearPackProgress(PACK_A.id);
+    const afterPackReset = summarizeSubjectProgress('geography', subRegistry, 'all');
+    expect(afterPackReset.practicedItems).toBe(1);
+    expect(afterPackReset.completedExams).toBe(0);
+
+    clearSubjectProgress('geography', subRegistry);
+    const afterSubReset = summarizeSubjectProgress('geography', subRegistry, 'all');
+    expect(afterSubReset.practicedItems).toBe(0);
+    expect(afterSubReset.packsWithProgress).toBe(0);
   });
 });

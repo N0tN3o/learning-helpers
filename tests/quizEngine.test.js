@@ -270,7 +270,7 @@ describe('quizEngine', () => {
       mode: 'exam',
       questionType: 'find',
       examTier: 'hard',
-      examTimerEnabled: true,
+      examTimerMode: 'auto',
       soundEnabled: false,
     });
     const mocks = createMocks();
@@ -396,17 +396,6 @@ describe('quizEngine', () => {
     expect(engine2.startExam()).toBe(true);
     expect(untimedState.examTimeLimitSec).toBe(0);
     engine2.abortExam(true);
-
-    const legacyOffState = createState(FIXTURE_PACK, {
-      mode: 'exam',
-      examTimerEnabled: false,
-      soundEnabled: false,
-    });
-    const engine3 = createQuizEngine({ state: legacyOffState, ...createMocks() });
-    expect(engine3.startExam()).toBe(true);
-    expect(legacyOffState.examTimerMode).toBe('off');
-    expect(legacyOffState.examTimeLimitSec).toBe(0);
-    engine3.abortExam(true);
   });
 
   it('clears weak spots after one clean first-try drill without inflating lifetime round accuracy', () => {

@@ -57,9 +57,7 @@ export function loadSettings(pack) {
   const out = {};
   const samePack = !raw.activePackId || raw.activePackId === pack.id;
 
-  if (raw.mode === 'quiz') {
-    out.mode = 'practice';
-  } else if (raw.mode === 'study' || raw.mode === 'practice' || raw.mode === 'exam') {
+  if (raw.mode === 'study' || raw.mode === 'practice' || raw.mode === 'exam') {
     out.mode = raw.mode;
   }
 
@@ -110,12 +108,8 @@ export function loadSettings(pack) {
     }
   }
 
-  if (
-    raw.practiceRules ||
-    typeof raw.showContinentHint === 'boolean' ||
-    typeof raw.showBorders === 'boolean'
-  ) {
-    out.practiceRules = sanitizePracticeRules(raw.practiceRules, raw);
+  if (raw.practiceRules && typeof raw.practiceRules === 'object') {
+    out.practiceRules = sanitizePracticeRules(raw.practiceRules);
     out.practiceTier = detectPracticeTier(out.practiceRules);
   }
 
@@ -123,9 +117,8 @@ export function loadSettings(pack) {
     out.examTier = raw.examTier;
   }
 
-  if (raw.examTimerMode !== undefined || typeof raw.examTimerEnabled === 'boolean') {
-    out.examTimerMode = sanitizeExamTimerMode(raw.examTimerMode, raw.examTimerEnabled);
-    out.examTimerEnabled = out.examTimerMode !== 'off';
+  if (raw.examTimerMode !== undefined) {
+    out.examTimerMode = sanitizeExamTimerMode(raw.examTimerMode);
   }
 
   if (raw.examQuestionCount !== undefined) {
@@ -161,8 +154,7 @@ export function saveSettings(state) {
     practiceTier: state.practiceTier,
     practiceRules: { ...state.practiceRules },
     examTier: state.examTier,
-    examTimerMode: sanitizeExamTimerMode(state.examTimerMode, state.examTimerEnabled),
-    examTimerEnabled: sanitizeExamTimerMode(state.examTimerMode, state.examTimerEnabled) !== 'off',
+    examTimerMode: sanitizeExamTimerMode(state.examTimerMode),
     examQuestionCount: sanitizeExamQuestionCount(state.examQuestionCount),
     examFixedTimeSec: sanitizeExamFixedTimeSec(state.examFixedTimeSec),
     smartOrder: state.smartOrder,
@@ -299,14 +291,6 @@ function extractActiveRoundsMap(raw) {
         map[k] = { ...v, sessionKey: k };
       }
     }
-  } else if (
-    raw?.activeRound &&
-    typeof raw.activeRound === 'object' &&
-    Array.isArray(raw.activeRound.roundPoolIds) &&
-    raw.activeRound.roundPoolIds.length > 0
-  ) {
-    const key = raw.activeRound.sessionKey || buildRoundSessionKey(raw.activeRound);
-    map[key] = { ...raw.activeRound, sessionKey: key };
   }
   return map;
 }
@@ -340,8 +324,7 @@ export function loadProgress(packId, pack = null) {
   const mostRecent = pickMostRecentRound(activeRounds);
 
   return {
-    activeRound:
-      mostRecent || (raw.activeRound && typeof raw.activeRound === 'object' ? raw.activeRound : null),
+    activeRound: mostRecent,
     activeRounds,
     itemStats: sanitizeItemStats(raw.itemStats, pack),
     lifetime: sanitizeLifetime(raw.lifetime),
@@ -367,8 +350,6 @@ export function saveProgress(packId, state) {
     !preserveExistingRound &&
     state.roundPool.length > 0 &&
     (state.currentTarget !== null || (state.skippedReviewGate && state.skippedQueue.length > 0));
-
-  let activeRound = pickMostRecentRound(nextActiveRounds);
 
   if (!preserveExistingRound) {
     const scopeSrc = scope || state;
@@ -423,18 +404,12 @@ export function saveProgress(packId, state) {
           delete nextActiveRounds[oldKey];
         }
       }
-
-      activeRound = payload;
     } else {
       delete nextActiveRounds[sessionKey];
-      activeRound = pickMostRecentRound(nextActiveRounds);
     }
-  } else if (existing?.activeRound && typeof existing.activeRound === 'object' && !activeRound) {
-    activeRound = existing.activeRound;
   }
 
   return writeJson(progressKey(packId), {
-    activeRound,
     activeRounds: nextActiveRounds,
     itemStats: state.itemStats,
     lifetime: state.lifetime,
@@ -450,13 +425,29 @@ export function removeSavedActiveRound(packId, sessionKey) {
     return false;
   }
   delete nextActiveRounds[sessionKey];
-  const nextActiveRound = pickMostRecentRound(nextActiveRounds);
   return writeJson(progressKey(packId), {
-    activeRound: nextActiveRound,
     activeRounds: nextActiveRounds,
     itemStats: existing.itemStats || {},
     lifetime: sanitizeLifetime(existing.lifetime),
   });
+}
+
+export function clearPackProgress(packId) {
+  if (!packId) return;
+  try {
+    if (typeof localStorage === 'undefined') return;
+    localStorage.removeItem(progressKey(packId));
+  } catch (_) {
+    // Ignore storage removal errors
+  }
+}
+
+export function clearSubjectProgress(subjectId, packRegistry) {
+  if (!subjectId || !packRegistry) return;
+  const packs = packRegistry.getPacksBySubject(subjectId) || [];
+  for (const pack of packs) {
+    clearPackProgress(pack.id);
+  }
 }
 
 export function clearProgressStorage() {

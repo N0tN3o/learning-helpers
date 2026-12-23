@@ -10,7 +10,9 @@ import {
   saveCustomDeck,
 } from '../src/deck/deckService.js';
 import {
+  clearPackProgress,
   clearProgressStorage,
+  clearSubjectProgress,
   loadActivePackId,
   loadProgress,
   loadSettings,
@@ -134,12 +136,12 @@ describe('deckService & storage', () => {
     expect(loadSavedDecks(TEST_PACK.id, TEST_PACK)).toHaveLength(1);
   });
 
-  it('persists settings, clamps opacity, migrates legacy quiz mode, and preserves settings/decks on progress reset', () => {
+  it('persists settings, clamps opacity, rejects unknown modes, and preserves settings/decks on progress reset', () => {
     localStorage.setItem(
       'lh:v1:settings',
       JSON.stringify({
         activePackId: TEST_PACK.id,
-        mode: 'quiz',
+        mode: 'practice',
         selectedCat: 'catA',
         selectedSubcat: 'sub1',
         selectedContinent: 'Európa',
@@ -187,7 +189,7 @@ describe('deckService & storage', () => {
     expect(loadSavedDecks(TEST_PACK.id, TEST_PACK)).toHaveLength(1);
   });
 
-  it('persists flexible exam settings and migrates legacy examTimerEnabled:false', () => {
+  it('persists flexible exam settings and clears per-pack or per-subject progress', () => {
     const state = createState(TEST_PACK, {
       examQuestionCount: 20,
       examTimerMode: 'fixed',
@@ -198,14 +200,19 @@ describe('deckService & storage', () => {
     expect(reloaded.examQuestionCount).toBe(20);
     expect(reloaded.examTimerMode).toBe('fixed');
     expect(reloaded.examFixedTimeSec).toBe(1200);
-    expect(reloaded.examTimerEnabled).toBe(true);
 
-    localStorage.setItem(
-      'lh:v1:settings',
-      JSON.stringify({ activePackId: TEST_PACK.id, examTimerEnabled: false })
-    );
-    const migrated = loadSettings(TEST_PACK);
-    expect(migrated.examTimerMode).toBe('off');
-    expect(migrated.examTimerEnabled).toBe(false);
+    const untimed = createState(TEST_PACK, { examTimerMode: 'off' });
+    saveSettings(untimed);
+    expect(loadSettings(TEST_PACK).examTimerMode).toBe('off');
+
+    state.lifetime.completedRounds = 2;
+    saveProgress(TEST_PACK.id, state);
+    expect(loadProgress(TEST_PACK.id, TEST_PACK).lifetime.completedRounds).toBe(2);
+    clearPackProgress(TEST_PACK.id);
+    expect(loadProgress(TEST_PACK.id, TEST_PACK).lifetime.completedRounds).toBe(0);
+
+    saveProgress(TEST_PACK.id, state);
+    clearSubjectProgress('geography', { getPacksBySubject: () => [TEST_PACK] });
+    expect(loadProgress(TEST_PACK.id, TEST_PACK).lifetime.completedRounds).toBe(0);
   });
 });

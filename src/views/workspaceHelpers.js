@@ -105,7 +105,6 @@ export function buildExamSetupRulesText(state, poolCount) {
     itemCount: effectiveCount,
     tierId: state.examTier,
     timerMode: state.examTimerMode,
-    timerEnabled: state.examTimerEnabled,
     fixedTimeSec: state.examFixedTimeSec,
   });
   if (limit > 0 && state.examTimerMode === 'fixed') {
@@ -162,7 +161,6 @@ export function formatExamTimerBudgetText(state, availableCount) {
     itemCount: effectiveCount,
     tierId: state.examTier,
     timerMode: state.examTimerMode,
-    timerEnabled: state.examTimerEnabled,
     fixedTimeSec: state.examFixedTimeSec,
   });
   if (totalSec > 0 && state.examTimerMode === 'fixed') {
@@ -566,7 +564,7 @@ export function createExamConfirmDraft({
   }
 
   const baseLevel = state.selectedLevel || 'all';
-  const baseTimerMode = sanitizeExamTimerMode(state.examTimerMode, state.examTimerEnabled);
+  const baseTimerMode = sanitizeExamTimerMode(state.examTimerMode);
 
   const draft = {
     packId: selectedPackId,

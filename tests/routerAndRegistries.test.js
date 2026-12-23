@@ -116,6 +116,11 @@ describe('hashRouter allow-listing & Option B entry', () => {
       invalid: false,
     });
 
+    expect(parseHashRoute('#/profile', deps)).toEqual({
+      view: 'profile',
+      invalid: false,
+    });
+
     expect(parseHashRoute('#/track/hu-erettsegi-geo', deps)).toEqual({
       view: 'track',
       trackId: 'hu-erettsegi-geo',
@@ -162,6 +167,7 @@ describe('hashRouter allow-listing & Option B entry', () => {
 
   it('builds canonical route hashes cleanly', () => {
     expect(buildRouteHash({ view: 'landing' })).toBe('#/');
+    expect(buildRouteHash({ view: 'profile' })).toBe('#/profile');
     expect(buildRouteHash({ view: 'subject', subjectId: 'geography' })).toBe('#/geography');
     expect(
       buildRouteHash({ view: 'workspace', subjectId: 'geography', packId: 'world-landforms-101' })
@@ -248,6 +254,18 @@ describe('registries & contextual pack grouping', () => {
     expect(
       examTracks.getExamTracksForPack('world-landforms-erettsegi').map((t) => t.id)
     ).toContain('hu-erettsegi-geo');
+    const erettsegi = examTracks.getExamTrackById('hu-erettsegi-geo');
+    expect(erettsegi?.packIds).toEqual([
+      'world-landforms-erettsegi',
+      'world-hydrography-20',
+      'hungary-physical',
+      'hungary-counties',
+      'hungary-county-seats',
+      'europe-countries',
+      'europe-capitals',
+      'world-countries',
+      'world-capitals',
+    ]);
     expect(examTracks.GENERIC_EXAM_PRESETS.length).toBeGreaterThanOrEqual(3);
   });
 });

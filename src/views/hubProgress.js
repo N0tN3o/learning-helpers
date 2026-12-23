@@ -1,6 +1,7 @@
 import { featureMatchesLevel } from '../data/educationLevels.js';
+import { loadSavedDecks } from '../deck/deckService.js';
 import { getWeakFeatures } from '../quiz/spacedRepetition.js';
-import { buildRoundSessionKey, loadActivePackId, loadProgress } from '../state/storage.js';
+import { loadActivePackId, loadProgress } from '../state/storage.js';
 
 export function hasStartedActiveRound(ar) {
   if (!ar || typeof ar !== 'object') return false;
@@ -25,15 +26,7 @@ export function findAllContinuableRounds(packs, packRegistry = null) {
 
   for (const pack of packs) {
     const progress = loadProgress(pack.id, pack);
-    const roundsMap =
-      progress.activeRounds && Object.keys(progress.activeRounds).length > 0
-        ? progress.activeRounds
-        : progress.activeRound
-          ? {
-              [progress.activeRound.sessionKey || buildRoundSessionKey(progress.activeRound)]:
-                progress.activeRound,
-            }
-          : {};
+    const roundsMap = progress.activeRounds || {};
 
     for (const [sessionKey, ar] of Object.entries(roundsMap)) {
       if (!hasStartedActiveRound(ar)) continue;
@@ -113,4 +106,75 @@ export function groupPacks(packs) {
     groups.get(key).packs.push(pack);
   }
   return [...groups.values()];
+}
+
+export function summarizeSubjectProgress(subjectId, packRegistry, selectedLevel = 'all') {
+  const packs = packRegistry?.getPacksBySubject?.(subjectId) || [];
+  let totalItems = 0;
+  let practicedItems = 0;
+  let weakCount = 0;
+  let completedRounds = 0;
+  let completedExams = 0;
+  let bestExamGrade = 0;
+  let customDecksCount = 0;
+  let activeRoundsCount = 0;
+  let packsWithProgress = 0;
+  const packSummaries = [];
+
+  for (const pack of packs) {
+    const summary = summarizePackProgress(pack, selectedLevel);
+    const decks = loadSavedDecks(pack.id, pack);
+    const startedRounds = Object.values(summary.progress.activeRounds || {}).filter((ar) =>
+      hasStartedActiveRound(ar)
+    ).length;
+
+    const lt = summary.progress.lifetime || {};
+    const hasAny =
+      summary.practiced > 0 ||
+      (lt.completedRounds || 0) > 0 ||
+      (lt.completedExams || 0) > 0 ||
+      startedRounds > 0;
+    if (hasAny) packsWithProgress += 1;
+
+    // Exclude combined packs from grand item totals so items aren't double-counted
+    if (!pack.isCombined) {
+      totalItems += summary.total;
+      practicedItems += summary.practiced;
+      weakCount += summary.weakCount;
+    }
+
+    completedRounds += lt.completedRounds || 0;
+    completedExams += lt.completedExams || 0;
+    if ((lt.bestExamGrade || 0) > bestExamGrade) {
+      bestExamGrade = lt.bestExamGrade;
+    }
+    customDecksCount += decks.length;
+    activeRoundsCount += startedRounds;
+
+    packSummaries.push({
+      pack,
+      summary,
+      deckCount: decks.length,
+      startedRounds,
+      hasAny,
+    });
+  }
+
+  const pct = totalItems > 0 ? Math.round((practicedItems / totalItems) * 100) : 0;
+
+  return {
+    subjectId,
+    packCount: packs.length,
+    packsWithProgress,
+    totalItems,
+    practicedItems,
+    pct,
+    weakCount,
+    completedRounds,
+    completedExams,
+    bestExamGrade,
+    customDecksCount,
+    activeRoundsCount,
+    packSummaries,
+  };
 }
