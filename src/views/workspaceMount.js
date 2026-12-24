@@ -361,6 +361,15 @@ export function mountWorkspaceView({
       ws.openDeckBuilderDraft(existingDeck);
       ws.activeModal = 'deckBuilder';
       ws.bump();
+      callbacks.onDeckBuilderOpened?.({
+        action: existingDeck ? 'edit' : 'create',
+        existingItemCount:
+          existingDeck?.featureIds instanceof Set
+            ? existingDeck.featureIds.size
+            : Array.isArray(existingDeck?.featureIds)
+              ? existingDeck.featureIds.length
+              : 0,
+      });
     },
     closeModal: closeDeckBuilderModal,
     refreshColors() {

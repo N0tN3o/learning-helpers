@@ -178,6 +178,8 @@ export function createState(pack, savedSettings = {}, savedProgress = null, init
     firstTryIds: new Set(),
     wrongForCurrent: 0,
     hintActive: false,
+    roundHintsUsed: 0,
+    roundManualHintsUsed: 0,
     totalClicks: 0,
     correctClicks: 0,
     streak: 0,
@@ -255,6 +257,8 @@ export function switchPackState(state, newPack, savedProgress = null, initialDec
   state.firstTryIds.clear();
   state.wrongForCurrent = 0;
   state.hintActive = false;
+  state.roundHintsUsed = 0;
+  state.roundManualHintsUsed = 0;
   state.totalClicks = 0;
   state.correctClicks = 0;
   state.streak = 0;

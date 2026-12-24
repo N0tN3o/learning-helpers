@@ -24,6 +24,7 @@ import {
   resetExamRuntimeState,
 } from '../state/store.js';
 import { playSound } from '../utils/audio.js';
+import { capFeatureIds, getDeckSource } from '../utils/analytics.js';
 
 function shuffle(arr) {
   const copy = arr.slice();
@@ -46,6 +47,28 @@ export function createQuizEngine({
   let examTimerInterval = null;
   let examPreItemStats = null;
   const roundChoicesByTargetId = new Map();
+  const studyViewedIds = new Set();
+  let studySessionPackId = null;
+  let studySessionSubjectId = null;
+
+  function flushStudySession(reason = 'mode_changed') {
+    if (studyViewedIds.size === 0) return false;
+    const count = studyViewedIds.size;
+    const packId = studySessionPackId || state.pack?.id || null;
+    const subjectId = studySessionSubjectId || state.pack?.subject || 'geography';
+    studyViewedIds.clear();
+    studySessionPackId = null;
+    studySessionSubjectId = null;
+    onAnalyticsEvent('study_session_ended', {
+      pack_id: packId,
+      subject_id: subjectId,
+      items_viewed_count: count,
+      level: state.selectedLevel,
+      deck_source: getDeckSource(state.activeDeck),
+      reason,
+    });
+    return true;
+  }
 
   function snapshotStats(raw) {
     const out = {};
@@ -194,6 +217,8 @@ export function createQuizEngine({
       firstTryIds: new Set(state.firstTryIds),
       wrongForCurrent: state.wrongForCurrent,
       hintActive: state.hintActive,
+      roundHintsUsed: state.roundHintsUsed || 0,
+      roundManualHintsUsed: state.roundManualHintsUsed || 0,
       totalClicks: state.totalClicks,
       correctClicks: state.correctClicks,
       streak: state.streak,
@@ -238,6 +263,8 @@ export function createQuizEngine({
     state.firstTryIds = new Set(snap.firstTryIds);
     state.wrongForCurrent = snap.wrongForCurrent;
     state.hintActive = snap.hintActive;
+    state.roundHintsUsed = snap.roundHintsUsed || 0;
+    state.roundManualHintsUsed = snap.roundManualHintsUsed || 0;
     state.totalClicks = snap.totalClicks;
     state.correctClicks = snap.correctClicks;
     state.streak = snap.streak;
@@ -279,8 +306,15 @@ export function createQuizEngine({
       item_count: total,
       accuracy: acc,
       max_streak: state.maxStreak,
+      hints_used: state.roundHintsUsed || 0,
+      manual_hints_used: state.roundManualHintsUsed || 0,
+      skipped_count: state.skippedIds.size,
+      ever_skipped_count: state.everSkippedIds.size,
+      missed_count: state.missedIds.size,
+      missed_feature_ids: capFeatureIds(state.missedIds),
       is_subset_drill: Boolean(state.practiceSubsetIds),
       is_custom_deck: Boolean(state.activeDeck),
+      deck_source: getDeckSource(state.activeDeck),
     });
 
     // Remedial subset drills (weak spots, missed, skipped) clear mastery stats
@@ -299,8 +333,55 @@ export function createQuizEngine({
 
   function startNewRound(
     customPool = null,
-    { isPracticeMissed = false, isWeakSpots = false, isPracticeSkipped = false } = {}
+    {
+      isPracticeMissed = false,
+      isWeakSpots = false,
+      isPracticeSkipped = false,
+      abandonReason = 'restarted',
+    } = {}
   ) {
+    const hadActivePracticeRound =
+      state.mode === 'practice' &&
+      state.roundPool.length > 0 &&
+      (state.foundIds.size > 0 || state.totalClicks > 0 || state.everSkippedIds.size > 0) &&
+      (state.currentTarget !== null ||
+        state.skippedReviewGate ||
+        state.queue.length > 0 ||
+        state.skippedQueue.length > 0);
+    if (hadActivePracticeRound) {
+      const prevTotal = state.roundPool.length;
+      const prevScope = state.roundScope;
+      const prevDeckSource = prevScope
+        ? prevScope.isSharedDeck
+          ? 'shared_deck'
+          : prevScope.deckId
+            ? 'custom_deck'
+            : 'preset'
+        : getDeckSource(state.activeDeck);
+      onAnalyticsEvent('practice_round_abandoned', {
+        pack_id: prevScope?.packId || state.pack?.id || null,
+        subject_id: state.pack?.subject || 'geography',
+        question_type: prevScope?.questionType || state.questionType,
+        practice_tier: state.practiceTier,
+        level: prevScope?.selectedLevel || state.selectedLevel,
+        item_count: prevTotal,
+        found_count: state.foundIds.size,
+        skipped_count: state.skippedIds.size,
+        ever_skipped_count: state.everSkippedIds.size,
+        hints_used: state.roundHintsUsed || 0,
+        manual_hints_used: state.roundManualHintsUsed || 0,
+        missed_count: state.missedIds.size,
+        missed_feature_ids: capFeatureIds(state.missedIds),
+        completion_pct: prevTotal > 0 ? Math.round((state.foundIds.size / prevTotal) * 100) : 0,
+        is_subset_drill: prevScope ? Boolean(prevScope.hasSubset) : Boolean(state.practiceSubsetIds),
+        is_custom_deck: prevScope
+          ? Boolean(prevScope.deckId || prevScope.isSharedDeck)
+          : Boolean(state.activeDeck),
+        deck_source: prevDeckSource,
+        reason: abandonReason,
+      });
+    }
+
     clearTimers();
     roundChoicesByTargetId.clear();
     resetExamRuntimeState(state);
@@ -339,6 +420,8 @@ export function createQuizEngine({
     state.firstTryIds.clear();
     state.wrongForCurrent = 0;
     state.hintActive = false;
+    state.roundHintsUsed = 0;
+    state.roundManualHintsUsed = 0;
     state.totalClicks = 0;
     state.correctClicks = 0;
     state.streak = 0;
@@ -352,6 +435,40 @@ export function createQuizEngine({
     sidebar.updateStudyList();
     sidebar.renderDifficultyControls();
     onStateChange();
+
+    if (pool.length > 0) {
+      const subsetType = isWeakSpots
+        ? 'weak_spots'
+        : isPracticeMissed
+          ? 'missed'
+          : isPracticeSkipped
+            ? 'skipped'
+            : null;
+      onAnalyticsEvent('practice_round_started', {
+        pack_id: state.pack?.id || null,
+        subject_id: state.pack?.subject || 'geography',
+        question_type: state.questionType,
+        practice_tier: state.practiceTier,
+        level: state.selectedLevel,
+        item_count: pool.length,
+        is_subset_drill: Boolean(state.practiceSubsetIds),
+        subset_type: subsetType,
+        is_custom_deck: Boolean(state.activeDeck),
+        deck_source: getDeckSource(state.activeDeck),
+      });
+      if (isCustomSubset && subsetType) {
+        onAnalyticsEvent('remedial_drill_started', {
+          pack_id: state.pack?.id || null,
+          subject_id: state.pack?.subject || 'geography',
+          drill_type: subsetType,
+          question_type: state.questionType,
+          practice_tier: state.practiceTier,
+          level: state.selectedLevel,
+          item_count: pool.length,
+          deck_source: getDeckSource(state.activeDeck),
+        });
+      }
+    }
   }
 
   function restoreRound(savedRound) {
@@ -536,6 +653,8 @@ export function createQuizEngine({
         ? Math.floor(savedRound.wrongForCurrent)
         : 0;
     state.hintActive = Boolean(savedRound.hintActive);
+    state.roundHintsUsed = 0;
+    state.roundManualHintsUsed = 0;
     state.totalClicks = totalClicks;
     state.correctClicks = Math.min(totalClicks, rawCorrect);
     state.streak = streak;
@@ -624,13 +743,20 @@ export function createQuizEngine({
       timer_mode: state.examTimerMode,
       item_count: total,
       correct_count: state.foundIds.size,
+      wrong_count: state.examWrongIds.size,
+      skipped_count: state.skippedIds.size,
+      timed_out_count: state.examTimedOutIds.size,
+      missed_feature_ids: capFeatureIds(state.examWrongIds),
+      skipped_feature_ids: capFeatureIds(state.skippedIds),
       accuracy: pct,
       grade: gradeInfo.grade,
       timed_out: Boolean(timedOut),
       elapsed_sec: state.examElapsedSec || 0,
       level: state.selectedLevel,
       preset_label: state.examActivePresetLabel,
+      exam_config_source: state.examActivePresetLabel ? 'preset' : 'custom',
       is_custom_deck: Boolean(state.activeDeck),
+      deck_source: getDeckSource(state.activeDeck),
     });
 
     state.lifetime.completedExams += 1;
@@ -731,6 +857,8 @@ export function createQuizEngine({
     state.firstTryIds.clear();
     state.wrongForCurrent = 0;
     state.hintActive = false;
+    state.roundHintsUsed = 0;
+    state.roundManualHintsUsed = 0;
     state.totalClicks = 0;
     state.correctClicks = 0;
     state.streak = 0;
@@ -777,12 +905,36 @@ export function createQuizEngine({
       item_count: sampledPool.length,
       level: state.selectedLevel,
       preset_label: state.examActivePresetLabel,
+      exam_config_source: state.examActivePresetLabel ? 'preset' : 'custom',
       is_custom_deck: Boolean(state.activeDeck),
+      deck_source: getDeckSource(state.activeDeck),
     });
     return true;
   }
 
   function abortExam(silent = false) {
+    if (state.examStatus === 'running') {
+      onAnalyticsEvent('exam_aborted', {
+        pack_id: state.pack?.id || null,
+        subject_id: state.pack?.subject || 'geography',
+        question_type: state.questionType,
+        exam_tier: state.examTier,
+        timer_mode: state.examTimerMode,
+        item_count: state.roundPool.length,
+        answered_count: state.examAnswers.length,
+        correct_count: state.foundIds.size,
+        wrong_count: state.examWrongIds.size,
+        skipped_count: state.skippedIds.size,
+        missed_feature_ids: capFeatureIds(state.examWrongIds),
+        elapsed_sec: state.examElapsedSec || 0,
+        level: state.selectedLevel,
+        preset_label: state.examActivePresetLabel,
+        exam_config_source: state.examActivePresetLabel ? 'preset' : 'custom',
+        is_custom_deck: Boolean(state.activeDeck),
+        deck_source: getDeckSource(state.activeDeck),
+        reason: silent ? 'navigated_away' : 'user_aborted',
+      });
+    }
     if (examPreItemStats) {
       state.itemStats = snapshotStats(examPreItemStats);
       examPreItemStats = null;
@@ -802,6 +954,12 @@ export function createQuizEngine({
     state.hintActive = true;
     state.streak = 0;
     state.missedIds.add(target.id);
+    if (!wasHintActive) {
+      state.roundHintsUsed = (state.roundHintsUsed || 0) + 1;
+      if (recordStat) {
+        state.roundManualHintsUsed = (state.roundManualHintsUsed || 0) + 1;
+      }
+    }
     if (recordStat && !wasHintActive) {
       recordItemOutcome(state, target.id, 'hint');
     }
@@ -865,6 +1023,11 @@ export function createQuizEngine({
   }
 
   function selectStudyFeature(feature, _event = null, autoZoom = true) {
+    if (feature?.id) {
+      studyViewedIds.add(feature.id);
+      studySessionPackId = state.pack?.id || null;
+      studySessionSubjectId = state.pack?.subject || 'geography';
+    }
     state.selectedStudyId = feature.id;
     mapView.updateFeatureVisuals();
     sidebar.syncStudySelection();
@@ -1492,6 +1655,7 @@ export function createQuizEngine({
     flushPendingAdvance,
     activateHint,
     selectStudyFeature,
+    flushStudySession,
     handleFeatureClick,
     skipCurrentItem,
     startSkippedReview,

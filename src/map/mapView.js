@@ -15,9 +15,10 @@ import {
   resolveAtlasCountryGeoJson,
   resolveAtlasSubRegionGeoJson,
 } from '../utils/atlasGeometry.js';
+import { summarizeGesturePerf } from '../utils/analytics.js';
 import { getFeatureCenter } from '../utils/geo.js';
 import { getCategoryColors, getStatusColors } from '../utils/palette.js';
-import { loadRegionalBasemap } from './basemapLoader.js';
+import { isRegionalBasemapCached, loadRegionalBasemap } from './basemapLoader.js';
 
 const MAP_WIDTH = 1000;
 const MAP_HEIGHT = 540;
@@ -31,8 +32,15 @@ export function createMapView({
   onTooltipMove,
   onActiveZoomChange,
   onLoadStateChange,
+  onAnalyticsEvent = () => {},
 }) {
   let currentPack = pack;
+  const reportedBasemaps = new Set();
+  let gestureSampleFrames = 0;
+  let gestureSlowFrames = 0;
+  let gestureTotalDeltaMs = 0;
+  let lastGestureFrameTs = 0;
+  let perfSampleReported = false;
 
   let projection = null;
   let geoPath = null;
@@ -310,8 +318,28 @@ export function createMapView({
     regionalRiversPath = null;
     regionalSubBordersPath = null;
 
+    const fromCache = isRegionalBasemapCached(targetId);
+    const t0 = performance.now();
     loadRegionalBasemap(targetId).then((raw) => {
-      if (!raw || activeRegionalId !== targetId || currentPack?.regionalBasemap !== targetId) {
+      if (!raw) {
+        onAnalyticsEvent('basemap_load_failed', {
+          basemap_id: targetId,
+          pack_id: p?.id || null,
+          load_ms: Math.round(performance.now() - t0),
+          error_name: 'LoadFailed',
+        });
+        return;
+      }
+      if (!reportedBasemaps.has(targetId)) {
+        reportedBasemaps.add(targetId);
+        onAnalyticsEvent('basemap_loaded', {
+          basemap_id: targetId,
+          pack_id: p?.id || null,
+          load_ms: Math.round(performance.now() - t0),
+          from_cache: fromCache,
+        });
+      }
+      if (activeRegionalId !== targetId || currentPack?.regionalBasemap !== targetId) {
         return;
       }
       const countriesTopo = raw.countries;
@@ -1668,6 +1696,18 @@ export function createMapView({
 
   function drawFrame(now = performance.now()) {
     rafId = 0;
+    if (isInteracting && !perfSampleReported) {
+      const frameTs = typeof now === 'number' ? now : performance.now();
+      if (lastGestureFrameTs > 0) {
+        const dt = frameTs - lastGestureFrameTs;
+        if (dt > 0 && dt <= 250) {
+          gestureSampleFrames += 1;
+          gestureTotalDeltaMs += dt;
+          if (dt > 33.4) gestureSlowFrames += 1;
+        }
+      }
+      lastGestureFrameTs = frameTs;
+    }
     if (!ctx) return;
     if (!themeCache) rebuildThemeCache();
     if (!viewportFit.ready) {
@@ -1921,6 +1961,7 @@ export function createMapView({
     .on('start', (event) => {
       if (suppressZoomEvents) return;
       if (event?.sourceEvent) pendingTransition = null;
+      lastGestureFrameTs = 0;
       clearTimeout(interactEndTimer);
       clearTimeout(highResIdleTimer);
       highResIdleTimer = null;
@@ -1956,6 +1997,22 @@ export function createMapView({
       if (isInteracting) {
         interactEndTimer = setTimeout(() => {
           isInteracting = false;
+          lastGestureFrameTs = 0;
+          if (!perfSampleReported && gestureSampleFrames >= 24) {
+            const summary = summarizeGesturePerf({
+              frames: gestureSampleFrames,
+              slowFrames: gestureSlowFrames,
+              totalDeltaMs: gestureTotalDeltaMs,
+            });
+            if (summary) {
+              perfSampleReported = true;
+              onAnalyticsEvent('map_perf_sample', {
+                pack_id: currentPack?.id || null,
+                atlas_res: activeAtlasRes,
+                ...summary,
+              });
+            }
+          }
           requestRender();
           if (state.currentZoomK >= 2.2 && !highResLoaded) {
             scheduleHighResUpgrade();
@@ -2506,6 +2563,7 @@ export function createMapView({
   function upgradeToHighResAtlas() {
     if (highResLoaded) return Promise.resolve();
     if (highResPromise) return highResPromise;
+    const t0 = performance.now();
     highResPromise = (async () => {
       try {
         const { default: world50 } = await import('world-atlas/countries-50m.json');
@@ -2514,6 +2572,14 @@ export function createMapView({
         atlas50Maps = extractAtlasCountryMaps(world50);
         rebuildBasemapPaths();
         highResLoaded = true;
+        if (!reportedBasemaps.has('world-50m')) {
+          reportedBasemaps.add('world-50m');
+          onAnalyticsEvent('basemap_loaded', {
+            basemap_id: 'world-50m',
+            pack_id: currentPack?.id || null,
+            load_ms: Math.round(performance.now() - t0),
+          });
+        }
         if (!(regionalData && regionalData.id === currentPack?.regionalBasemap)) {
           setAtlasAttr('50m');
         }
@@ -2528,6 +2594,12 @@ export function createMapView({
         }
       } catch (err) {
         highResPromise = null;
+        onAnalyticsEvent('basemap_load_failed', {
+          basemap_id: 'world-50m',
+          pack_id: currentPack?.id || null,
+          load_ms: Math.round(performance.now() - t0),
+          error_name: err?.name || 'Error',
+        });
         console.warn('50m world atlas upgrade skipped; staying on 110m:', err);
       }
     })();
@@ -2548,11 +2620,20 @@ export function createMapView({
   }
 
   async function init() {
+    const t0 = performance.now();
     try {
       const { default: world110 } = await import('world-atlas/countries-110m.json');
       land110Data = topojson.feature(world110, world110.objects.land);
       borders110Data = topojson.mesh(world110, world110.objects.countries, (a, b) => a !== b);
       atlas110Maps = extractAtlasCountryMaps(world110);
+      if (!reportedBasemaps.has('world-110m')) {
+        reportedBasemaps.add('world-110m');
+        onAnalyticsEvent('basemap_loaded', {
+          basemap_id: 'world-110m',
+          pack_id: currentPack?.id || null,
+          load_ms: Math.round(performance.now() - t0),
+        });
+      }
       rebuildBasemapPaths();
       setAtlasAttr('110m');
 
@@ -2589,6 +2670,12 @@ export function createMapView({
 
       return true;
     } catch (err) {
+      onAnalyticsEvent('basemap_load_failed', {
+        basemap_id: 'world-110m',
+        pack_id: currentPack?.id || null,
+        load_ms: Math.round(performance.now() - t0),
+        error_name: err?.name || 'Error',
+      });
       console.error('World atlas load failed:', err);
       if (typeof onLoadStateChange === 'function') {
         onLoadStateChange({ loading: true, errorText: t('map.loadError') });
