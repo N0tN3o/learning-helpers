@@ -436,6 +436,15 @@ const workspace = mountWorkspaceView({
       }
     },
     onConfirmStartExam: (draft) => confirmAndStartExam(draft),
+    onDeckBuilderOpened: ({ action, existingItemCount }) => {
+      analytics.trackEvent('deck_builder_opened', {
+        pack_id: state.pack.id,
+        subject_id: state.pack.subject,
+        mode: state.mode,
+        action,
+        existing_item_count: existingItemCount,
+      });
+    },
   },
 });
 
@@ -911,6 +920,7 @@ function switchPack(
     }
   }
 
+  quizEngine.flushStudySession('pack_switched');
   switchPackState(state, newPack, nextProgress, targetDeck);
   if (restoredFilters) {
     state.selectedCat = restoredFilters.selectedCat;
@@ -987,6 +997,9 @@ function setMode(mode, shouldPersist = true) {
   if (!confirmLeaveRunningExam()) return;
 
   const prevMode = state.mode;
+  if (prevMode === 'study' && mode !== 'study') {
+    quizEngine.flushStudySession('mode_changed');
+  }
   if (prevMode === 'exam') {
     quizEngine.abortExam(true);
   } else if (mode === 'exam') {
@@ -1145,6 +1158,7 @@ function showHubView(route) {
 
   examConfirm.closeModal();
   if (currentView === 'workspace' && mapInitialized) {
+    quizEngine.flushStudySession('returned_to_hub');
     quizEngine.flushPendingAdvance();
     persistProgress();
     quizEngine.clearTimers();
@@ -1649,6 +1663,12 @@ function bindGlobalEvents() {
   }
 
   window.addEventListener('hashchange', handleHashChange);
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') {
+      quizEngine.flushStudySession('page_hidden');
+    }
+  });
 
   window.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && examConfirm.isOpen()) {

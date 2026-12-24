@@ -1,10 +1,23 @@
 export const DEFAULT_POSTHOG_HOST = 'https://eu.i.posthog.com';
+export const MAX_ANALYTICS_FEATURE_IDS = 20;
 
 const MAX_QUEUED_EVENTS = 30;
 
 export function getDeckSource(activeDeck) {
   if (!activeDeck) return 'preset';
   return activeDeck.isShared ? 'shared_deck' : 'custom_deck';
+}
+
+export function capFeatureIds(ids, limit = MAX_ANALYTICS_FEATURE_IDS) {
+  if (!ids) return [];
+  const out = [];
+  for (const id of ids) {
+    if (typeof id === 'string' && id) {
+      out.push(id);
+      if (out.length >= limit) break;
+    }
+  }
+  return out;
 }
 
 function defaultLoader() {

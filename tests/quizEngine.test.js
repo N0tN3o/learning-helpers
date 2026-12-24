@@ -655,4 +655,193 @@ describe('quizEngine', () => {
     engine.abortExam(true);
     expect(events.filter((e) => e.name === 'exam_aborted')).toHaveLength(1);
   });
+
+  it('tracks hints (manual vs auto), skips, and missed_feature_ids on practice completion and abandon', () => {
+    const events = [];
+    const state = createState(FIXTURE_PACK, {
+      mode: 'practice',
+      questionType: 'find',
+      practiceRules: PRACTICE_PRESETS.easy,
+      soundEnabled: false,
+    });
+    const engine = createQuizEngine({
+      state,
+      ...createMocks(),
+      onAnalyticsEvent: (name, props) => events.push({ name, props }),
+    });
+
+    const pool = state.features.slice(0, 3);
+    engine.startNewRound(pool);
+
+    // Trigger manual hint on item 1 (calling twice must count once per item)
+    const firstId = state.currentTarget.id;
+    engine.activateHint(true, true);
+    engine.activateHint(true, true);
+    engine.handleFeatureClick(state.currentTarget);
+    vi.advanceTimersByTime(600);
+
+    // Trigger auto-hint on item 2
+    const secondId = state.currentTarget.id;
+    engine.activateHint(true, false);
+    engine.handleFeatureClick(state.currentTarget);
+    vi.advanceTimersByTime(600);
+
+    // Give up (permanently skip) item 3 -> finishes the round
+    const thirdId = state.currentTarget.id;
+    engine.giveUpCurrentItem();
+
+    const completed = events.filter((e) => e.name === 'practice_round_completed');
+    expect(completed).toHaveLength(1);
+    expect(completed[0].props).toMatchObject({
+      hints_used: 2,
+      manual_hints_used: 1,
+      skipped_count: 1,
+      ever_skipped_count: 1,
+      missed_count: 2,
+    });
+    expect(completed[0].props.missed_feature_ids).toEqual([firstId, secondId]);
+    expect(thirdId).toBeTruthy();
+
+    // Start a second round, use a manual hint, skip, then abandon
+    engine.startNewRound(pool);
+    const abandonFirstId = state.currentTarget.id;
+    engine.activateHint(true, true);
+    engine.skipCurrentItem();
+    engine.startNewRound(pool, { abandonReason: 'restarted' });
+
+    const abandoned = events.filter((e) => e.name === 'practice_round_abandoned');
+    expect(abandoned).toHaveLength(1);
+    expect(abandoned[0].props).toMatchObject({
+      hints_used: 1,
+      manual_hints_used: 1,
+      ever_skipped_count: 1,
+      missed_count: 1,
+      reason: 'restarted',
+    });
+    expect(abandoned[0].props.missed_feature_ids).toEqual([abandonFirstId]);
+  });
+
+  it('tracks wrong/skipped/timed-out counts and feature IDs on exam completion and abort', () => {
+    const events = [];
+    const state = createState(FIXTURE_PACK, {
+      mode: 'exam',
+      questionType: 'find',
+      examTier: 'medium',
+      examQuestionCount: 3,
+      examTimerMode: 'off',
+      soundEnabled: false,
+    });
+    const engine = createQuizEngine({
+      state,
+      ...createMocks(),
+      onAnalyticsEvent: (name, props) => events.push({ name, props }),
+    });
+
+    expect(engine.startExam()).toBe(true);
+    const wrongTarget = state.currentTarget;
+    const decoy = state.features.find((f) => f.id !== wrongTarget.id);
+    engine.handleFeatureClick(decoy);
+    vi.advanceTimersByTime(700);
+
+    // Abort mid-exam and verify wrong_count + missed_feature_ids
+    engine.abortExam(false);
+    const aborted = events.filter((e) => e.name === 'exam_aborted');
+    expect(aborted).toHaveLength(1);
+    expect(aborted[0].props).toMatchObject({
+      wrong_count: 1,
+      skipped_count: 0,
+      missed_feature_ids: [wrongTarget.id],
+    });
+
+    // Run a 2-item exam: 1 wrong, 1 skipped -> finishes exam
+    state.examQuestionCount = 2;
+    expect(engine.startExam()).toBe(true);
+    const item1 = state.currentTarget;
+    const decoy1 = state.features.find((f) => f.id !== item1.id);
+    engine.handleFeatureClick(decoy1);
+    vi.advanceTimersByTime(700);
+    const item2 = state.currentTarget;
+    engine.giveUpCurrentItem();
+
+    const completed = events.filter((e) => e.name === 'exam_completed');
+    expect(completed).toHaveLength(1);
+    expect(completed[0].props).toMatchObject({
+      correct_count: 0,
+      wrong_count: 1,
+      skipped_count: 1,
+      timed_out_count: 0,
+      missed_feature_ids: [item1.id],
+      skipped_feature_ids: [item2.id],
+    });
+  });
+
+  it('emits remedial_drill_started only for subset drills with matching drill_type', () => {
+    const events = [];
+    const state = createState(FIXTURE_PACK, {
+      mode: 'practice',
+      questionType: 'find',
+      practiceRules: PRACTICE_PRESETS.easy,
+      soundEnabled: false,
+    });
+    const engine = createQuizEngine({
+      state,
+      ...createMocks(),
+      onAnalyticsEvent: (name, props) => events.push({ name, props }),
+    });
+
+    // Regular round must NOT emit remedial_drill_started
+    engine.startNewRound();
+    expect(events.filter((e) => e.name === 'remedial_drill_started')).toHaveLength(0);
+
+    const sample = [state.features[0]];
+    engine.startNewRound(sample, { isWeakSpots: true });
+    engine.startNewRound(sample, { isPracticeMissed: true });
+    engine.startNewRound(sample, { isPracticeSkipped: true });
+
+    const drills = events.filter((e) => e.name === 'remedial_drill_started');
+    expect(drills.map((e) => e.props.drill_type)).toEqual(['weak_spots', 'missed', 'skipped']);
+    for (const d of drills) {
+      expect(d.props).toMatchObject({
+        pack_id: FIXTURE_PACK.id,
+        item_count: 1,
+        deck_source: 'preset',
+      });
+    }
+  });
+
+  it('deduplicates viewed study features and flushes a single study_session_ended event', () => {
+    const events = [];
+    const state = createState(FIXTURE_PACK, {
+      mode: 'study',
+      soundEnabled: false,
+    });
+    const engine = createQuizEngine({
+      state,
+      ...createMocks(),
+      onAnalyticsEvent: (name, props) => events.push({ name, props }),
+    });
+
+    // Flushing with nothing viewed does nothing
+    expect(engine.flushStudySession('mode_changed')).toBe(false);
+    expect(events).toHaveLength(0);
+
+    engine.selectStudyFeature(state.features[0]);
+    engine.selectStudyFeature(state.features[0]);
+    engine.selectStudyFeature(state.features[1]);
+
+    expect(engine.flushStudySession('returned_to_hub')).toBe(true);
+    expect(events).toHaveLength(1);
+    expect(events[0].name).toBe('study_session_ended');
+    expect(events[0].props).toMatchObject({
+      pack_id: FIXTURE_PACK.id,
+      subject_id: 'geography',
+      items_viewed_count: 2,
+      deck_source: 'preset',
+      reason: 'returned_to_hub',
+    });
+
+    // Second flush after clearing does nothing
+    expect(engine.flushStudySession('page_hidden')).toBe(false);
+    expect(events).toHaveLength(1);
+  });
 });

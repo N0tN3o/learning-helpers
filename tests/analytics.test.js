@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   DEFAULT_POSTHOG_HOST,
+  MAX_ANALYTICS_FEATURE_IDS,
+  capFeatureIds,
   createAnalyticsClient,
   getDeckSource,
   sanitizeVirtualUrl,
@@ -215,5 +217,19 @@ describe('analytics (cookieless PostHog wrapper)', () => {
     expect(getDeckSource({ id: 'd1', isShared: false })).toBe('custom_deck');
     expect(getDeckSource({ id: 'd2' })).toBe('custom_deck');
     expect(getDeckSource({ id: 'shared', isShared: true })).toBe('shared_deck');
+  });
+
+  it('caps and sanitizes feature ID lists cleanly', () => {
+    expect(capFeatureIds(null)).toEqual([]);
+    expect(capFeatureIds(undefined)).toEqual([]);
+
+    const mixed = ['', null, 42, 'f-1', 'f-2', 'f-3', 'f-4'];
+    expect(capFeatureIds(mixed, 2)).toEqual(['f-1', 'f-2']);
+
+    const many = Array.from({ length: MAX_ANALYTICS_FEATURE_IDS + 10 }, (_, i) => `feat-${i}`);
+    const capped = capFeatureIds(new Set(many));
+    expect(capped).toHaveLength(MAX_ANALYTICS_FEATURE_IDS);
+    expect(capped[0]).toBe('feat-0');
+    expect(capped[capped.length - 1]).toBe(`feat-${MAX_ANALYTICS_FEATURE_IDS - 1}`);
   });
 });
