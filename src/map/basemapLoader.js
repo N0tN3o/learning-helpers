@@ -9,6 +9,10 @@ export function hasRegionalBasemap(id) {
   return typeof id === 'string' && Object.prototype.hasOwnProperty.call(BASEMAP_LOADERS, id);
 }
 
+export function isRegionalBasemapCached(id) {
+  return basemapCache.has(id);
+}
+
 export function loadRegionalBasemap(id) {
   if (!hasRegionalBasemap(id)) {
     return Promise.resolve(null);

@@ -517,6 +517,7 @@ mapView = createMapView({
   onTooltipMove: (event) => hud.moveTooltip(event),
   onActiveZoomChange: (key) => workspace.setActiveZoomRegion(key),
   onLoadStateChange: (info) => workspace.setLoadState(info),
+  onAnalyticsEvent: (name, props) => analytics.trackEvent(name, props),
 });
 
 quizEngine = createQuizEngine({
@@ -1825,6 +1826,7 @@ function bindGlobalEvents() {
 
 async function init() {
   analytics.init({ enabled: state.analyticsEnabled !== false });
+  analytics.installErrorHandlers();
   applyAppearance({ redrawMap: false });
   refreshPackUI();
   sidebar.syncResponsiveState();
@@ -2194,6 +2196,12 @@ init();
 
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./sw.js').catch(() => {});
+    navigator.serviceWorker.register('./sw.js').catch((err) => {
+      analytics.trackError({
+        errorType: 'sw_register_failed',
+        source: 'service_worker',
+        message: err?.message || err?.name || 'Service worker registration failed',
+      });
+    });
   });
 }

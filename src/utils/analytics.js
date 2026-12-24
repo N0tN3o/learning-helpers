@@ -2,6 +2,9 @@ export const DEFAULT_POSTHOG_HOST = 'https://eu.i.posthog.com';
 export const MAX_ANALYTICS_FEATURE_IDS = 20;
 
 const MAX_QUEUED_EVENTS = 30;
+const MAX_ERRORS_PER_SESSION = 5;
+const ALLOWED_UTM_KEYS = ['utm_source', 'utm_medium', 'utm_campaign'];
+const MAX_UTM_LEN = 64;
 
 export function getDeckSource(activeDeck) {
   if (!activeDeck) return 'preset';
@@ -36,6 +39,109 @@ function defaultGetLocation() {
   return typeof window !== 'undefined' ? window.location : null;
 }
 
+function defaultGetReferrer() {
+  return typeof document !== 'undefined' ? document.referrer || '' : '';
+}
+
+export function getEnvironmentProps(win = null, nav = null) {
+  const w = win !== null ? win : typeof window !== 'undefined' ? window : null;
+  const n = nav !== null ? nav : typeof navigator !== 'undefined' ? navigator : null;
+  const out = {};
+  if (w && typeof w.matchMedia === 'function') {
+    out.pointer_type = w.matchMedia('(pointer: coarse)').matches ? 'coarse' : 'fine';
+    out.display_mode =
+      w.matchMedia('(display-mode: standalone)').matches || n?.standalone === true
+        ? 'standalone'
+        : 'browser';
+  }
+  if (w && Number.isFinite(w.devicePixelRatio) && w.devicePixelRatio > 0) {
+    const dpr = w.devicePixelRatio;
+    out.dpr_bucket = dpr <= 1.25 ? '1x' : dpr <= 2.25 ? '2x' : '3x+';
+  }
+  if (n && typeof n.onLine === 'boolean') {
+    out.is_offline = !n.onLine;
+  }
+  return out;
+}
+
+function defaultGetContext() {
+  return getEnvironmentProps();
+}
+
+function sanitizeUtmValue(raw) {
+  if (typeof raw !== 'string') return null;
+  const cleaned = raw.replace(/[\r\n\t]+/g, ' ').trim().slice(0, MAX_UTM_LEN);
+  return cleaned || null;
+}
+
+export function extractSafeAttribution(loc = null, referrer = '') {
+  const out = {};
+  if (loc && typeof loc.search === 'string' && loc.search) {
+    try {
+      const params = new URLSearchParams(loc.search);
+      for (const key of ALLOWED_UTM_KEYS) {
+        const val = sanitizeUtmValue(params.get(key));
+        if (val) out[key] = val;
+      }
+    } catch {
+      // Ignore malformed query strings.
+    }
+  }
+  if (typeof referrer === 'string' && referrer.trim()) {
+    try {
+      const refUrl = new URL(referrer.trim());
+      const sameOrigin =
+        loc && typeof loc.origin === 'string' && loc.origin && refUrl.origin === loc.origin;
+      if (
+        !sameOrigin &&
+        (refUrl.protocol === 'http:' || refUrl.protocol === 'https:') &&
+        refUrl.hostname
+      ) {
+        out.referrer_domain = refUrl.hostname.toLowerCase().slice(0, 128);
+      }
+    } catch {
+      // Ignore invalid referrer URLs.
+    }
+  }
+  return out;
+}
+
+export function sanitizeErrorText(raw, maxLen = 160) {
+  if (raw === null || raw === undefined) return 'Unknown error';
+  const cleaned = String(raw)
+    .replace(/https?:\/\/[^\s)]+/gi, '[url]')
+    .replace(/#deck=[^\s&)]+/gi, '#deck=[redacted]')
+    .replace(/#(?!deck=\[redacted\])[^\s)]+/g, '[hash]')
+    .replace(/\?[^\s)]+/g, '[query]')
+    .replace(/\S+@\S+\.\S+/g, '[email]')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, maxLen);
+  return cleaned || 'Unknown error';
+}
+
+export function summarizeGesturePerf({ frames = 0, slowFrames = 0, totalDeltaMs = 0 } = {}) {
+  if (
+    !Number.isFinite(frames) ||
+    frames <= 0 ||
+    !Number.isFinite(totalDeltaMs) ||
+    totalDeltaMs <= 0
+  ) {
+    return null;
+  }
+  const avgFps = Math.round((frames * 1000) / totalDeltaMs);
+  const safeSlow = Math.max(0, Math.min(frames, Number.isFinite(slowFrames) ? slowFrames : 0));
+  const slowRatio = safeSlow / frames;
+  const fpsBucket =
+    avgFps >= 55 ? '60+' : avgFps >= 45 ? '45-54' : avgFps >= 30 ? '30-44' : '<30';
+  return {
+    fps_bucket: fpsBucket,
+    dropped_below_30fps: avgFps < 30 || slowRatio >= 0.2,
+    slow_frame_pct: Math.round(slowRatio * 100),
+    sample_frames: Math.round(frames),
+  };
+}
+
 /**
  * Builds a clean, allow-listed virtual URL for hash routes without exposing
  * query strings or shareable `#deck=...` payloads.
@@ -63,8 +169,16 @@ export function sanitizeVirtualUrl(route = {}, loc = null) {
   return virtualHash;
 }
 
-function cleanEventProps(props, releaseChannel) {
-  const out = { release_channel: releaseChannel };
+function cleanEventProps(props, releaseChannel, contextProps = null) {
+  const out = {};
+  if (contextProps && typeof contextProps === 'object') {
+    for (const [key, val] of Object.entries(contextProps)) {
+      if (val !== undefined) {
+        out[key] = val;
+      }
+    }
+  }
+  out.release_channel = releaseChannel;
   if (props && typeof props === 'object') {
     for (const [key, val] of Object.entries(props)) {
       if (val !== undefined) {
@@ -82,6 +196,8 @@ export function createAnalyticsClient({
   loader = defaultLoader,
   scheduleInit = defaultScheduleInit,
   getLocation = defaultGetLocation,
+  getReferrer = defaultGetReferrer,
+  getContext = defaultGetContext,
 } = {}) {
   const trimmedKey = typeof apiKey === 'string' ? apiKey.trim() : '';
   const trimmedHost =
@@ -92,6 +208,10 @@ export function createAnalyticsClient({
   let loading = false;
   let scheduled = false;
   let lastPageviewUrl = null;
+  let attributionSent = false;
+  let errorCount = 0;
+  let removeErrorHandlers = null;
+  const seenErrors = new Set();
   const queue = [];
 
   function safeCapture(name, payload) {
@@ -165,7 +285,13 @@ export function createAnalyticsClient({
 
   function trackEvent(name, props = {}) {
     if (!trimmedKey || !enabled || typeof name !== 'string' || !name) return;
-    const payload = cleanEventProps(props, releaseChannel);
+    let contextProps = null;
+    try {
+      contextProps = typeof getContext === 'function' ? getContext() : null;
+    } catch {
+      contextProps = null;
+    }
+    const payload = cleanEventProps(props, releaseChannel, contextProps);
     if (client) {
       safeCapture(name, payload);
     } else if (queue.length < MAX_QUEUED_EVENTS) {
@@ -175,16 +301,78 @@ export function createAnalyticsClient({
 
   function trackPageview({ view = 'landing', subjectId = null, packId = null, trackId = null } = {}) {
     if (!trimmedKey || !enabled) return;
-    const url = sanitizeVirtualUrl({ view, subjectId, packId, trackId }, getLocation());
+    const loc = getLocation();
+    const url = sanitizeVirtualUrl({ view, subjectId, packId, trackId }, loc);
     if (url === lastPageviewUrl) return;
     lastPageviewUrl = url;
-    trackEvent('$pageview', {
+    const payload = {
       $current_url: url,
       view,
       subject_id: subjectId,
       pack_id: packId,
       track_id: trackId,
-    });
+    };
+    if (!attributionSent) {
+      attributionSent = true;
+      Object.assign(payload, extractSafeAttribution(loc, getReferrer()));
+    }
+    trackEvent('$pageview', payload);
+  }
+
+  function trackError({ errorType = 'runtime', source = 'window', message = '', detail = null } = {}) {
+    if (!trimmedKey || !enabled || errorCount >= MAX_ERRORS_PER_SESSION) return false;
+    const scrubbed = sanitizeErrorText(message);
+    const key = `${errorType}|${source}|${scrubbed}`;
+    if (seenErrors.has(key)) return false;
+    seenErrors.add(key);
+    errorCount += 1;
+    const props = {
+      error_type: errorType,
+      source,
+      message: scrubbed,
+    };
+    if (detail) {
+      props.detail = detail;
+    }
+    trackEvent('app_error', props);
+    return true;
+  }
+
+  function installErrorHandlers(targetWin = null) {
+    const w = targetWin || (typeof window !== 'undefined' ? window : null);
+    if (!w || typeof w.addEventListener !== 'function') {
+      return () => {};
+    }
+    if (removeErrorHandlers) {
+      return removeErrorHandlers;
+    }
+    const onError = (event) => {
+      trackError({
+        errorType: 'uncaught_error',
+        source: 'window',
+        message: event?.message || event?.error?.message || event?.error?.name || 'Error',
+      });
+    };
+    const onRejection = (event) => {
+      const reason = event?.reason;
+      trackError({
+        errorType: 'unhandled_rejection',
+        source: 'promise',
+        message:
+          reason?.message ||
+          (typeof reason === 'string' ? reason : reason?.name || 'Unhandled promise rejection'),
+      });
+    };
+    w.addEventListener('error', onError);
+    w.addEventListener('unhandledrejection', onRejection);
+    removeErrorHandlers = () => {
+      if (typeof w.removeEventListener === 'function') {
+        w.removeEventListener('error', onError);
+        w.removeEventListener('unhandledrejection', onRejection);
+      }
+      removeErrorHandlers = null;
+    };
+    return removeErrorHandlers;
   }
 
   return {
@@ -194,6 +382,8 @@ export function createAnalyticsClient({
     isConfigured: () => Boolean(trimmedKey),
     trackEvent,
     trackPageview,
+    trackError,
+    installErrorHandlers,
   };
 }
 
