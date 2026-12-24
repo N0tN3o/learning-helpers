@@ -10,6 +10,7 @@ import {
   saveCustomDeck,
 } from '../src/deck/deckService.js';
 import {
+  buildRoundSessionKey,
   clearPackProgress,
   clearProgressStorage,
   clearSubjectProgress,
@@ -215,5 +216,62 @@ describe('deckService & storage', () => {
     saveProgress(TEST_PACK.id, state);
     clearSubjectProgress('geography', { getPacksBySubject: () => [TEST_PACK] });
     expect(loadProgress(TEST_PACK.id, TEST_PACK).lifetime.completedRounds).toBe(0);
+  });
+
+  it('persists completed practice rounds separately from activeRounds and clears them on new active round', () => {
+    const state = createState(TEST_PACK, { mode: 'practice', questionType: 'find' });
+    const sessionKey = buildRoundSessionKey(state);
+    state.roundScope = {
+      packId: TEST_PACK.id,
+      deckId: null,
+      isSharedDeck: false,
+      questionType: 'find',
+      selectedLevel: 'all',
+      selectedCat: 'all',
+      selectedSubcat: 'all',
+      selectedContinent: 'all',
+      weakSubsetMode: false,
+      skippedSubsetMode: false,
+      hasSubset: false,
+      sessionKey,
+    };
+    state.roundPool = [state.features[0], state.features[1]];
+    state.queue = [];
+    state.skippedQueue = [];
+    state.skippedReviewGate = false;
+    state.currentTarget = null;
+    state.foundIds = new Set(['f1', 'f2']);
+    state.firstTryIds = new Set(['f1']);
+    state.missedIds = new Set(['f2']);
+    state.totalClicks = 3;
+    state.correctClicks = 2;
+    state.maxStreak = 1;
+    state.lifetime.completedRounds = 1;
+
+    saveProgress(TEST_PACK.id, state);
+    const loaded = loadProgress(TEST_PACK.id, TEST_PACK);
+    expect(Object.keys(loaded.activeRounds)).toHaveLength(0);
+    expect(loaded.activeRound).toBeNull();
+    expect(loaded.completedRounds[sessionKey]).toMatchObject({
+      completed: true,
+      sessionKey,
+      roundPoolIds: ['f1', 'f2'],
+      foundIds: ['f1', 'f2'],
+      missedIds: ['f2'],
+      firstTryIds: ['f1'],
+      totalClicks: 3,
+      correctClicks: 2,
+    });
+
+    // Starting a new active round in the same pack clears completedRounds
+    state.roundPool = [state.features[0], state.features[1]];
+    state.currentTarget = state.features[0];
+    state.queue = [state.features[1]];
+    state.foundIds = new Set();
+    saveProgress(TEST_PACK.id, state);
+
+    const afterRestart = loadProgress(TEST_PACK.id, TEST_PACK);
+    expect(Object.keys(afterRestart.completedRounds)).toHaveLength(0);
+    expect(afterRestart.activeRounds[sessionKey]).toBeTruthy();
   });
 });

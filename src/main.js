@@ -12,7 +12,12 @@ import * as examTracks from './data/examTracks.js';
 import { isValidEducationLevel } from './data/educationLevels.js';
 import { buildRouteHash, parseHashRoute } from './router/hashRouter.js';
 import { t } from './i18n/index.js';
-import { analytics, getDeckSource } from './utils/analytics.js';
+import {
+  analytics,
+  getDeckSource,
+  getPresetPackTitle,
+  summarizeCustomDeckContents,
+} from './utils/analytics.js';
 import {
   buildDeckShareUrl,
   extractDeckTokenFromHash,
@@ -67,6 +72,18 @@ const initialRouteOnBoot = __FEATURE_SUITE_HUB__
   ? parseHashRoute(window.location.hash, { subjectRegistry, packRegistry, examTracks })
   : null;
 
+const startsInHub = Boolean(
+  __FEATURE_SUITE_HUB__ &&
+    initialRouteOnBoot &&
+    initialRouteOnBoot.view !== 'workspace' &&
+    initialRouteOnBoot.view !== 'shared-deck'
+);
+if (startsInHub) {
+  document.body.classList.add('is-hub-view');
+} else {
+  delete document.documentElement.dataset.bootView;
+}
+
 const initialPack = sharedDeckOnBoot
   ? packRegistry.getPackById(sharedDeckOnBoot.packId)
   : initialRouteOnBoot?.view === 'workspace'
@@ -91,7 +108,7 @@ let quizEngine = null;
 let mapView = null;
 let mapInitialized = false;
 let mapInitPromise = null;
-let currentView = 'workspace';
+let currentView = startsInHub ? 'hub' : 'workspace';
 let currentHubRouteView = 'landing';
 let hubController = null;
 let pendingHubLaunch = null;
@@ -116,9 +133,7 @@ function confirmLeaveRunningExam() {
 }
 
 async function copyShareUrl(deck, targetPack = state.pack) {
-  const itemCount = Array.isArray(deck?.featureIds)
-    ? deck.featureIds.length
-    : deck?.featureIds?.size || 0;
+  const deckSummary = summarizeCustomDeckContents(targetPack, deck?.featureIds);
   try {
     const url = buildDeckShareUrl(deck, targetPack, window.location.href);
     if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
@@ -129,7 +144,8 @@ async function copyShareUrl(deck, targetPack = state.pack) {
     }
     analytics.trackEvent('custom_deck_shared', {
       pack_id: targetPack.id,
-      item_count: itemCount,
+      pack_title: getPresetPackTitle(targetPack),
+      ...deckSummary,
     });
   } catch (_) {
     try {
@@ -137,7 +153,8 @@ async function copyShareUrl(deck, targetPack = state.pack) {
       window.prompt(t('toast.linkCopyFallbackTitle'), url);
       analytics.trackEvent('custom_deck_shared', {
         pack_id: targetPack.id,
-        item_count: itemCount,
+        pack_title: getPresetPackTitle(targetPack),
+        ...deckSummary,
       });
     } catch (_err) {
       hud.showToast('wrong', t('deck.needOneItem'), '', 2000);
@@ -310,6 +327,7 @@ const workspace = mountWorkspaceView({
         });
         analytics.trackEvent('pack_opened', {
           pack_id: state.pack.id,
+          pack_title: getPresetPackTitle(state.pack),
           subject_id: state.pack.subject,
           mode: state.mode,
           level: state.selectedLevel,
@@ -439,6 +457,7 @@ const workspace = mountWorkspaceView({
     onDeckBuilderOpened: ({ action, existingItemCount }) => {
       analytics.trackEvent('deck_builder_opened', {
         pack_id: state.pack.id,
+        pack_title: getPresetPackTitle(state.pack),
         subject_id: state.pack.subject,
         mode: state.mode,
         action,
@@ -457,6 +476,23 @@ function clearStaleStudySelection() {
     state.selectedStudyId = null;
     hud.hideStudyDetail();
   }
+}
+
+function isCompletedPracticeRoundInState(st = state) {
+  return Boolean(
+    st.mode === 'practice' &&
+      st.roundPool.length > 0 &&
+      st.currentTarget === null &&
+      !st.skippedReviewGate &&
+      st.queue.length === 0 &&
+      st.skippedQueue.length === 0 &&
+      (st.foundIds.size > 0 || st.skippedIds.size > 0)
+  );
+}
+
+function findMatchingCompletedRound(progress, st = state) {
+  const key = buildRoundSessionKey(st);
+  return progress?.completedRounds?.[key] || null;
 }
 
 function restoreOrStartPracticeForCurrentScope() {
@@ -482,6 +518,10 @@ function restoreOrStartPracticeForCurrentScope() {
         2400
       );
     }
+    return;
+  }
+  const completed = stored.completedRounds?.[scopeKey];
+  if (completed && quizEngine.restoreCompletedRound(completed)) {
     return;
   }
   quizEngine.startNewRound(null, { abandonReason: 'filter_changed' });
@@ -559,6 +599,7 @@ function setQuestionType(nextType) {
 
   analytics.trackEvent('question_type_changed', {
     pack_id: state.pack.id,
+    pack_title: getPresetPackTitle(state.pack),
     subject_id: state.pack.subject,
     mode: state.mode,
     from_question_type: prevType,
@@ -659,10 +700,15 @@ function activateDeck(deck, reason = 'loaded') {
   }
 
   const count = state.activeDeck ? state.activeDeck.featureIds.size : state.features.length;
+  const deckSummary = state.activeDeck
+    ? summarizeCustomDeckContents(state.pack, state.activeDeck.featureIds)
+    : null;
   if (reason === 'saved') {
     analytics.trackEvent('custom_deck_saved', {
       pack_id: state.pack.id,
-      item_count: count,
+      pack_title: getPresetPackTitle(state.pack),
+      subject_id: state.pack.subject,
+      ...(deckSummary || { item_count: count }),
     });
     hud.showToast(
       'correct',
@@ -680,8 +726,9 @@ function activateDeck(deck, reason = 'loaded') {
   } else {
     analytics.trackEvent('custom_deck_opened', {
       pack_id: state.pack.id,
+      pack_title: getPresetPackTitle(state.pack),
       subject_id: state.pack.subject,
-      item_count: count,
+      ...(deckSummary || { item_count: count }),
       surface: reason === 'local' ? 'hub' : 'sidebar',
     });
     hud.showToast(
@@ -975,7 +1022,10 @@ function switchPack(
   } else {
     const restored = quizEngine.restoreRound(matchedRound);
     if (!restored) {
-      quizEngine.startNewRound();
+      const completed = findMatchingCompletedRound(nextProgress, state);
+      if (!quizEngine.restoreCompletedRound(completed)) {
+        quizEngine.startNewRound();
+      }
     } else if (
       state.foundIds.size > 0 ||
       state.totalClicks > 0 ||
@@ -1018,6 +1068,7 @@ function setMode(mode, shouldPersist = true) {
   if (mode !== prevMode) {
     analytics.trackEvent('mode_changed', {
       pack_id: state.pack.id,
+      pack_title: getPresetPackTitle(state.pack),
       subject_id: state.pack.subject,
       from_mode: prevMode,
       to_mode: mode,
@@ -1033,11 +1084,14 @@ function setMode(mode, shouldPersist = true) {
       const restoredSnap = quizEngine.restorePracticeSnapshot();
       if (!restoredSnap) {
         const stored = loadProgress(state.pack.id, state.pack);
-        const storedRound =
-          stored.activeRounds?.[buildRoundSessionKey(state)] || stored.activeRound;
+        const scopeKey = buildRoundSessionKey(state);
+        const storedRound = stored.activeRounds?.[scopeKey] || stored.activeRound;
         const restoredSaved = quizEngine.restoreRound(storedRound);
         if (!restoredSaved) {
-          quizEngine.startNewRound();
+          const completed = stored.completedRounds?.[scopeKey] || null;
+          if (!quizEngine.restoreCompletedRound(completed)) {
+            quizEngine.startNewRound();
+          }
         }
       }
     } else if (state.quizFiltersDirty) {
@@ -1045,7 +1099,9 @@ function setMode(mode, shouldPersist = true) {
     } else {
       mapView.updateFeatureVisuals();
       hud.updateHUD();
-      if (isReverseMode(state) && state.currentTarget) {
+      if (isCompletedPracticeRoundInState(state)) {
+        hud.showSummaryModal();
+      } else if (isReverseMode(state) && state.currentTarget) {
         quizEngine.focusCurrentTarget();
       }
     }
@@ -1183,6 +1239,7 @@ function showHubView(route) {
       document.title = `${t('hub.suiteTitle')} | ${t('hub.suiteSubtitle')}`;
     }
   }
+  delete document.documentElement.dataset.bootView;
   document.body.classList.add('is-hub-view');
   dom.suiteHub.classList.remove('is-hidden');
   hubController.render(route);
@@ -1198,8 +1255,9 @@ function bootInitialWorkspaceRound() {
   if (sharedDeckOnBoot) {
     analytics.trackEvent('shared_deck_opened', {
       pack_id: state.pack.id,
+      pack_title: getPresetPackTitle(state.pack),
       subject_id: state.pack.subject,
-      item_count: sharedDeckOnBoot.featureIds.length,
+      ...summarizeCustomDeckContents(state.pack, sharedDeckOnBoot.featureIds),
       entry: 'boot',
     });
   }
@@ -1252,7 +1310,10 @@ function bootInitialWorkspaceRound() {
   if (invalidShareHashOnBoot) {
     clearDeckHash();
     if (!quizEngine.restoreRound(savedProgress.activeRound)) {
-      quizEngine.startNewRound();
+      const completed = findMatchingCompletedRound(savedProgress, state);
+      if (!quizEngine.restoreCompletedRound(completed)) {
+        quizEngine.startNewRound();
+      }
     }
     hud.showToast('wrong', t('toast.deckInvalidLinkTitle'), t('toast.deckInvalidLinkSub'), 3200);
     return;
@@ -1274,7 +1335,10 @@ function bootInitialWorkspaceRound() {
       );
     }
   } else {
-    quizEngine.startNewRound();
+    const completed = findMatchingCompletedRound(savedProgress, state);
+    if (!quizEngine.restoreCompletedRound(completed)) {
+      quizEngine.startNewRound();
+    }
   }
 }
 
@@ -1294,6 +1358,7 @@ async function enterWorkspace({
   const wasInitialized = mapInitialized;
   const cameFromHub = currentView === 'hub';
   currentView = 'workspace';
+  delete document.documentElement.dataset.bootView;
   document.body.classList.remove('is-hub-view');
   if (dom.suiteHub) dom.suiteHub.classList.add('is-hidden');
   if (__FEATURE_SUITE_HUB__) {
@@ -1317,6 +1382,7 @@ async function enterWorkspace({
   });
   analytics.trackEvent('pack_opened', {
     pack_id: targetPack.id,
+    pack_title: getPresetPackTitle(targetPack),
     subject_id: targetPack.subject,
     mode: mode || state.mode,
     level: state.selectedLevel,
@@ -1446,6 +1512,12 @@ async function enterWorkspace({
   } else {
     mapView.updateFeatureVisuals();
     hud.updateHUD();
+    if (
+      isCompletedPracticeRoundInState(state) ||
+      (state.mode === 'exam' && state.examStatus === 'finished')
+    ) {
+      hud.showSummaryModal();
+    }
   }
 }
 
@@ -1563,10 +1635,12 @@ function handleHashChange() {
         quizEngine.abortExam(true);
       }
       deckBuilder.closeModal();
+      const sharedPack = packRegistry.getPackById(decoded.packId);
       analytics.trackEvent('shared_deck_opened', {
         pack_id: decoded.packId,
-        subject_id: packRegistry.getPackById(decoded.packId)?.subject || 'geography',
-        item_count: decoded.featureIds.length,
+        pack_title: getPresetPackTitle(sharedPack),
+        subject_id: sharedPack?.subject || 'geography',
+        ...summarizeCustomDeckContents(sharedPack, decoded.featureIds),
         entry: 'hashchange',
       });
       enterWorkspace({ packId: decoded.packId, deck: decoded, reason: 'shared' });
@@ -1631,10 +1705,12 @@ function handleHashChange() {
     quizEngine.abortExam(true);
   }
   deckBuilder.closeModal();
+  const sharedPack = packRegistry.getPackById(decoded.packId);
   analytics.trackEvent('shared_deck_opened', {
     pack_id: decoded.packId,
-    subject_id: packRegistry.getPackById(decoded.packId)?.subject || 'geography',
-    item_count: decoded.featureIds.length,
+    pack_title: getPresetPackTitle(sharedPack),
+    subject_id: sharedPack?.subject || 'geography',
+    ...summarizeCustomDeckContents(sharedPack, decoded.featureIds),
     entry: 'hashchange',
   });
   if (decoded.packId !== state.pack.id) {
@@ -1883,6 +1959,7 @@ async function init() {
             kind: recommendation.kind || null,
             action_type: recommendation.actionType || 'pack',
             pack_id: pack.id,
+            pack_title: getPresetPackTitle(pack),
             subject_id: pack.subject,
             level: recommendation.level || state.selectedLevel,
             practice_tier: recommendation.practiceTier || null,
@@ -1942,6 +2019,7 @@ async function init() {
           ) {
             analytics.trackEvent('practice_round_abandoned', {
               pack_id: pack.id,
+              pack_title: getPresetPackTitle(pack),
               subject_id: pack.subject,
               question_type: dismissed.questionType || 'find',
               practice_tier: state.practiceTier,
@@ -1973,11 +2051,16 @@ async function init() {
       },
       onOpenExamConfirm: ({ trackId, recommendation = null }) => {
         if (recommendation) {
+          const recPack =
+            recommendation.packId && packRegistry.hasPack(recommendation.packId)
+              ? packRegistry.getPackById(recommendation.packId)
+              : null;
           analytics.trackEvent('hub_recommendation_clicked', {
             track_id: recommendation.trackId || trackId || null,
             kind: recommendation.kind || null,
             action_type: recommendation.actionType || 'exam',
             pack_id: recommendation.packId || null,
+            pack_title: getPresetPackTitle(recPack),
             subject_id: 'geography',
             level: recommendation.level || state.selectedLevel,
             practice_tier: recommendation.practiceTier || null,
@@ -2183,6 +2266,7 @@ async function init() {
   });
   analytics.trackEvent('pack_opened', {
     pack_id: state.pack.id,
+    pack_title: getPresetPackTitle(state.pack),
     subject_id: state.pack.subject,
     mode: state.mode,
     level: state.selectedLevel,

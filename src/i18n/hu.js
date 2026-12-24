@@ -214,6 +214,7 @@ export const hu = {
   'summary.practiceMissedBtn': 'Csak a hibásak gyakorlása',
   'summary.practiceSkippedBtn': 'Csak a kihagyottak gyakorlása',
   'summary.playAgainBtn': 'Új kör indítása',
+  'summary.backToHubBtn': 'Vissza a főoldalra',
 
   'deck.modalTitle': 'Saját válogatás készítése',
   'deck.modalTitleEdit': 'Válogatás szerkesztése',

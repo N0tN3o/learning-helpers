@@ -24,7 +24,7 @@ import {
   resetExamRuntimeState,
 } from '../state/store.js';
 import { playSound } from '../utils/audio.js';
-import { capFeatureIds, getDeckSource } from '../utils/analytics.js';
+import { capFeatureIds, getDeckSource, getPresetPackTitle } from '../utils/analytics.js';
 
 function shuffle(arr) {
   const copy = arr.slice();
@@ -49,18 +49,22 @@ export function createQuizEngine({
   const roundChoicesByTargetId = new Map();
   const studyViewedIds = new Set();
   let studySessionPackId = null;
+  let studySessionPackTitle = null;
   let studySessionSubjectId = null;
 
   function flushStudySession(reason = 'mode_changed') {
     if (studyViewedIds.size === 0) return false;
     const count = studyViewedIds.size;
     const packId = studySessionPackId || state.pack?.id || null;
+    const packTitle = studySessionPackTitle ?? getPresetPackTitle(state.pack);
     const subjectId = studySessionSubjectId || state.pack?.subject || 'geography';
     studyViewedIds.clear();
     studySessionPackId = null;
+    studySessionPackTitle = null;
     studySessionSubjectId = null;
     onAnalyticsEvent('study_session_ended', {
       pack_id: packId,
+      pack_title: packTitle,
       subject_id: subjectId,
       items_viewed_count: count,
       level: state.selectedLevel,
@@ -299,6 +303,7 @@ export function createQuizEngine({
 
     onAnalyticsEvent('practice_round_completed', {
       pack_id: state.pack?.id || null,
+      pack_title: getPresetPackTitle(state.pack),
       subject_id: state.pack?.subject || 'geography',
       question_type: state.questionType,
       practice_tier: state.practiceTier,
@@ -360,6 +365,7 @@ export function createQuizEngine({
         : getDeckSource(state.activeDeck);
       onAnalyticsEvent('practice_round_abandoned', {
         pack_id: prevScope?.packId || state.pack?.id || null,
+        pack_title: getPresetPackTitle(state.pack),
         subject_id: state.pack?.subject || 'geography',
         question_type: prevScope?.questionType || state.questionType,
         practice_tier: state.practiceTier,
@@ -446,6 +452,7 @@ export function createQuizEngine({
             : null;
       onAnalyticsEvent('practice_round_started', {
         pack_id: state.pack?.id || null,
+        pack_title: getPresetPackTitle(state.pack),
         subject_id: state.pack?.subject || 'geography',
         question_type: state.questionType,
         practice_tier: state.practiceTier,
@@ -459,6 +466,7 @@ export function createQuizEngine({
       if (isCustomSubset && subsetType) {
         onAnalyticsEvent('remedial_drill_started', {
           pack_id: state.pack?.id || null,
+          pack_title: getPresetPackTitle(state.pack),
           subject_id: state.pack?.subject || 'geography',
           drill_type: subsetType,
           question_type: state.questionType,
@@ -670,6 +678,142 @@ export function createQuizEngine({
     return true;
   }
 
+  function restoreCompletedRound(savedCompleted) {
+    if (
+      !savedCompleted ||
+      savedCompleted.completed !== true ||
+      !Array.isArray(savedCompleted.roundPoolIds) ||
+      savedCompleted.roundPoolIds.length === 0 ||
+      savedCompleted.isSharedDeck
+    ) {
+      return false;
+    }
+
+    if ((savedCompleted.questionType || 'find') !== state.questionType) {
+      return false;
+    }
+    if ('deckId' in savedCompleted) {
+      const currentDeckId = state.activeDeck ? state.activeDeck.id : null;
+      if (
+        savedCompleted.deckId !== currentDeckId ||
+        (savedCompleted.selectedLevel || 'all') !== (state.selectedLevel || 'all') ||
+        savedCompleted.selectedCat !== state.selectedCat ||
+        savedCompleted.selectedSubcat !== state.selectedSubcat ||
+        savedCompleted.selectedContinent !== state.selectedContinent
+      ) {
+        return false;
+      }
+    }
+
+    const byId = new Map(state.features.map((f) => [f.id, f]));
+    const uniquePoolIds = [...new Set(savedCompleted.roundPoolIds)];
+    const roundPool = uniquePoolIds.map((id) => byId.get(id)).filter(Boolean);
+    if (roundPool.length === 0 || roundPool.length !== uniquePoolIds.length) {
+      return false;
+    }
+
+    const restoredPracticeSubset =
+      Array.isArray(savedCompleted.practiceSubsetIds) && savedCompleted.practiceSubsetIds.length > 0
+        ? new Set(savedCompleted.practiceSubsetIds)
+        : null;
+
+    const prevPracticeSubset = state.practiceSubsetIds;
+    state.practiceSubsetIds = restoredPracticeSubset;
+    if (!roundPool.every((f) => matchesFilter(state, f))) {
+      state.practiceSubsetIds = prevPracticeSubset;
+      return false;
+    }
+
+    const poolIdSet = new Set(roundPool.map((f) => f.id));
+    const foundIds = new Set(
+      (Array.isArray(savedCompleted.foundIds) ? savedCompleted.foundIds : []).filter((id) =>
+        poolIdSet.has(id)
+      )
+    );
+    const missedIds = new Set(
+      (Array.isArray(savedCompleted.missedIds) ? savedCompleted.missedIds : []).filter((id) =>
+        poolIdSet.has(id)
+      )
+    );
+    const skippedIds = new Set(
+      (Array.isArray(savedCompleted.skippedIds) ? savedCompleted.skippedIds : []).filter(
+        (id) => poolIdSet.has(id) && !foundIds.has(id)
+      )
+    );
+    if (foundIds.size + skippedIds.size === 0) {
+      state.practiceSubsetIds = prevPracticeSubset;
+      return false;
+    }
+
+    const everSkippedIds = new Set(
+      (Array.isArray(savedCompleted.everSkippedIds) ? savedCompleted.everSkippedIds : []).filter(
+        (id) => poolIdSet.has(id)
+      )
+    );
+    for (const id of skippedIds) everSkippedIds.add(id);
+
+    const firstTryIds = new Set(
+      (Array.isArray(savedCompleted.firstTryIds) ? savedCompleted.firstTryIds : []).filter(
+        (id) => foundIds.has(id) && !missedIds.has(id) && !everSkippedIds.has(id)
+      )
+    );
+
+    const totalClicks =
+      Number.isFinite(savedCompleted.totalClicks) && savedCompleted.totalClicks >= 0
+        ? Math.floor(savedCompleted.totalClicks)
+        : 0;
+    const rawCorrect =
+      Number.isFinite(savedCompleted.correctClicks) && savedCompleted.correctClicks >= 0
+        ? Math.floor(savedCompleted.correctClicks)
+        : 0;
+    const streak =
+      Number.isFinite(savedCompleted.streak) && savedCompleted.streak >= 0
+        ? Math.floor(savedCompleted.streak)
+        : 0;
+    const rawMaxStreak =
+      Number.isFinite(savedCompleted.maxStreak) && savedCompleted.maxStreak >= 0
+        ? Math.floor(savedCompleted.maxStreak)
+        : 0;
+
+    clearTimers();
+    roundChoicesByTargetId.clear();
+    resetExamRuntimeState(state);
+
+    state.weakSubsetMode = Boolean(savedCompleted.weakSubsetMode && restoredPracticeSubset);
+    state.skippedSubsetMode = Boolean(savedCompleted.skippedSubsetMode && restoredPracticeSubset);
+    state.roundScope = buildCurrentRoundScope();
+    state.roundPool = roundPool;
+    state.queue = [];
+    state.skippedQueue = [];
+    state.skippedReviewGate = false;
+    state.skippedReviewStarted = false;
+    state.currentTarget = null;
+    state.currentChoices = [];
+    state.eliminatedChoiceIds.clear();
+    state.foundIds = foundIds;
+    state.missedIds = missedIds;
+    state.skippedIds = skippedIds;
+    state.everSkippedIds = everSkippedIds;
+    state.firstTryIds = firstTryIds;
+    state.wrongForCurrent = 0;
+    state.hintActive = false;
+    state.roundHintsUsed = 0;
+    state.roundManualHintsUsed = 0;
+    state.totalClicks = totalClicks;
+    state.correctClicks = Math.min(totalClicks, rawCorrect);
+    state.streak = streak;
+    state.maxStreak = Math.max(streak, rawMaxStreak);
+    state.quizFiltersDirty = false;
+
+    hud.renderLegend();
+    hud.updateHUD();
+    mapView.updateFeatureVisuals();
+    sidebar.updateStudyList();
+    sidebar.renderDifficultyControls();
+    hud.showSummaryModal();
+    return true;
+  }
+
   function isSkipSessionActive() {
     return (
       (state.mode === 'practice' || (state.mode === 'exam' && state.examStatus === 'running')) &&
@@ -737,6 +881,7 @@ export function createQuizEngine({
 
     onAnalyticsEvent('exam_completed', {
       pack_id: state.pack?.id || null,
+      pack_title: getPresetPackTitle(state.pack),
       subject_id: state.pack?.subject || 'geography',
       question_type: state.questionType,
       exam_tier: state.examTier,
@@ -898,6 +1043,7 @@ export function createQuizEngine({
     mapView.updateFeatureVisuals();
     onAnalyticsEvent('exam_started', {
       pack_id: state.pack?.id || null,
+      pack_title: getPresetPackTitle(state.pack),
       subject_id: state.pack?.subject || 'geography',
       question_type: state.questionType,
       exam_tier: state.examTier,
@@ -916,6 +1062,7 @@ export function createQuizEngine({
     if (state.examStatus === 'running') {
       onAnalyticsEvent('exam_aborted', {
         pack_id: state.pack?.id || null,
+        pack_title: getPresetPackTitle(state.pack),
         subject_id: state.pack?.subject || 'geography',
         question_type: state.questionType,
         exam_tier: state.examTier,
@@ -1026,6 +1173,7 @@ export function createQuizEngine({
     if (feature?.id) {
       studyViewedIds.add(feature.id);
       studySessionPackId = state.pack?.id || null;
+      studySessionPackTitle = getPresetPackTitle(state.pack);
       studySessionSubjectId = state.pack?.subject || 'geography';
     }
     state.selectedStudyId = feature.id;
@@ -1641,6 +1789,7 @@ export function createQuizEngine({
   return {
     startNewRound,
     restoreRound,
+    restoreCompletedRound,
     capturePracticeSnapshot,
     restorePracticeSnapshot,
     prepareExamIdle,

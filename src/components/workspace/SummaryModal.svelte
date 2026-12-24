@@ -6,6 +6,7 @@
     ws,
     appState,
     onClose,
+    onBackToHub,
     onPracticeMissed,
     onPracticeSkipped,
     onPlayAgain,
@@ -186,6 +187,22 @@
       </div>
 
       <div class="modal-footer">
+        {#if ws.showBackToHub}
+          <button
+            id="btn-summary-back-hub"
+            type="button"
+            class="btn btn--secondary modal-footer-back-btn"
+            onclick={() => {
+              onClose?.();
+              onBackToHub?.();
+            }}
+          >
+            <svg class="ui-icon" aria-hidden="true" focusable="false">
+              <use href="#icon-corner-up-left"></use>
+            </svg>
+            <span>{t('summary.backToHubBtn')}</span>
+          </button>
+        {/if}
         {#if vm.missedItems.length > 0}
           <button
             id="btn-practice-missed"

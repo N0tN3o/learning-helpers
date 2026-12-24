@@ -1955,6 +1955,10 @@ html[data-theme='dark'][data-palette='colorblind'] .progress-seg--deferred {
     flex: none;
   }
 
+  .modal-footer .modal-footer-back-btn {
+    margin-right: auto;
+  }
+
   .deck-group-items {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }

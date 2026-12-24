@@ -37,6 +37,63 @@ export function getDeckSource(activeDeck) {
   return activeDeck.isShared ? 'shared_deck' : 'custom_deck';
 }
 
+export function getPresetPackTitle(pack) {
+  if (!pack || typeof pack.title !== 'string') return null;
+  const title = pack.title.trim();
+  return title || null;
+}
+
+export function summarizeCustomDeckContents(pack, featureIds) {
+  const features = Array.isArray(pack?.features) ? pack.features : [];
+  const byId = new Map(features.map((f) => [f.id, f]));
+  const seen = new Set();
+  const matchedIds = [];
+  const categories = new Set();
+  const continents = new Set();
+  const levels = new Set();
+
+  if (featureIds) {
+    for (const id of featureIds) {
+      if (typeof id !== 'string' || seen.has(id)) continue;
+      const feat = byId.get(id);
+      if (!feat) continue;
+      seen.add(id);
+      matchedIds.push(id);
+      if (typeof feat.cat === 'string' && feat.cat) categories.add(feat.cat);
+      if (Array.isArray(feat.continents) && feat.continents.length > 0) {
+        for (const c of feat.continents) {
+          if (typeof c === 'string' && c) continents.add(c);
+        }
+      } else if (typeof feat.continent === 'string' && feat.continent) {
+        continents.add(feat.continent);
+      }
+      if (Array.isArray(feat.levels)) {
+        for (const lvl of feat.levels) {
+          if (typeof lvl === 'string' && lvl) levels.add(lvl);
+        }
+      }
+    }
+  }
+
+  const packTotal = features.length;
+  const itemCount = matchedIds.length;
+  const out = {
+    item_count: itemCount,
+    pack_total_items: packTotal,
+    coverage_pct: packTotal > 0 ? Math.round((itemCount / packTotal) * 100) : 0,
+    category_count: categories.size,
+    categories: [...categories],
+    feature_ids: capFeatureIds(matchedIds),
+  };
+  if (Array.isArray(pack?.continents) && pack.continents.length > 1 && continents.size > 0) {
+    out.continents = [...continents];
+  }
+  if (levels.size > 0) {
+    out.levels = [...levels];
+  }
+  return out;
+}
+
 export function capFeatureIds(ids, limit = MAX_ANALYTICS_FEATURE_IDS) {
   if (!ids) return [];
   const out = [];
