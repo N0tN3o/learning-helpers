@@ -843,5 +843,96 @@ describe('quizEngine', () => {
     // Second flush after clearing does nothing
     expect(engine.flushStudySession('page_hidden')).toBe(false);
     expect(events).toHaveLength(1);
+    expect(events[0].props.pack_title).toBe(FIXTURE_PACK.title);
+  });
+
+  it('restores a completed practice round and opens the summary modal automatically', () => {
+    const mocks = createMocks();
+    const state = createState(FIXTURE_PACK, {
+      mode: 'practice',
+      questionType: 'find',
+      practiceRules: PRACTICE_PRESETS.easy,
+      soundEnabled: false,
+    });
+    const engine = createQuizEngine({
+      state,
+      ...mocks,
+    });
+
+    // Rejects incomplete or mismatched payloads
+    expect(engine.restoreCompletedRound(null)).toBe(false);
+    expect(
+      engine.restoreCompletedRound({ completed: false, roundPoolIds: ['f-etna'], foundIds: ['f-etna'] })
+    ).toBe(false);
+    expect(
+      engine.restoreCompletedRound({
+        completed: true,
+        questionType: 'identify-choice',
+        deckId: null,
+        selectedLevel: 'all',
+        selectedCat: 'all',
+        selectedSubcat: 'all',
+        selectedContinent: 'all',
+        roundPoolIds: ['f-etna'],
+        foundIds: ['f-etna'],
+      })
+    ).toBe(false);
+    expect(mocks.hud.showSummaryModal).not.toHaveBeenCalled();
+
+    // Restores valid completed round and triggers summary modal
+    const ok = engine.restoreCompletedRound({
+      completed: true,
+      questionType: 'find',
+      deckId: null,
+      selectedLevel: 'all',
+      selectedCat: 'all',
+      selectedSubcat: 'all',
+      selectedContinent: 'all',
+      roundPoolIds: ['f-etna', 'f-duna'],
+      foundIds: ['f-etna'],
+      missedIds: ['f-duna'],
+      skippedIds: ['f-duna'],
+      everSkippedIds: ['f-duna'],
+      firstTryIds: ['f-etna'],
+      totalClicks: 2,
+      correctClicks: 1,
+      streak: 0,
+      maxStreak: 1,
+    });
+
+    expect(ok).toBe(true);
+    expect(state.currentTarget).toBeNull();
+    expect(state.roundPool.map((f) => f.id)).toEqual(['f-etna', 'f-duna']);
+    expect([...state.foundIds]).toEqual(['f-etna']);
+    expect([...state.skippedIds]).toEqual(['f-duna']);
+    expect(state.maxStreak).toBe(1);
+    expect(mocks.hud.showSummaryModal).toHaveBeenCalledTimes(1);
+  });
+
+  it('includes preset pack_title across quizEngine analytics events', () => {
+    const events = [];
+    const state = createState(FIXTURE_PACK, {
+      mode: 'practice',
+      questionType: 'find',
+      practiceRules: PRACTICE_PRESETS.easy,
+      soundEnabled: false,
+    });
+    const engine = createQuizEngine({
+      state,
+      ...createMocks(),
+      onAnalyticsEvent: (name, props) => events.push({ name, props }),
+    });
+
+    engine.startNewRound([state.features[0]], { isWeakSpots: true });
+    engine.handleFeatureClick(state.currentTarget);
+    vi.advanceTimersByTime(600);
+
+    const names = events.map((e) => e.name);
+    expect(names).toContain('practice_round_started');
+    expect(names).toContain('remedial_drill_started');
+    expect(names).toContain('practice_round_completed');
+    for (const ev of events) {
+      expect(ev.props.pack_title).toBe(FIXTURE_PACK.title);
+    }
   });
 });

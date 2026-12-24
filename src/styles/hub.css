@@ -11,6 +11,18 @@ body.is-hub-view .workspace {
   display: none;
 }
 
+html[data-boot-view='hub'] body {
+  height: auto;
+  min-height: 100vh;
+  min-height: 100dvh;
+  overflow-y: auto;
+}
+
+html[data-boot-view='hub'] .app-header,
+html[data-boot-view='hub'] .workspace {
+  display: none;
+}
+
 .back-to-hub-btn {
   display: inline-flex;
   align-items: center;

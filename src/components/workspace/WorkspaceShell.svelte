@@ -130,6 +130,7 @@
   {ws}
   {appState}
   onClose={callbacks.onCloseSummary}
+  onBackToHub={callbacks.onBackToHub}
   onPracticeMissed={callbacks.onPracticeMissed}
   onPracticeSkipped={callbacks.onPracticeSkipped}
   onPlayAgain={callbacks.onPlayAgain}

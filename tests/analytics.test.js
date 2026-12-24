@@ -11,8 +11,10 @@ import {
   extractSafeAttribution,
   getDeckSource,
   getEnvironmentProps,
+  getPresetPackTitle,
   sanitizeErrorText,
   sanitizeVirtualUrl,
+  summarizeCustomDeckContents,
   summarizeGesturePerf,
 } from '../src/utils/analytics.js';
 
@@ -464,6 +466,38 @@ describe('analytics (cookieless PostHog wrapper)', () => {
       slow_frame_pct: 100,
       sample_frames: 20,
     });
+  });
+
+  it('extracts preset pack titles and anonymous custom deck content aggregates without PII', () => {
+    expect(getPresetPackTitle(null)).toBeNull();
+    expect(getPresetPackTitle({ title: '  ' })).toBeNull();
+    expect(getPresetPackTitle({ title: '  Világ domborzata  ' })).toBe('Világ domborzata');
+
+    const pack = {
+      id: 'world-test',
+      title: 'Világ teszt',
+      continents: ['Európa', 'Ázsia'],
+      features: [
+        { id: 'f1', cat: 'hegy', continent: 'Európa', levels: ['altalanos', 'kozep'] },
+        { id: 'f2', cat: 'folyo', continents: ['Európa', 'Ázsia'], levels: ['kozep', 'emelt'] },
+        { id: 'f3', cat: 'to', continent: 'Ázsia', levels: ['emelt'] },
+        { id: 'f4', cat: 'siksag', continent: 'Európa', levels: ['altalanos'] },
+      ],
+    };
+
+    const summary = summarizeCustomDeckContents(pack, ['f1', 'f2', 'f1', 'missing-id']);
+    expect(summary).toEqual({
+      item_count: 2,
+      pack_total_items: 4,
+      coverage_pct: 50,
+      category_count: 2,
+      categories: ['hegy', 'folyo'],
+      feature_ids: ['f1', 'f2'],
+      continents: ['Európa', 'Ázsia'],
+      levels: ['altalanos', 'kozep', 'emelt'],
+    });
+    expect(summary.deck_name).toBeUndefined();
+    expect(summary.name).toBeUndefined();
   });
 });
 

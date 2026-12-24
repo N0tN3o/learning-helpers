@@ -302,6 +302,28 @@ function extractActiveRoundsMap(raw) {
   return map;
 }
 
+function extractCompletedRoundsMap(raw) {
+  const map = {};
+  if (
+    raw?.completedRounds &&
+    typeof raw.completedRounds === 'object' &&
+    !Array.isArray(raw.completedRounds)
+  ) {
+    for (const [k, v] of Object.entries(raw.completedRounds)) {
+      if (
+        v &&
+        typeof v === 'object' &&
+        v.completed === true &&
+        Array.isArray(v.roundPoolIds) &&
+        v.roundPoolIds.length > 0
+      ) {
+        map[k] = { ...v, sessionKey: k };
+      }
+    }
+  }
+  return map;
+}
+
 function pickMostRecentRound(activeRounds) {
   let best = null;
   let bestTs = -1;
@@ -322,17 +344,20 @@ export function loadProgress(packId, pack = null) {
     return {
       activeRound: null,
       activeRounds: {},
+      completedRounds: {},
       itemStats: {},
       lifetime: sanitizeLifetime(null),
     };
   }
 
   const activeRounds = extractActiveRoundsMap(raw);
+  const completedRounds = extractCompletedRoundsMap(raw);
   const mostRecent = pickMostRecentRound(activeRounds);
 
   return {
     activeRound: mostRecent,
     activeRounds,
+    completedRounds,
     itemStats: sanitizeItemStats(raw.itemStats, pack),
     lifetime: sanitizeLifetime(raw.lifetime),
   };
@@ -352,11 +377,22 @@ export function saveProgress(packId, state) {
     studyWithoutLoadedRound;
   const existing = readJson(progressKey(packId));
   const nextActiveRounds = extractActiveRoundsMap(existing);
+  let nextCompletedRounds = extractCompletedRoundsMap(existing);
 
   const hasActiveRound =
     !preserveExistingRound &&
     state.roundPool.length > 0 &&
     (state.currentTarget !== null || (state.skippedReviewGate && state.skippedQueue.length > 0));
+
+  const isCompletedPracticeRound =
+    !preserveExistingRound &&
+    state.mode === 'practice' &&
+    state.roundPool.length > 0 &&
+    state.currentTarget === null &&
+    !state.skippedReviewGate &&
+    state.queue.length === 0 &&
+    state.skippedQueue.length === 0 &&
+    (state.foundIds.size > 0 || state.skippedIds.size > 0);
 
   if (!preserveExistingRound) {
     const scopeSrc = scope || state;
@@ -401,6 +437,8 @@ export function saveProgress(packId, state) {
         }
       }
       nextActiveRounds[sessionKey] = payload;
+      // Starting a new round or remedial drill clears stored completed summaries for this pack
+      nextCompletedRounds = {};
 
       // Cap stored started sessions per pack to 8 most recently updated
       const startedKeys = Object.entries(nextActiveRounds)
@@ -411,6 +449,41 @@ export function saveProgress(packId, state) {
           delete nextActiveRounds[oldKey];
         }
       }
+    } else if (isCompletedPracticeRound) {
+      delete nextActiveRounds[sessionKey];
+      nextCompletedRounds[sessionKey] = {
+        completed: true,
+        sessionKey,
+        deckId: scope ? scope.deckId : state.activeDeck ? state.activeDeck.id : null,
+        isSharedDeck: false,
+        questionType: scopeSrc.questionType || 'find',
+        selectedLevel: scopeSrc.selectedLevel || 'all',
+        weakSubsetMode: Boolean(scopeSrc.weakSubsetMode),
+        skippedSubsetMode: Boolean(scopeSrc.skippedSubsetMode),
+        selectedCat: scopeSrc.selectedCat || 'all',
+        selectedSubcat: scopeSrc.selectedSubcat || 'all',
+        selectedContinent: scopeSrc.selectedContinent || 'all',
+        practiceSubsetIds: state.practiceSubsetIds ? [...state.practiceSubsetIds] : null,
+        roundPoolIds: state.roundPool.map((f) => f.id),
+        foundIds: [...state.foundIds],
+        missedIds: [...state.missedIds],
+        skippedIds: [...state.skippedIds],
+        everSkippedIds: [...(state.everSkippedIds || [])],
+        firstTryIds: [...state.firstTryIds],
+        totalClicks: state.totalClicks,
+        correctClicks: state.correctClicks,
+        streak: state.streak,
+        maxStreak: state.maxStreak,
+        updatedAt: Date.now(),
+      };
+      const completedEntries = Object.entries(nextCompletedRounds)
+        .filter(([k]) => k !== sessionKey)
+        .sort((a, b) => (b[1].updatedAt || 0) - (a[1].updatedAt || 0));
+      if (completedEntries.length > 3) {
+        for (const [oldKey] of completedEntries.slice(3)) {
+          delete nextCompletedRounds[oldKey];
+        }
+      }
     } else {
       delete nextActiveRounds[sessionKey];
     }
@@ -418,6 +491,7 @@ export function saveProgress(packId, state) {
 
   return writeJson(progressKey(packId), {
     activeRounds: nextActiveRounds,
+    completedRounds: nextCompletedRounds,
     itemStats: state.itemStats,
     lifetime: state.lifetime,
   });
@@ -434,6 +508,7 @@ export function removeSavedActiveRound(packId, sessionKey) {
   delete nextActiveRounds[sessionKey];
   return writeJson(progressKey(packId), {
     activeRounds: nextActiveRounds,
+    completedRounds: extractCompletedRoundsMap(existing),
     itemStats: existing.itemStats || {},
     lifetime: sanitizeLifetime(existing.lifetime),
   });

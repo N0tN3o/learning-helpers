@@ -11,6 +11,13 @@
       var s = JSON.parse(localStorage.getItem('lh:v1:settings') || 'null');
       if (s && s.theme === 'dark') document.documentElement.dataset.theme = 'dark';
       if (s && s.colorblindMode) document.documentElement.dataset.palette = 'colorblind';
+      var rawHash = (window.location.hash || '').replace(/^#\/?/, '');
+      var isDeckHash = rawHash.indexOf('deck=') === 0;
+      var parts = rawHash ? rawHash.split('/').filter(Boolean) : [];
+      var isWorkspaceHash = isDeckHash || (parts.length >= 2 && parts[0] !== 'track');
+      if (!isWorkspaceHash) {
+        document.documentElement.dataset.bootView = 'hub';
+      }
     } catch (_) {}
   </script>
 </head>
