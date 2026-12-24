@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   DEFAULT_POSTHOG_HOST,
   createAnalyticsClient,
+  getDeckSource,
   sanitizeVirtualUrl,
 } from '../src/utils/analytics.js';
 
@@ -206,5 +207,13 @@ describe('analytics (cookieless PostHog wrapper)', () => {
     client2.init({ enabled: true });
     await vi.waitFor(() => expect(throwingPh.init).toHaveBeenCalledTimes(1));
     expect(() => client2.trackEvent('exam_completed', { grade: 5 })).not.toThrow();
+  });
+
+  it('classifies deck source into preset, custom_deck, or shared_deck', () => {
+    expect(getDeckSource(null)).toBe('preset');
+    expect(getDeckSource(undefined)).toBe('preset');
+    expect(getDeckSource({ id: 'd1', isShared: false })).toBe('custom_deck');
+    expect(getDeckSource({ id: 'd2' })).toBe('custom_deck');
+    expect(getDeckSource({ id: 'shared', isShared: true })).toBe('shared_deck');
   });
 });

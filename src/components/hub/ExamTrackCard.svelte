@@ -73,15 +73,25 @@
   }
 
   function handleNextStepClick() {
-    const action = computed.nextStep?.action;
+    const step = computed.nextStep;
+    const action = step?.action;
     if (!action) return;
+    const recommendation = {
+      trackId: action.trackId || track.id,
+      kind: step.kind || null,
+      actionType: action.type,
+      packId: action.packId || null,
+      level: action.level || trackLevel,
+      practiceTier: action.practiceTier || null,
+    };
     if (action.type === 'exam') {
-      onOpenExamConfirm?.({ trackId: action.trackId || track.id });
+      onOpenExamConfirm?.({ trackId: action.trackId || track.id, recommendation });
     } else {
       onOpenPack?.({
         packId: action.packId,
         level: action.level || trackLevel,
         practiceTier: action.practiceTier || null,
+        recommendation,
       });
     }
   }

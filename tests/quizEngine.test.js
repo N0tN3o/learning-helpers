@@ -445,7 +445,7 @@ describe('quizEngine', () => {
     expect(state.lifetime.bestAccuracy).toBe(50);
   });
 
-  it('emits structured analytics events on practice completion, exam start, and exam completion', () => {
+  it('emits structured analytics events on practice start/completion and exam start/completion', () => {
     const events = [];
     const practiceState = createState(FIXTURE_PACK, {
       mode: 'practice',
@@ -463,14 +463,25 @@ describe('quizEngine', () => {
     practiceEngine.handleFeatureClick(practiceState.currentTarget);
     vi.advanceTimersByTime(600);
 
-    expect(events).toHaveLength(1);
-    expect(events[0].name).toBe('practice_round_completed');
+    expect(events).toHaveLength(2);
+    expect(events[0].name).toBe('practice_round_started');
     expect(events[0].props).toMatchObject({
+      pack_id: FIXTURE_PACK.id,
+      question_type: 'find',
+      item_count: 1,
+      is_subset_drill: false,
+      subset_type: null,
+      is_custom_deck: false,
+      deck_source: 'preset',
+    });
+    expect(events[1].name).toBe('practice_round_completed');
+    expect(events[1].props).toMatchObject({
       pack_id: FIXTURE_PACK.id,
       question_type: 'find',
       item_count: 1,
       accuracy: 100,
       is_subset_drill: false,
+      deck_source: 'preset',
     });
 
     const examState = createState(FIXTURE_PACK, {
@@ -488,13 +499,15 @@ describe('quizEngine', () => {
     });
 
     expect(examEngine.startExam({ presetLabel: 'Teszt sablon' })).toBe(true);
-    expect(events[1].name).toBe('exam_started');
-    expect(events[1].props).toMatchObject({
+    expect(events[2].name).toBe('exam_started');
+    expect(events[2].props).toMatchObject({
       pack_id: FIXTURE_PACK.id,
       exam_tier: 'medium',
       timer_mode: 'off',
       item_count: 2,
       preset_label: 'Teszt sablon',
+      exam_config_source: 'preset',
+      deck_source: 'preset',
     });
 
     examEngine.handleFeatureClick(examState.currentTarget);
@@ -502,8 +515,8 @@ describe('quizEngine', () => {
     examEngine.handleFeatureClick(examState.currentTarget);
     vi.advanceTimersByTime(700);
 
-    expect(events[2].name).toBe('exam_completed');
-    expect(events[2].props).toMatchObject({
+    expect(events[3].name).toBe('exam_completed');
+    expect(events[3].props).toMatchObject({
       pack_id: FIXTURE_PACK.id,
       item_count: 2,
       correct_count: 2,
@@ -511,6 +524,135 @@ describe('quizEngine', () => {
       grade: 5,
       timed_out: false,
       preset_label: 'Teszt sablon',
+      exam_config_source: 'preset',
+      deck_source: 'preset',
     });
+  });
+
+  it('tracks practice_round_abandoned only for unfinished interacted rounds and distinguishes deck sources', () => {
+    const events = [];
+    const state = createState(FIXTURE_PACK, {
+      mode: 'practice',
+      questionType: 'find',
+      practiceRules: PRACTICE_PRESETS.easy,
+      soundEnabled: false,
+    });
+    state.activeDeck = {
+      id: 'local-1',
+      name: 'My Deck',
+      isShared: false,
+      featureIds: new Set(['f-etna', 'f-duna']),
+    };
+    const engine = createQuizEngine({
+      state,
+      ...createMocks(),
+      onAnalyticsEvent: (name, props) => events.push({ name, props }),
+    });
+
+    // Zero interaction restart should NOT emit practice_round_abandoned
+    engine.startNewRound();
+    engine.startNewRound(null, { abandonReason: 'restarted' });
+    expect(events.filter((e) => e.name === 'practice_round_abandoned')).toHaveLength(0);
+    expect(events[0].props).toMatchObject({
+      deck_source: 'custom_deck',
+      is_custom_deck: true,
+    });
+
+    // Solve 1 of 2 items, then restart -> emits practice_round_abandoned
+    engine.handleFeatureClick(state.currentTarget);
+    vi.advanceTimersByTime(600);
+    state.activeDeck = {
+      id: 'shared',
+      name: 'Shared Deck',
+      isShared: true,
+      featureIds: new Set(['f-etna', 'f-duna']),
+    };
+    engine.startNewRound(null, { abandonReason: 'deck_changed' });
+
+    const abandoned = events.filter((e) => e.name === 'practice_round_abandoned');
+    expect(abandoned).toHaveLength(1);
+    expect(abandoned[0].props).toMatchObject({
+      pack_id: FIXTURE_PACK.id,
+      item_count: 2,
+      found_count: 1,
+      skipped_count: 0,
+      completion_pct: 50,
+      deck_source: 'custom_deck',
+      is_custom_deck: true,
+      reason: 'deck_changed',
+    });
+
+    // New round started on shared deck
+    const started = events.filter((e) => e.name === 'practice_round_started');
+    expect(started[started.length - 1].props).toMatchObject({
+      deck_source: 'shared_deck',
+      is_custom_deck: true,
+    });
+
+    // Finish the 2-item round cleanly, then start a remedial subset drill -> no abandon event
+    engine.handleFeatureClick(state.currentTarget);
+    vi.advanceTimersByTime(600);
+    engine.handleFeatureClick(state.currentTarget);
+    vi.advanceTimersByTime(600);
+    engine.startNewRound([state.features[0]], { isWeakSpots: true });
+    expect(events.filter((e) => e.name === 'practice_round_abandoned')).toHaveLength(1);
+    const lastStarted = events.filter((e) => e.name === 'practice_round_started').pop();
+    expect(lastStarted.props).toMatchObject({
+      is_subset_drill: true,
+      subset_type: 'weak_spots',
+    });
+  });
+
+  it('tracks exam_aborted only while running and distinguishes custom vs preset exam configs', () => {
+    const events = [];
+    const state = createState(FIXTURE_PACK, {
+      mode: 'exam',
+      questionType: 'find',
+      examTier: 'hard',
+      examQuestionCount: 3,
+      examTimerMode: 'auto',
+      soundEnabled: false,
+    });
+    const engine = createQuizEngine({
+      state,
+      ...createMocks(),
+      onAnalyticsEvent: (name, props) => events.push({ name, props }),
+    });
+
+    // Aborting while idle must not emit exam_aborted
+    engine.abortExam(true);
+    expect(events).toHaveLength(0);
+
+    // Custom exam (no presetLabel)
+    expect(engine.startExam()).toBe(true);
+    expect(events[0].name).toBe('exam_started');
+    expect(events[0].props).toMatchObject({
+      exam_config_source: 'custom',
+      preset_label: null,
+      deck_source: 'preset',
+    });
+
+    // Answer 1 item correctly, advance timer, then abort
+    engine.handleFeatureClick(state.currentTarget);
+    vi.advanceTimersByTime(1500);
+    engine.abortExam(false);
+
+    const aborted = events.filter((e) => e.name === 'exam_aborted');
+    expect(aborted).toHaveLength(1);
+    expect(aborted[0].props).toMatchObject({
+      pack_id: FIXTURE_PACK.id,
+      exam_tier: 'hard',
+      item_count: 3,
+      answered_count: 1,
+      correct_count: 1,
+      exam_config_source: 'custom',
+      deck_source: 'preset',
+      reason: 'user_aborted',
+    });
+    expect(aborted[0].props.elapsed_sec).toBeGreaterThanOrEqual(1);
+
+    // Second abort after returning to idle must not emit again
+    engine.abortExam(true);
+    expect(events.filter((e) => e.name === 'exam_aborted')).toHaveLength(1);
   });
 });

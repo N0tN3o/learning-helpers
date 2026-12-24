@@ -2,6 +2,11 @@ export const DEFAULT_POSTHOG_HOST = 'https://eu.i.posthog.com';
 
 const MAX_QUEUED_EVENTS = 30;
 
+export function getDeckSource(activeDeck) {
+  if (!activeDeck) return 'preset';
+  return activeDeck.isShared ? 'shared_deck' : 'custom_deck';
+}
+
 function defaultLoader() {
   return import('posthog-js').then((mod) => mod.default || mod);
 }
