@@ -1,6 +1,10 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
 import {
   DEFAULT_POSTHOG_HOST,
+  FORBIDDEN_ANALYTICS_KEYS,
   MAX_ANALYTICS_FEATURE_IDS,
   capFeatureIds,
   createAnalyticsClient,
@@ -460,5 +464,195 @@ describe('analytics (cookieless PostHog wrapper)', () => {
       slow_frame_pct: 100,
       sample_frames: 20,
     });
+  });
+});
+
+function walkSourceFiles(dir) {
+  const results = [];
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const fullPath = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      results.push(...walkSourceFiles(fullPath));
+    } else if (entry.isFile() && (entry.name.endsWith('.js') || entry.name.endsWith('.svelte'))) {
+      results.push(fullPath);
+    }
+  }
+  return results;
+}
+
+function extractCallArguments(source, calleeNames) {
+  const calls = [];
+  const pattern = new RegExp(`\\b(${calleeNames.join('|')})\\s*\\(`, 'g');
+  let match;
+  while ((match = pattern.exec(source)) !== null) {
+    const startIdx = match.index;
+    const prefix = source.slice(Math.max(0, startIdx - 12), startIdx);
+    if (/\bfunction\s*$/.test(prefix)) continue;
+
+    let i = pattern.lastIndex;
+    let depth = 1;
+    let quote = null;
+    while (i < source.length && depth > 0) {
+      const ch = source[i];
+      if (quote) {
+        if (ch === '\\') {
+          i += 2;
+          continue;
+        }
+        if (ch === quote) quote = null;
+      } else if (ch === "'" || ch === '"' || ch === '`') {
+        quote = ch;
+      } else if (ch === '(') {
+        depth += 1;
+      } else if (ch === ')') {
+        depth -= 1;
+      }
+      i += 1;
+    }
+    if (depth === 0) {
+      calls.push({
+        callee: match[1],
+        args: source.slice(pattern.lastIndex, i - 1),
+      });
+    }
+  }
+  return calls;
+}
+
+describe('cookieless privacy guardrails (no cookie banner invariants)', () => {
+  it('never exposes or calls identity, session replay, or storage opt-out APIs', async () => {
+    const fakePh = {
+      init: vi.fn(),
+      capture: vi.fn(),
+      identify: vi.fn(),
+      alias: vi.fn(),
+      setPersonProperties: vi.fn(),
+      startSessionRecording: vi.fn(),
+      opt_out_capturing: vi.fn(),
+    };
+    const client = createAnalyticsClient({
+      apiKey: 'phc_live_token',
+      releaseChannel: 'prod',
+      loader: async () => fakePh,
+      scheduleInit: (fn) => fn(),
+    });
+
+    expect(client.identify).toBeUndefined();
+    expect(client.alias).toBeUndefined();
+    expect(client.setPersonProperties).toBeUndefined();
+    expect(client.startSessionRecording).toBeUndefined();
+
+    client.init({ enabled: true });
+    await vi.waitFor(() => expect(fakePh.init).toHaveBeenCalledTimes(1));
+
+    client.trackPageview({ view: 'subject', subjectId: 'geography' });
+    client.trackEvent('pack_opened', { pack_id: 'world-countries' });
+    client.trackError({ errorType: 'runtime', source: 'app', message: 'boom' });
+    client.setEnabled(false);
+    client.setEnabled(true);
+
+    expect(fakePh.identify).not.toHaveBeenCalled();
+    expect(fakePh.alias).not.toHaveBeenCalled();
+    expect(fakePh.setPersonProperties).not.toHaveBeenCalled();
+    expect(fakePh.startSessionRecording).not.toHaveBeenCalled();
+    expect(fakePh.opt_out_capturing).not.toHaveBeenCalled();
+    expect(fakePh.init).toHaveBeenCalledWith(
+      'phc_live_token',
+      expect.objectContaining({
+        api_host: 'https://eu.i.posthog.com',
+        cookieless_mode: 'always',
+        person_profiles: 'never',
+        autocapture: false,
+        capture_pageview: false,
+        disable_session_recording: true,
+        enable_heatmaps: false,
+      })
+    );
+  });
+
+  it('strips forbidden PII keys (case-insensitive) and redacts stray #deck= values at runtime', async () => {
+    const fakePh = createFakePosthog();
+    const client = createAnalyticsClient({
+      apiKey: 'phc_live_token',
+      releaseChannel: 'prod',
+      loader: async () => fakePh,
+      scheduleInit: (fn) => fn(),
+    });
+    client.init({ enabled: true });
+    await vi.waitFor(() => expect(fakePh.init).toHaveBeenCalledTimes(1));
+
+    const payload = {
+      pack_id: 'world-countries',
+      note: 'opened from #deck=secretToken999',
+      email: 'alice@example.com',
+      EMAIL: 'upper@example.com',
+      deck_name: 'My Private List',
+      typed_answer: 'Duna',
+      distinct_id: 'persistent-123',
+      user_id: 'u-42',
+    };
+    for (const key of FORBIDDEN_ANALYTICS_KEYS) {
+      payload[key] = 'should-be-stripped';
+    }
+
+    client.trackEvent('pack_opened', payload);
+    expect(fakePh.capture).toHaveBeenCalledTimes(1);
+    const captured = fakePh.capture.mock.calls[0][1];
+    expect(captured.pack_id).toBe('world-countries');
+    expect(captured.note).toBe('opened from #deck=[redacted]');
+    expect(captured.EMAIL).toBeUndefined();
+    for (const key of FORBIDDEN_ANALYTICS_KEYS) {
+      expect(captured[key]).toBeUndefined();
+    }
+  });
+
+  it('passes static source audit across src/ for PostHog isolation and cookieless config', () => {
+    const testDir = path.dirname(fileURLToPath(import.meta.url));
+    const repoRoot = path.resolve(testDir, '..');
+    const srcDir = path.join(repoRoot, 'src');
+    const files = walkSourceFiles(srcDir);
+    expect(files.length).toBeGreaterThan(0);
+
+    const posthogImportRe = /(?:from|import\s*\()\s*['"]posthog-js['"]/;
+    const forbiddenPatterns = [
+      /\.\s*(?:identify|alias|setPersonProperties|startSessionRecording)\s*\(/,
+      /cookieless_mode\s*:\s*['"](?!always['"])/,
+      /person_profiles\s*:\s*['"](?!never['"])/,
+      /autocapture\s*:\s*true/,
+      /disable_session_recording\s*:\s*false/,
+      /enable_heatmaps\s*:\s*true/,
+    ];
+    const forbiddenCallRefs = [
+      /\btypedAnswer\b/,
+      /\brawText\b/,
+      /\bdeck\.name\b/,
+      /\bactiveDeck\.name\b/,
+      /\bwindow\.location\.hash\b/,
+    ];
+
+    for (const file of files) {
+      const rel = path.relative(repoRoot, file).replace(/\\/g, '/');
+      const content = fs.readFileSync(file, 'utf8');
+
+      if (rel !== 'src/utils/analytics.js') {
+        expect(posthogImportRe.test(content), `Unexpected posthog-js import in ${rel}`).toBe(false);
+      }
+
+      for (const re of forbiddenPatterns) {
+        expect(re.test(content), `Forbidden PostHog pattern ${re} in ${rel}`).toBe(false);
+      }
+
+      if (rel !== 'src/utils/analytics.js') {
+        const calls = extractCallArguments(content, ['trackEvent', 'onAnalyticsEvent']);
+        for (const call of calls) {
+          for (const refRe of forbiddenCallRefs) {
+            expect(
+              refRe.test(call.args),
+              `Forbidden payload reference ${refRe} in ${call.callee}(...) in ${rel}`
+            ).toBe(false);
+          }
+        }
+      }
+    }
   });
 });

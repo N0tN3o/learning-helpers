@@ -103,6 +103,7 @@ Phases 2–7 are split into discrete tracks following natural architectural depe
 - [ ] Finalize suite name, visual identity (logo, favicon/icon set, brand tokens, SEO/Open Graph metadata)
 - [ ] Decide licensing model (open-source vs. source-available vs. proprietary/dual-license), add `LICENSE` file, third-party/map-data attributions, and update `package.json` metadata
 - [ ] Define repository visibility and code vs. content/commercial boundaries
+- [ ] Publish a short Privacy Notice covering the cookieless EU analytics (PostHog), local-only storage, and Profile opt-out toggle
 
 ### Phase 3 — Hosting & Custom Domain
 

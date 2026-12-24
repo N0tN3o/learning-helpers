@@ -6,6 +6,32 @@ const MAX_ERRORS_PER_SESSION = 5;
 const ALLOWED_UTM_KEYS = ['utm_source', 'utm_medium', 'utm_campaign'];
 const MAX_UTM_LEN = 64;
 
+export const FORBIDDEN_ANALYTICS_KEYS = Object.freeze([
+  'email',
+  'user_email',
+  'username',
+  'user_name',
+  'deck_name',
+  'custom_deck_name',
+  'typed_answer',
+  'raw_answer',
+  'raw_input',
+  'raw_hash',
+  'deck_token',
+  'distinct_id',
+  'user_id',
+  'ip',
+  'ip_address',
+]);
+const FORBIDDEN_KEY_SET = new Set(FORBIDDEN_ANALYTICS_KEYS);
+
+function sanitizePropValue(val) {
+  if (typeof val === 'string') {
+    return val.replace(/#deck=(?!\[redacted\])[^\s&)]+/gi, '#deck=[redacted]');
+  }
+  return val;
+}
+
 export function getDeckSource(activeDeck) {
   if (!activeDeck) return 'preset';
   return activeDeck.isShared ? 'shared_deck' : 'custom_deck';
@@ -173,16 +199,16 @@ function cleanEventProps(props, releaseChannel, contextProps = null) {
   const out = {};
   if (contextProps && typeof contextProps === 'object') {
     for (const [key, val] of Object.entries(contextProps)) {
-      if (val !== undefined) {
-        out[key] = val;
+      if (val !== undefined && !FORBIDDEN_KEY_SET.has(String(key).toLowerCase())) {
+        out[key] = sanitizePropValue(val);
       }
     }
   }
   out.release_channel = releaseChannel;
   if (props && typeof props === 'object') {
     for (const [key, val] of Object.entries(props)) {
-      if (val !== undefined) {
-        out[key] = val;
+      if (val !== undefined && !FORBIDDEN_KEY_SET.has(String(key).toLowerCase())) {
+        out[key] = sanitizePropValue(val);
       }
     }
   }
